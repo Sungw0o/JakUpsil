@@ -1,0 +1,116 @@
+import { app, BrowserWindow, dialog, nativeImage, session, shell } from 'electron';
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { delimiter, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = existsSync(join(here,'server.mjs')) ? here : dirname(here);
+const smoke = process.argv.includes('--smoke');
+if (smoke) app.setPath('userData',join(app.getPath('temp'),`workbench-smoke-${process.pid}`));
+app.setName('작업실');
+app.enableSandbox();
+app.setAppUserModelId('local.workbench.desktop');
+
+let backend, window, address, terminalKey;
+const windows = new Map();
+const localTools=new Map([[8765,'꽥'],[4343,'리쥬메']]);
+const toolIcons=new Map([['꽥','icon-quack.png'],['리쥬메','icon-resume.png']]);
+
+function openWindow(url, label) {
+  if (windows.has(label)) { windows.get(label).focus(); return windows.get(label); }
+  const origin = new URL(url).origin;
+  const view = new BrowserWindow({title:label,width:1260,height:860,minWidth:600,minHeight:520,show:!smoke,
+    autoHideMenuBar:process.platform==='win32',backgroundColor:'#0a0a0a',icon:join(here,toolIcons.get(label)||'app-icon.png'),webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
+  windows.set(label,view);
+  view.on('closed',()=>windows.delete(label));
+  function openLink(target) {
+    const next = URL.parse(target);
+    if (!next || next.username || next.password) return;
+    const localLabel=next.protocol==='http:' && ['localhost','127.0.0.1'].includes(next.hostname) && localTools.get(Number(next.port));
+    if(localLabel)openWindow(next.href,localLabel);
+    else if(next.protocol==='https:')void shell.openExternal(next.href).catch(()=>{});
+  }
+  view.webContents.on('will-navigate',(event,target)=>{
+    if (URL.parse(target)?.origin !== origin) { event.preventDefault(); openLink(target); }
+  });
+  view.webContents.on('will-redirect',(event,target)=>{ if (URL.parse(target)?.origin !== origin) event.preventDefault(); });
+  view.webContents.setWindowOpenHandler(({url:target})=>{ openLink(target); return {action:'deny'}; });
+  void view.loadURL(url).catch(()=>{if(!smoke)dialog.showErrorBox(label,'로컬 서버에 연결하지 못했습니다.');});
+  return view;
+}
+
+function startSmokeBackend(env) {
+  return new Promise((resolve,reject)=>{
+    backend=spawn('node',[join(root,'server.mjs')],{cwd:root,windowsHide:true,stdio:['ignore','ignore','inherit','ipc'],env:{...env,AGENT_DESK_PORT:'0'}});
+    const timer=setTimeout(()=>{backend.kill();reject(Error('서버 시작 시간 초과'));},8000);
+    backend.once('message',message=>{clearTimeout(timer);resolve(`http://127.0.0.1:${message.port}/`);});
+    backend.once('error',error=>{clearTimeout(timer);reject(error);});
+    backend.once('exit',()=>{clearTimeout(timer);reject(Error('로컬 서버를 시작하지 못했습니다. Node와 8769 포트를 확인하세요.'));});
+  });
+}
+
+async function startBackend() {
+  const home=homedir();
+  const path=[process.env.PATH,join(home,'.local','bin'),join(home,'.gemini','bin'),'/opt/homebrew/bin','/usr/local/bin','/usr/bin','/bin'].filter(Boolean).join(delimiter);
+  const dataDir=join(app.getPath('userData'),'tasks');
+  const keyFile=join(dataDir,'terminal-access.key');
+  mkdirSync(dataDir,{recursive:true});
+  if(!existsSync(keyFile))writeFileSync(keyFile,randomBytes(24).toString('hex'),{mode:0o600,flag:'wx'});
+  terminalKey=readFileSync(keyFile,'utf8').trim();
+  if(!/^[a-f0-9]{48}$/.test(terminalKey))throw Error('작업실 터미널 접근 설정을 확인하세요.');
+  const env={...process.env,PATH:path,AGENT_DESK_PORT:'8769',AGENT_DESK_DATA_DIR:dataDir,AGENT_DESK_DESKTOP:'1',AGENT_DESK_TERMINAL:'1'};
+  if(smoke)return startSmokeBackend(env);
+  const url='http://127.0.0.1:8769/';
+  const probe=async()=>{
+    try{return (await fetch(url+'api/terminals',{headers:{'x-workbench-terminal':terminalKey},signal:AbortSignal.timeout(600),redirect:'error'})).status;}
+    catch{return 0;}
+  };
+  const existing=await probe();
+  if(existing===200)return url;
+  if(existing)throw Error('8769 포트를 쓰는 기존 서버를 종료한 뒤 작업실을 여세요.');
+  let startupError;
+  backend=spawn('node',[join(root,'server.mjs')],{cwd:root,windowsHide:true,detached:true,stdio:'ignore',env});
+  backend.once('error',error=>{startupError=error;});
+  backend.unref();
+  for(let attempt=0;attempt<32;attempt++){
+    if(startupError)throw startupError;
+    if(await probe()===200)return url;
+    if(backend.exitCode!==null)break;
+    await delay(250);
+  }
+  throw Error('작업실 서버에 연결하지 못했습니다. Node와 8769 포트를 확인하세요.');
+}
+
+if (!smoke && !app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance',()=>{if(window && !window.isDestroyed())window.focus();});
+  app.on('before-quit',()=>{if(smoke&&backend?.connected)backend.disconnect();});
+  app.on('window-all-closed',()=>{if(process.platform!=='darwin' || smoke)app.quit();});
+  app.on('activate',()=>{if(address && windows.size===0)window=openWindow(address,'작업실');});
+  app.whenReady().then(async()=>{
+    if(process.platform==='darwin') app.dock?.setIcon(nativeImage.createFromPath(join(here,'app-icon.png')));
+    address=await startBackend();
+    session.defaultSession.webRequest.onBeforeSendHeaders({urls:[address+'api/terminals*']},(details,callback)=>{
+      if(details.webContentsId===window?.webContents.id)details.requestHeaders['X-Workbench-Terminal']=terminalKey;
+      callback({requestHeaders:details.requestHeaders});
+    });
+    window=openWindow(address,'작업실');
+    window.webContents.session.setPermissionRequestHandler((contents,permission,callback,details)=>{
+      callback(permission==='clipboard-sanitized-write' && details.isMainFrame && URL.parse(contents.getURL())?.origin===new URL(address).origin);
+    });
+    if (smoke) window.webContents.once('did-finish-load',async()=>{
+      try {
+        const result=await window.webContents.executeJavaScript(`Promise.all([fetch('/api/health').then(r=>r.json()),fetch('/mascot.png').then(r=>r.ok),document.title,!!document.querySelector('a[href="http://localhost:4343/"]'),!!document.getElementById('taskFast'),fetch('/api/terminals').then(r=>r.ok)])`);
+        if(result[0].service!=='agent-desk'||!result[1]||result[2]!=='작업실'||!result[3]||!result[4]||!result[5])throw Error('작업실 화면 또는 터미널 연결 검사 실패');
+        console.log('Desktop smoke passed'); app.quit();
+      } catch(error){console.error(error);app.exit(1);}
+    });
+  }).catch(error=>{
+    if(smoke){console.error(error);app.exit(1);}
+    else{dialog.showErrorBox('작업실 시작 실패',error.message);app.quit();}
+  });
+}

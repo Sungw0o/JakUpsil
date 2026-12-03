@@ -1,0 +1,381 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { Readable } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createDesk, codexCommand, antigravityCommand, claudeCommand, handoff, parseAntigravityQuota, parseClaudeQuota, parseAntigravityModels, claudeAuthState } from '../server.mjs';
+
+async function fixture(t, mode = 'success') {
+  const root = mkdtempSync(join(tmpdir(), 'agent-desk-test-'));
+  const project = join(root, 'project'); mkdirSync(project);
+  assert.equal(spawnSync('git', ['init', project], { windowsHide: true }).status, 0);
+  writeFileSync(join(project, 'sample.txt'), 'before\n');
+  assert.equal(spawnSync('git', ['-C', project, 'add', 'sample.txt'], { windowsHide: true }).status, 0);
+  const worker = join(root, 'worker.cjs');
+  writeFileSync(worker, `
+    const fs = require('node:fs');
+    let prompt='';process.stdin.setEncoding('utf8');
+    process.stdin.on('data',d=>prompt+=d);
+    process.stdin.on('end',()=>{
+      fs.writeFileSync('received.txt',prompt);
+      if (${JSON.stringify(mode)} === 'wait') {setInterval(()=>{},1000);return;}
+      if (${JSON.stringify(mode)} === 'fail') {console.error('fixture failure');process.exitCode=7;return;}
+      if (${JSON.stringify(mode)} === 'empty') return;
+      if (${JSON.stringify(mode)} === 'session') {
+        fs.writeFileSync('args.json',JSON.stringify(process.argv.slice(2)));
+        console.log(JSON.stringify({type:'thread.started',thread_id:'01234567-89ab-cdef-0123-456789abcdef'}));
+        console.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:100,output_tokens:20}}));
+      }
+      if (${JSON.stringify(mode)} === 'first-run') fs.writeFileSync('FIRST_RUN.md',${JSON.stringify('# Agent Desk 첫 실행\n워커가 문서를 작성하고 검증 결과를 확인한다.\n')});
+      fs.writeFileSync('sample.txt',${JSON.stringify(mode === 'bad-diff' ? 'after  \n' : 'after\n')});
+      console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'변경 완료. 남은 일 없음.'}}));
+    });
+  `);
+  const dataDir = join(root, 'data');
+  const agy = join(root, 'agy.cjs');
+  writeFileSync(agy, `
+    const fs = require('node:fs');
+    const input = fs.readFileSync(0, 'utf8');
+    const emit = value => console.log(JSON.stringify(value));
+    if (process.argv[2] === 'claude') {
+      fs.writeFileSync('received.txt', input);
+      fs.writeFileSync('claude-args.json', JSON.stringify(process.argv.slice(3)));
+      emit({type:'assistant',message:{content:[{type:'text',text:'Claude progress'}]}});
+      const permission_denials = ${JSON.stringify(mode)} === 'claude-denied' ? [{tool_name:'Write'}] : [];
+      emit({type:'result',subtype:'success',is_error:false,result:'Claude report',permission_denials,usage:{input_tokens:4,output_tokens:2},total_cost_usd:0.0123});
+      return;
+    }
+    const message = JSON.parse(input);
+    if (message.event !== 'user') process.exit(2);
+    fs.writeFileSync('received.txt', message.message.content);
+    emit({event:'step_update',step_update:{step_type:'agent_response',text_delta:'working'}});
+    if (${JSON.stringify(mode)} === 'agy-fail') emit({event:'result',result:{status:'WAITING',error:'approval required'}});
+    else emit({event:'result',result:{status:'SUCCESS',response:'Antigravity report'}});
+  `);
+  const server = createDesk({ dataDir, workerCommand: () => [process.execPath, mode === 'session' ? [worker,'exec','-'] : [worker]], agyCommand: () => [process.execPath, [agy]], clCommand: () => [process.execPath, [agy,'claude']], timeoutMs: mode === 'timeout' ? 30 : 5000 });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  t.after(async () => {
+    const tasks=(await api('tasks')).data;
+    for (const task of tasks) if (task.status==='scheduled') await api(`tasks/${task.id}/stop`,{});
+    for (const task of tasks) if (['running','verifying','stopping'].includes(task.status)) { await api(`tasks/${task.id}/stop`,{}); await wait(task.id); }
+    await new Promise(resolve => server.close(resolve));
+  });
+  // 요청 처리는 실제 라우터를 사용하고 네트워크 연결 없이 입력·응답을 검사한다.
+  const api = (path, data, headers = {}) => new Promise(resolveResponse => {
+    const req=Readable.from(data===undefined?[]:[Buffer.from(JSON.stringify(data))]);
+    req.url='/api/'+path;req.method=data===undefined?'GET':'POST';
+    req.headers={host:`127.0.0.1:${server.address().port}`,'content-type':'application/json',...Object.fromEntries(Object.entries(headers).map(([k,v])=>[k.toLowerCase(),v]))};
+    const res={headersSent:false,status:200,writeHead(status){this.status=status;this.headersSent=true},end(text){resolveResponse({status:this.status,data:JSON.parse(text)})}};
+    server.emit('request',req,res);
+  });
+  const create = async (overrides = {}) => {
+    const result = await api('tasks', { title:'한글 작업',project,request:'작은 수정',criteria:'샘플 파일 변경',check:'diff',...overrides });
+    assert.equal(result.status,201); return result.data;
+  };
+  const wait = async id => {
+    for (let i=0;i<150;i++) { const result = (await api('tasks')).data.find(t=>t.id===id); if(!['running','verifying','stopping'].includes(result.status))return result;await delay(20); }
+    throw Error('작업이 종료되지 않았습니다.');
+  };
+  return { api,create,wait,project,dataDir,root,base:`http://127.0.0.1:${server.address().port}` };
+}
+
+test('Codex 명령은 셸 없이 표준 입력과 workspace-write를 사용한다', () => {
+  const [command,args] = codexCommand('C:\\project','request');
+  assert.ok(command);assert.ok(args.includes('workspace-write'));assert.equal(args.at(-1),'-');
+  assert.ok(!args.some(arg=>arg.includes('bypass')));
+});
+test('워커 한도는 구간과 모델 그룹을 보존하고 비어 있는 값은 제외한다',()=>{
+  const agy={command:{name:'usage',data:{groups:[
+    {name:'Gemini Models',buckets:[{window:'5h',remaining_fraction:0.75,reset_time:'2026-12-03T13:22:01Z'},{window:'weekly'}]},
+    {name:'Claude and GPT models',buckets:[{window:'weekly',remaining_fraction:1,reset_time:'1970-01-01T00:00:00Z'}]}
+  ]}}};
+  assert.deepEqual(parseAntigravityQuota(JSON.stringify(agy)),[
+    {name:'Gemini Models',windows:[{used:25,minutes:300,resetsAt:Date.parse('2026-12-03T13:22:01Z')/1000}]},
+    {name:'Claude and GPT models',windows:[{used:0,minutes:10080,resetsAt:0}]}
+  ]);
+  const usage=JSON.stringify({is_error:false,result:'Current session: 42% used · resets Dec 3 at 8pm\nCurrent week (all models): 60% used\nCurrent week (Sonnet): 12% used'});
+  assert.deepEqual(parseClaudeQuota(usage),[
+    {used:42,minutes:300,resetLabel:'Dec 3 at 8pm'},
+    {used:60,minutes:10080,resetLabel:undefined}
+  ]);
+  assert.deepEqual(parseClaudeQuota(JSON.stringify({is_error:true,result:'Current session: 0% used'})),[]);
+});
+test('Claude API 과금과 구독 인증은 CLI 로그아웃과 구분한다',()=>{
+  assert.equal(claudeAuthState({loggedIn:false,authMethod:'none'}),'auth_unconfirmed');
+  assert.equal(claudeAuthState({loggedIn:true,authMethod:'api_key'}),'api_billing');
+  assert.equal(claudeAuthState({loggedIn:true,authMethod:'console'}),'api_billing');
+  assert.equal(claudeAuthState({loggedIn:true,authMethod:'third_party'}),'provider_billing');
+  assert.equal(claudeAuthState({loggedIn:true,authMethod:'claude.ai'}),'subscription');
+});
+test('Antigravity 모델을 추론 단계별로 묶고 Claude에 선택한 단계만 전달한다',async t=>{
+  const listed='nova-high\tNova (High)\nnova-low\tNova (Low)\nplanner\tPlanner (Carbon)\n';
+  assert.deepEqual(parseAntigravityModels(listed),[
+    {name:'Nova',choices:[{model:'nova-high',effort:'high'},{model:'nova-low',effort:'low'}]},
+    {name:'Planner (Carbon)',choices:[{model:'planner',effort:''}]}
+  ]);
+  const f=await fixture(t);
+  const task=await f.create({worker:'claude',model:'sonnet',effort:'high',check:''});
+  assert.equal((await f.api('tasks',{...task,model:'haiku'})).status,400);
+  assert.equal((await f.api(`tasks/${task.id}/run`,{})).status,202);
+  assert.deepEqual((await f.wait(task.id)).runs[0].usage,{input:4,output:2,costUsd:0.0123});
+  assert.deepEqual(JSON.parse(readFileSync(join(f.project,'claude-args.json'),'utf8')),['--model','sonnet','--effort','high']);
+});
+test('Codex Fast, 실행 토큰, 세션 재개와 인수인계를 구분해 저장한다', async t=>{
+  const f=await fixture(t,'session');
+  const task=await f.create({fast:true,check:''});
+  const args=()=>JSON.parse(readFileSync(join(f.project,'args.json'),'utf8'));
+  const action=async (name,data={})=>{
+    assert.equal((await f.api(`tasks/${task.id}/${name}`,data)).status,202);
+    return f.wait(task.id);
+  };
+  assert.equal((await f.api('tasks',{...task,worker:'claude'})).status,400);
+  const first=await action('run');
+  assert.equal(first.fast,true);
+  assert.deepEqual(first.runs[0].usage,{input:100,output:20});
+  assert.ok(args().includes('service_tier="fast"'));
+  const resumed=await action('resume');
+  assert.equal(resumed.runs[1].resume,'session');
+  assert.deepEqual(args().slice(0,2),['exec','resume']);
+  assert.ok(args().includes(first.threadId));
+  assert.ok(args().includes('service_tier="fast"'));
+  const fresh=await action('resume',{fresh:true});
+  assert.equal(fresh.runs[2].resume,'handoff');
+  assert.equal(args().includes('resume'),false);
+  assert.match(readFileSync(join(f.project,'received.txt'),'utf8'),/인수인계:/);
+});
+test('화면의 CSP nonce는 요청마다 바뀌고 문서 스크립트와 일치한다', async t => {
+  const f=await fixture(t);
+  const nonces=[];
+  for (let i=0;i<2;i++) {
+    const page=await fetch(f.base);
+    assert.equal(page.status,200);
+    const policy=page.headers.get('content-security-policy');
+    const nonce=policy.match(/script-src 'nonce-([^']+)'/)[1];
+    assert.ok((await page.text()).includes(`<script nonce="${nonce}">`));
+    assert.equal(page.headers.get('referrer-policy'),'no-referrer');
+    nonces.push(nonce);
+  }
+  assert.notEqual(nonces[0],nonces[1]);
+});
+test('작업실 이름과 파비콘을 같은 주소로 내려준다', async t => {
+  const f=await fixture(t);
+  const page=await fetch(f.base);
+  const html=await page.text();
+  assert.match(html,/<title>작업실<\/title>/);
+  assert.match(html,/<link id="favicon" rel="icon" href="\/favicon\.svg\?v=4"/);
+  assert.match(html,/<img class="brand-mark" id="brandMark" src="\/favicon\.svg\?v=4"/);
+  const icon=await fetch(`${f.base}/favicon.svg`);
+  assert.equal(icon.status,200);
+  assert.equal(icon.headers.get('content-type'),'image/svg+xml');
+  const mainIcon=await icon.text();
+  assert.match(mainIcon,/<svg[^>]+viewBox="0 0 32 32"/);
+  const mascots=new Set([mainIcon.match(/data:image\/png;base64,([^"]+)/)?.[1]]);
+  for (const name of ['design','quack','resume']) {
+    const person=await fetch(`${f.base}/icon-${name}.svg`);
+    assert.equal(person.headers.get('content-type'),'image/svg+xml');
+    const svg=await person.text();
+    assert.match(svg,/<svg[^>]+viewBox="0 0 32 32"/);
+    mascots.add(svg.match(/data:image\/png;base64,([^"]+)/)?.[1]);
+  }
+  assert.equal(mascots.has(undefined),false);
+  assert.equal(mascots.size,4);
+});
+test('FIFO는 앞 작업부터 실행하고 대기 취소는 미실행 상태로 되돌린다',async t=>{
+  const f=await fixture(t,'wait');
+  const [first,second,cancelled]=[await f.create(),await f.create(),await f.create()];
+  const action=(task,name)=>f.api(`tasks/${task.id}/${name}`,{});
+  assert.equal((await action(first,'enqueue')).data.status,'running');
+  assert.equal((await action(second,'enqueue')).data.status,'scheduled');
+  assert.equal((await action(cancelled,'enqueue')).data.status,'scheduled');
+  assert.equal((await action(cancelled,'stop')).data.status,'queued');
+  assert.equal((await action(first,'stop')).status,202);
+  await f.wait(first.id);
+  const list=(await f.api('tasks')).data;
+  assert.equal(list.find(task=>task.id===second.id).status,'running');
+  assert.equal(list.find(task=>task.id===cancelled.id).runs.length,0);
+});
+test('별도 Git 워크트리 두 개가 병렬로 돌고 세 번째는 슬롯을 기다린다',async t=>{
+  const f=await fixture(t,'wait');
+  assert.equal(spawnSync('git',['-C',f.project,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-m','base'],{windowsHide:true}).status,0);
+  const [first,second,third]=[await f.create({isolate:true}),await f.create({isolate:true}),await f.create({isolate:true})];
+  const action=(task,name)=>f.api(`tasks/${task.id}/${name}`,{});
+  const one=(await action(first,'enqueue')).data;
+  const two=(await action(second,'enqueue')).data;
+  assert.equal(one.status,'running',one.error);
+  assert.equal(two.status,'running',two.error);
+  assert.notEqual(one.worktree,two.worktree);
+  assert.match(readFileSync(join(one.worktree,'sample.txt'),'utf8'),/^before\r?\n$/);
+  assert.equal((await action(third,'enqueue')).data.status,'scheduled');
+  assert.equal((await action(first,'stop')).status,202);
+  await f.wait(first.id);
+  const current=(await f.api('tasks')).data.find(task=>task.id===third.id);
+  assert.equal(current.status,'running',current.error);
+});
+test('JSON이 아닌 미디어 타입과 객체가 아닌 JSON을 API가 거절한다', async t => {
+  const f=await fixture(t);
+  assert.equal((await f.api('tasks',{}, {'content-type':'application/jsonp'})).status,415);
+  for (const input of [null,[],true]) assert.equal((await f.api('tasks',input)).status,400);
+});
+test('Git 검토는 첫 커밋 전에도 추적 변경을 반환하고 외부 Origin을 거절한다', async t => {
+  const f=await fixture(t);
+  const task=await f.create();
+  writeFileSync(join(f.project,'sample.txt'),'after\n');
+  writeFileSync(join(f.project,'untracked.txt'),'UNTRACKED\n');
+  const response=await f.api(`tasks/${task.id}/diff`);
+  assert.equal(response.status,200);
+  assert.match(response.data.patch,/\+before/);
+  assert.match(response.data.patch,/\+after/);
+  assert.doesNotMatch(response.data.patch,/UNTRACKED/);
+  const tracked=await f.api(`tasks/${task.id}/diff?file=sample.txt`);
+  assert.match(tracked.data.patch,/\+after/);
+  const untracked=await f.api(`tasks/${task.id}/diff?file=untracked.txt`);
+  assert.match(untracked.data.patch,/\+UNTRACKED/);
+  assert.equal((await f.api(`tasks/${task.id}/diff?file=..%2Fsecret.txt`)).status,400);
+  assert.equal((await f.api(`tasks/${task.id}/diff`,undefined,{origin:'https://example.invalid'})).status,403);
+});
+test('Antigravity 작업은 스트리밍 응답과 검증 결과를 저장한다', async t => {
+  const [, args] = antigravityCommand();
+  assert.deepEqual(args.slice(0,4),['--input-format','stream-json','--output-format','stream-json']);
+  assert.ok(args.includes('--sandbox'));
+  assert.ok(!args.includes('--dangerously-skip-permissions'));
+  const f = await fixture(t);
+  const task = await f.create({ worker:'antigravity' });
+  assert.equal(task.worker,'antigravity');
+  assert.equal((await f.api('tasks',{...task,worker:'constructor'})).status,400);
+  assert.equal((await f.api(`tasks/${task.id}/run`,{})).status,202);
+  const result = await f.wait(task.id);
+  assert.equal(result.status,'completed');
+  assert.equal(result.report,'Antigravity report');
+  assert.match(result.logs,/working/);
+  assert.match(readFileSync(join(f.project,'received.txt'),'utf8'),/작은 수정/);
+  assert.match((await f.api(`tasks/${task.id}/handoff`)).data.markdown,/Antigravity CLI/);
+});
+test('Antigravity가 입력 대기로 끝나면 종료 코드가 0이어도 실패로 기록한다', async t => {
+  const f = await fixture(t,'agy-fail');
+  const task = await f.create({ worker:'antigravity' });
+  await f.api(`tasks/${task.id}/run`,{});
+  const result = await f.wait(task.id);
+  assert.equal(result.runs[0].workerExit,0);
+  assert.equal(result.runs[0].workerStatus,'WAITING');
+  assert.equal(result.status,'failed');
+  assert.equal(result.checkResult,'not_run');
+});
+test('Claude Code 작업은 표준 입력을 읽고 최종 보고서와 승인 거부를 구분한다', async t => {
+  const [, args] = claudeCommand();
+  assert.deepEqual(args.slice(-2),['--permission-mode','default']);
+  assert.ok(args.includes('stream-json'));
+  for (const [mode,status] of [['success','completed'],['claude-denied','failed']]) {
+    const f = await fixture(t,mode);
+    const task = await f.create({worker:'claude'});
+    await f.api(`tasks/${task.id}/run`,{});
+    const result = await f.wait(task.id);
+    assert.equal(result.status,status);
+    assert.match(result.logs,/Claude progress/);
+    assert.match(readFileSync(join(f.project,'received.txt'),'utf8'),/작은 수정/);
+    if (status === 'failed') assert.equal(result.runs[0].workerStatus,'PERMISSION_DENIED');
+  }
+});
+test('등록·실행·검증·보고·영구 저장', async t => {
+  const f=await fixture(t); const task=await f.create();
+  assert.equal((await f.api(`tasks/${task.id}/run`,{})).status,202);
+  const done=await f.wait(task.id);
+  assert.equal(done.status,'completed');assert.equal(done.checkResult,'passed');
+  assert.match(done.report,/변경 완료/);assert.match(done.context,/샘플 파일/);assert.ok(done.files.some(s=>s.includes('sample.txt')));
+  assert.equal(JSON.parse(readFileSync(join(f.dataDir,'tasks.json'),'utf8'))[0].status,'completed');
+});
+test('검증 실패를 완료와 구분하고 재개 시 기존 맥락을 전달한다', async t => {
+  const f=await fixture(t,'bad-diff');const task=await f.create();
+  await f.api(`tasks/${task.id}/run`,{});assert.equal((await f.wait(task.id)).status,'failed');
+  await f.api(`tasks/${task.id}/resume`,{});const done=await f.wait(task.id);
+  assert.equal(done.runs.length,2);assert.equal(done.checkResult,'failed');
+  assert.match(readFileSync(join(f.project,'received.txt'),'utf8'),/이전 실행 결과:[\s\S]*변경 완료/);
+});
+test('워커 실패 및 검증 생략', async t => {
+  const f=await fixture(t,'fail');const task=await f.create();await f.api(`tasks/${task.id}/run`,{});
+  assert.equal((await f.wait(task.id)).runs[0].workerExit,7);
+  const other=await fixture(t);const unchecked=await other.create({check:''});await other.api(`tasks/${unchecked.id}/run`,{});
+  assert.equal((await other.wait(unchecked.id)).status,'review');
+});
+test('보고서 없는 정상 종료를 완료로 처리하지 않는다', async t => {
+  const f=await fixture(t,'empty');const task=await f.create();await f.api(`tasks/${task.id}/run`,{});
+  assert.equal((await f.wait(task.id)).status,'failed');
+});
+test('동시 실행 거부 및 프로세스 중단', async t => {
+  const f=await fixture(t,'wait');const first=await f.create();const second=await f.create();
+  await f.api(`tasks/${first.id}/run`,{});
+  assert.equal((await f.api(`tasks/${second.id}/run`,{})).status,409);
+  assert.equal((await f.api('diagnostics',{})).status,409);
+  assert.equal((await f.api(`tasks/${first.id}/stop`,{})).status,202);
+  const stopped=await f.wait(first.id);assert.equal(stopped.status,'stopped');assert.ok(stopped.context);
+});
+test('서버 재시작은 실행 중 작업을 확인 필요로 보존한다', async t => {
+  const f=await fixture(t);const task=await f.create();
+  const path=join(f.dataDir,'tasks.json');const saved=JSON.parse(readFileSync(path,'utf8'));saved[0].status='running';saved[0].logs='마지막 진행';writeFileSync(path,JSON.stringify(saved));
+  const restarted=createDesk({dataDir:f.dataDir});restarted.listen(0,'127.0.0.1');await once(restarted,'listening');
+  const restored=JSON.parse(readFileSync(path,'utf8'))[0];assert.equal(restored.id,task.id);assert.equal(restored.status,'interrupted');assert.match(restored.logs,/마지막 진행/);restarted.close();
+});
+test('잘못된 경로·검증·Origin·JSON을 거부한다', async t => {
+  const f=await fixture(t);
+  const data={title:'작업',project:f.project,request:'수정',criteria:'확인'};
+  assert.equal((await f.api('tasks',{...data,project:'relative'})).status,400);
+  assert.equal((await f.api('tasks',{...data,check:'arbitrary-command'})).status,400);
+  assert.equal((await f.api('tasks',data,{Origin:'https://other.example'})).status,403);
+  assert.equal((await f.api('diagnostics',{}, {Origin:'https://other.example'})).status,403);
+  assert.equal((await f.api('tasks',{...data,title:''})).status,400);
+});
+
+test('실행 준비 정보는 현재 앱과 기본 프로젝트를 식별한다', async t => {
+  const f=await fixture(t);const result=await f.api('health');
+  assert.equal(result.data.service,'agent-desk');assert.equal(result.data.busy,false);
+  if(result.data.defaultProject!==null)assert.equal(result.data.defaultProject,realpathSync(new URL('..',import.meta.url)));
+});
+
+test('포트 충돌로 시작 실패한 서버가 작업 상태를 덮어쓰지 않는다', async t => {
+  const f=await fixture(t);await f.create();
+  const path=join(f.dataDir,'tasks.json');const rows=JSON.parse(readFileSync(path,'utf8'));rows[0].status='running';
+  writeFileSync(path,JSON.stringify(rows));const before=readFileSync(path,'utf8');
+  const blocker=createDesk({dataDir:join(f.root,'other-data')});blocker.listen(0,'127.0.0.1');await once(blocker,'listening');
+  const second=createDesk({dataDir:f.dataDir});second.listen(blocker.address().port,'127.0.0.1');
+  const [error]=await once(second,'error');assert.equal(error.code,'EADDRINUSE');
+  assert.equal(readFileSync(path,'utf8'),before);await new Promise(resolve=>blocker.close(resolve));
+});
+
+test('노션 링크를 보존하고 워커와 인수인계에 전달한다', async t => {
+  const f=await fixture(t);const notionUrl='https://app.notion.com/p/00000000000000000000000000000001';
+  const task=await f.create({notionUrl,check:''});
+  assert.equal((await f.api(`tasks/${task.id}/handoff`)).data.markdown.includes(notionUrl),true);
+  await f.api(`tasks/${task.id}/run`,{});const done=await f.wait(task.id);
+  assert.equal(done.status,'review');assert.equal(done.notionUrl,notionUrl);
+  assert.match(readFileSync(join(f.project,'received.txt'),'utf8'),/노션 원문 링크\(본문 자동 조회 없음\): https:\/\/app.notion.com/);
+  const report=(await f.api(`tasks/${task.id}/handoff`)).data.markdown;
+  assert.match(report,/검증 결과: not_run/);assert.match(report,/검증 생략/);assert.match(report,/노션 자동 동기화 없음/);assert.match(report,/#1: 시작/);
+  assert.equal((await f.api('tasks/00000000-0000-0000-0000-000000000000/handoff')).status,404);
+});
+
+test('노션 링크는 안전한 HTTPS 원문만 받는다', async t => {
+  const f=await fixture(t);const data={title:'작업',project:f.project,request:'수정',criteria:'확인'};
+  for (const notionUrl of ['javascript:alert(1)','http://notion.so/page','https://app.notion.com.evil.example/page','https://user:pass@notion.so/page',12,null]) {
+    assert.equal((await f.api('tasks',{...data,notionUrl})).status,400);
+  }
+  assert.equal((await f.api('tasks',{...data,notionUrl:'https://my-work.notion.site/page'})).status,201);
+});
+
+test('기존 작업도 내보내고 보고서의 코드 펜스가 문서 구조를 끊지 않는다', () => {
+  const result=handoff({id:'old',updatedAt:'now',status:'interrupted',checkResult:'not_run',check:'diff',title:'작업',request:'요청',criteria:'확인',project:'project',report:'```\n# fake heading\n```',runs:[],files:[],logs:'RAW_LOG_SHOULD_NOT_EXPORT'});
+  assert.match(result,/````text\n```\n# fake heading\n```\n````/);
+  assert.match(result,/기능 검증 아님/);assert.match(result,/노션 링크 없음/);
+  assert.ok(!result.includes('RAW_LOG_SHOULD_NOT_EXPORT'));
+});
+
+test('첫 작업 예시는 실제 문서가 있어야 검증을 통과한다', async t => {
+  const good=await fixture(t,'first-run');const task=await good.create({check:'first_run'});
+  await good.api(`tasks/${task.id}/run`,{});assert.equal((await good.wait(task.id)).status,'completed');
+  assert.match((await good.api(`tasks/${task.id}/handoff`)).data.markdown,/FIRST_RUN.md 제목·설명 확인/);
+  const missing=await fixture(t);const other=await missing.create({check:'first_run'});
+  await missing.api(`tasks/${other.id}/run`,{});const failed=await missing.wait(other.id);
+  assert.equal(failed.status,'failed');assert.equal(failed.checkResult,'failed');
+});

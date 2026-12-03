@@ -40,6 +40,22 @@ flowchart LR
 - 에이전트 실행에는 사용할 워커 CLI의 설치와 기존 계정 로그인이 필요하다. 앱 서버는 루프백 주소에 바인딩하며, 워커 인증은 각 CLI가 처리한다.
 - 터미널은 데스크톱 앱에서 제공한다. 컴퓨터를 종료하거나 백그라운드 서버를 재시작하면 터미널 세션도 종료된다.
 
+### 데스크톱 앱 실행
+
+Node.js 22.12 이상과 Git을 설치한 뒤 저장소 루트에서 실행한다.
+
+```sh
+git clone https://github.com/Sungw0o/JakUpsil.git
+cd JakUpsil
+npm ci
+npm --prefix desktop ci
+npm --prefix desktop start
+```
+
+브라우저에서 작업 화면을 확인하려면 루트에서 `npm start`를 실행한 뒤 `http://127.0.0.1:8766`을 연다. 테스트는 루트에서 `npm test`로 실행한다.
+
+데스크톱 앱을 묶으려면 루트에서 `npm --prefix desktop run package -- win32 x64`를 실행한다. macOS는 마지막 인자를 `darwin arm64` 또는 `darwin x64`로 바꾼다. 결과 위치는 `desktop/dist`다.
+
 ## 검증
 
 - 자동 테스트 35개 통과. FIFO, 워크트리 병렬 실행, 작업 재개, HTTP 접근 제한, 터미널 재연결을 검증했다.

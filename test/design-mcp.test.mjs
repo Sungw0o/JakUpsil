@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+test('디자인 MCP는 현재 요청을 읽고 유효한 제안만 별도 파일에 저장한다', t => {
+  const dir = mkdtempSync(join(tmpdir(),'desk-mcp-test-'));
+  const brief = join(dir,'brief.json'), proposal = join(dir,'proposal.json');
+  t.after(() => { rmSync(brief,{force:true}); rmSync(proposal,{force:true}); rmdirSync(dir); });
+  const draft = {eyebrow:'',heading:'초안',description:'',cta:'시작',background:'#15171b',accent:'#d2a679',layout:'left'};
+  const saved = JSON.stringify({draft,request:'문구만 바꾸기'});
+  writeFileSync(brief,saved);
+  const request = (id,method,params) => ({jsonrpc:'2.0',id,method,params});
+  const call = (id,name,args) => request(id,'tools/call',{name,arguments:args});
+  const exchange = messages => {
+    const command = fileURLToPath(new URL('../design-mcp.mjs',import.meta.url));
+    const result = spawnSync(process.execPath,[command,dir],{input:messages.map(m=>JSON.stringify(m)).join('\n')+'\n',encoding:'utf8',timeout:4000});
+    assert.equal(result.status,0,result.stderr);
+    return result.stdout.trim().split('\n').map(line=>JSON.parse(line));
+  };
+  const [init,list,read,invalid] = exchange([
+    request(1,'initialize',{protocolVersion:'2025-06-18'}), request(undefined,'notifications/initialized'), request(2,'tools/list'),
+    call(3,'read_design_brief',{}), call(4,'submit_design_proposal',{...draft,background:'red'})
+  ]);
+  assert.equal(init.result.protocolVersion,'2025-06-18');
+  assert.equal(list.result.tools.length,2);
+  assert.equal(read.result.content[0].text,saved);
+  assert.equal(invalid.result.isError,true);
+  assert.equal(existsSync(proposal),false);
+  const next = {...draft,heading:'새 헤드라인'};
+  const [result] = exchange([call(5,'submit_design_proposal',next)]);
+  assert.equal(result.result.isError,undefined);
+  assert.deepEqual(JSON.parse(readFileSync(proposal,'utf8')),next);
+  assert.equal(readFileSync(brief,'utf8'),saved);
+});
