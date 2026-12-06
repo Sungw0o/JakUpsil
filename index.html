@@ -154,6 +154,16 @@ label small {margin-left:6px}
 .design-feedback {margin-top:9px;color:var(--muted);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .design-proposal {margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}
 .design-proposal p+p {margin-top:5px}
+.design-files {margin-bottom:24px;padding-bottom:20px;border-bottom:1px solid var(--line)}
+.design-file-list {list-style:none;margin:10px 0 0;padding:0;display:grid;gap:2px}
+.design-file-list li {display:flex;gap:4px;min-width:0}
+.design-file {flex:1;min-width:0;min-height:40px;display:flex;align-items:center;gap:9px;text-align:left;background:transparent;border-color:transparent;font-size:13px}
+.design-file[aria-current=true] {background:var(--raised);border-color:var(--line)}
+.design-file-name {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.design-swatch {flex:none;width:20px;height:20px;border:1px solid var(--line);border-radius:5px;background:linear-gradient(135deg,var(--sw-bg) 50%,var(--sw-accent) 50%)}
+.design-file-delete {min-height:40px;background:transparent;border-color:transparent;color:var(--muted);font-size:12px}
+.design-save-row {display:flex;gap:6px}
+.design-save-row button {flex:none}
 #diffDialog {width:min(900px,calc(100% - 24px))}
 #diffOutput {margin-top:12px}
 @media (min-width:961px) and (min-height:680px) { .design-stage {position:sticky;top:0} }
@@ -192,6 +202,10 @@ label small {margin-left:6px}
 #diffOutput .removed {background:#391e26;color:#ffc0c7}
 #diffOutput .hunk {color:#93b9ee;background:#18243a}
 .fast-option {display:flex;align-items:center;gap:8px;margin-top:9px}
+.task-settings {margin-bottom:14px}
+.task-settings label {margin:8px 0 4px}
+.task-settings select {font-size:12px;padding:6px 8px}
+.task-settings button {margin-top:10px;width:100%;min-height:40px;font-size:12px}
 .fast-option input {width:auto;min-height:0}
 .layout {min-height:calc(100dvh - var(--bar-height) - 34px)}
 .terminal-studio {min-width:0;height:calc(100dvh - var(--bar-height) - 34px);display:flex;flex-direction:column}
@@ -231,7 +245,7 @@ label small {margin-left:6px}
       <div class="list-toolbar" id="taskToolbar">
         <div class="list-heading" id="agents"><h2>작업 <span id="total" class="muted">0</span></h2><button class="primary" id="newTask">＋ 새 작업</button></div>
         <input id="search" class="search" aria-label="작업 검색" placeholder="작업 검색…">
-        <div class="filters" aria-label="작업 필터"><button data-filter="all" aria-pressed="true">전체</button><button data-filter="active" aria-pressed="false">진행</button><button data-filter="attention" aria-pressed="false">확인 필요</button></div>
+        <div class="filters" aria-label="작업 필터"><button data-filter="all" aria-pressed="true">전체</button><button data-filter="active" aria-pressed="false">진행</button><button data-filter="attention" aria-pressed="false">확인 필요</button><button data-filter="archived" aria-pressed="false">보관 <span id="archivedCount">0</span></button></div>
       </div>
       <div id="tasks"></div>
       <div class="worker-foot"><img src="/mascot.png" alt="" width="28" height="28">워커 <span id="workerState" class="badge">확인 중</span></div>
@@ -253,6 +267,15 @@ label small {margin-left:6px}
         <div class="design-meta"><span id="designVariant">현재 시안</span><span id="designContrast"></span></div>
       </div>
       <aside class="design-inspector">
+        <section class="design-files" aria-labelledby="designFilesTitle">
+          <h2 id="designFilesTitle">디자인 파일</h2>
+          <ul id="designFileList" class="design-file-list"><li class="list-empty">불러오는 중…</li></ul>
+          <form id="designSave">
+            <label for="designFileName">현재 시안 이름</label>
+            <div class="design-save-row"><input id="designFileName" maxlength="60" required autocomplete="off"><button type="submit">파일로 저장</button></div>
+          </form>
+          <p id="designFileStatus" class="design-feedback" role="status"></p>
+        </section>
         <form id="designFields">
           <h2>디자인 편집</h2>
           <label for="designEyebrow">상단 문구</label><input id="designEyebrow" name="eyebrow" maxlength="36">
@@ -303,8 +326,10 @@ label small {margin-left:6px}
 <dialog id="createDialog" aria-labelledby="dialogTitle">
   <form id="createForm"><h2 id="dialogTitle">새 작업</h2>
     <label for="title">작업 이름</label><input id="title" name="title" required maxlength="160" placeholder="예: 검색 결과가 0건일 때 안내 추가">
-    <label for="worker">워커</label><select id="worker" name="worker"><option value="codex">Codex CLI</option><option value="claude">Claude Code</option><option value="antigravity">Antigravity CLI</option></select>
+    <label for="worker">워커</label><select id="worker" name="worker"><option value="auto">자동 · 강점표와 실행 기록으로 선택</option><option value="codex">Codex CLI</option><option value="claude">Claude Code</option><option value="antigravity">Antigravity CLI</option></select>
     <label for="taskModel">모델 · 추론 강도</label><select id="taskModel"><option value="">워커 기본값</option></select>
+    <div id="autoOptions"><label for="judge">판단 AI <small>모든 자동 작업에 적용</small></label><select id="judge"><option value="claude">Claude Haiku</option><option value="codex">Codex · Low</option><option value="antigravity">Antigravity</option><option value="rules">AI 없이 키워드 규칙</option></select>
+    <p class="note">판단 AI는 작업 요청을 읽고 유형과 난이도만 정합니다. 워커는 강점표와 같은 유형의 검증 통과 기록으로 고릅니다. 실패하면 한 단계 올려 다시 실행하고, 그래도 실패하면 다른 워커가 인수인계로 이어받습니다. 자동 재실행은 작업당 2회까지입니다. 강점표는 <span id="strengthsFile" class="mono" style="overflow-wrap:anywhere"></span>에서 고칩니다.</p></div>
     <div id="fastOption"><label class="fast-option" for="taskFast"><input id="taskFast" type="checkbox">Fast 모드 요청</label><p class="note">지원 모델과 계정에서 적용됩니다. 플랜에 따라 사용량이 더 빨리 소진될 수 있습니다.</p></div>
     <label for="project">프로젝트 폴더 <small>Git 저장소의 절대 경로</small></label><input id="project" name="project" required placeholder="C:\projects\my-app" autocomplete="off">
     <label class="fast-option" for="taskIsolate"><input id="taskIsolate" type="checkbox">별도 Git 워크트리에서 실행</label>
@@ -342,9 +367,10 @@ const workerName = t => workerNames[t.worker] || workerNames.codex;
 const labels = {queued:'미실행',scheduled:'실행 대기',running:'실행 중',verifying:'검증 중',completed:'완료',failed:'실패',stopped:'중단',stopping:'중단 중',interrupted:'확인 필요',review:'검증 필요'};
 const active = t => ['running','verifying','stopping'].includes(t.status);
 const attention = t => ['failed','stopped','interrupted','review'].includes(t.status);
+let settingsDraft = null, archiveDays = 7;
 let tasks = [], selected = '', filter = 'all', tab = 'logs', busy = false, loading = false, toastTimer;
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4000)}
-async function api(path, data){const response=await fetch('/api/'+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw Error(result.error||'요청을 처리하지 못했습니다.');return result}
+async function api(path, data, method='POST'){const response=await fetch('/api/'+path,data===undefined?{}:{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw Error(result.error||'요청을 처리하지 못했습니다.');return result}
 const badge = t => `<span class="badge ${esc(t.status)}">${active(t)?'◌':'·'} ${esc(labels[t.status]||t.status)}</span>`;
 const folder = path => path.split(/[\\/]/).filter(Boolean).pop() || path;
 const numberFormat=new Intl.NumberFormat('ko-KR');
@@ -353,10 +379,13 @@ const tokens=u=>`입력 ${numberFormat.format(u.input)} · 출력 ${numberFormat
 const effortLabel={none:'None',minimal:'Minimal',low:'Low',medium:'Medium',high:'High',xhigh:'XHigh',max:'Max',ultra:'Ultra'};
 const effortOrder=['',...Object.keys(effortLabel)];
 let models={};
-function modelOptions(workerId,selectId){
+const autoChoice='{"auto":true}';
+const tierNames={light:'가벼움',standard:'보통',heavy:'어려움'};
+function modelOptions(workerId,selectId,withAuto=false){
   const select=$(selectId);
   const current=select.value;
-  select.replaceChildren(new Option('워커 기본값',''));
+  select.replaceChildren(...(withAuto?[new Option('자동 · 작업 난이도로 선택',autoChoice)]:[]),...($(workerId).value==='auto'?[]:[new Option('워커 기본값','')]));
+  if($(workerId).value==='auto'){select.value=autoChoice;if(selectId==='taskModel')syncAutoOptions();return}
   for(const group of models[$(workerId).value]||[]){
     const list=document.createElement('optgroup');list.label=group.name;
     for(const choice of [...group.choices].sort((a,b)=>effortOrder.indexOf(a.effort)-effortOrder.indexOf(b.effort))){
@@ -365,9 +394,15 @@ function modelOptions(workerId,selectId){
     select.append(list);
   }
   if([...select.options].some(option=>option.value===current))select.value=current;
+  if(selectId==='taskModel')syncAutoOptions();
 }
+let kindNames={};
+function syncAutoOptions(){$('autoOptions').hidden=$('taskModel').value!==autoChoice}
+async function loadOrchestrator(){try{const o=await api('orchestrator');kindNames=o.kinds||{};$('judge').value=o.judge;$('strengthsFile').textContent=o.file;render()}catch{}}
+$('taskModel').onchange=syncAutoOptions;
+$('judge').onchange=async()=>{try{await api('orchestrator',{judge:$('judge').value},'PATCH');toast('판단 AI 저장됨')}catch(error){toast(error.message);loadOrchestrator()}};
 function fillModelOptions(){
-  modelOptions('worker','taskModel');
+  modelOptions('worker','taskModel',true);
   modelOptions('designWorker','designModel');
 }
 const chosenModel=id=>$(id).value?JSON.parse($(id).value):{};
@@ -382,7 +417,7 @@ const fileTypes={
 };
 const closedFolders=new Set();
 function fileTree(task){
-  if(!task.files.length)return '<p class="muted">기록된 변경 파일 없음</p>';
+  if(!task.files.length)return task.runs.length?'<p class="muted">변경 파일 없음</p>':'<p class="muted">실행이 끝나면 기록됩니다. 지금 변경은 Git 변경 내용 보기에서 확인하세요.</p>';
   const tree={folders:new Map(),files:[]};
   for(const line of task.files){
     const status=line.slice(0,2).trim();
@@ -497,13 +532,15 @@ function render(){
   $('workerState').textContent=running.length||waiting?`실행 ${running.length} · 대기 ${waiting}`:'대기';
   renderDesignResult();
   const query=$('search').value.toLowerCase();
-  const shown=tasks.filter(t=>(filter==='all'||filter==='active'&&(active(t)||t.status==='scheduled')||filter==='attention'&&attention(t))&&`${t.title} ${t.project} ${workerName(t)}`.toLowerCase().includes(query));
+  $('archivedCount').textContent=tasks.filter(t=>t.archived).length;
+  const shown=tasks.filter(t=>(filter==='archived'?t.archived:!t.archived&&(filter==='all'||filter==='active'&&(active(t)||t.status==='scheduled')||filter==='attention'&&attention(t)))&&`${t.title} ${t.project} ${workerName(t)}`.toLowerCase().includes(query));
   const projects = new Map();
   for (const task of shown) {
     if (!projects.has(task.project)) projects.set(task.project,[]);
     projects.get(task.project).push(task);
   }
-  $('tasks').innerHTML=shown.length?[...projects].map(([project,group])=>`<section aria-label="${esc(project)}"><h3 class="project-heading" title="${esc(project)}">${esc(folder(project))}</h3>${group.map(t=>`<button class="task" data-id="${esc(t.id)}" aria-current="${t.id===selected}"><span class="task-title">${esc(t.title)}</span><span class="task-meta"><span>${workerName(t)}</span>${t.fast?'<span class="badge">Fast 요청</span>':''}${badge(t)}</span></button>`).join('')}</section>`).join(''):`<p class="list-empty">${tasks.length?'검색·필터 결과 0건':'등록된 작업 0건'}</p>`;
+  $('tasks').innerHTML=shown.length?[...projects].map(([project,group])=>`<section aria-label="${esc(project)}"><h3 class="project-heading" title="${esc(project)}">${esc(folder(project))}</h3>${group.map(t=>`<button class="task" data-id="${esc(t.id)}" aria-current="${t.id===selected}"><span class="task-title">${esc(t.title)}</span><span class="task-meta"><span>${workerName(t)}</span>${t.fast?'<span class="badge">Fast 요청</span>':''}${badge(t)}</span></button>`).join('')}</section>`).join(''):`<p class="list-empty">${filter==='archived'?'보관된 작업 0건':tasks.length?'검색·필터 결과 0건':'등록된 작업 0건'}</p>`;
+  if(filter==='archived')$('tasks').insertAdjacentHTML('beforeend',`<p class="list-empty">${archiveDays>0?`${archiveDays}일 동안 변경이 없는 작업은 자동으로 보관됩니다. 기록은 지우지 않습니다.`:'자동 보관이 꺼져 있습니다.'}</p>`);
   const t=tasks.find(t=>t.id===selected);
   if(!t){
     $('detail').innerHTML='<div class="empty"><h2>등록된 작업이 없습니다</h2><div class="empty-actions"><button id="emptyNewTask" class="primary">새 작업</button><button id="exampleTask" class="quiet">예시 작업 불러오기</button></div></div><aside class="context-panel"><div class="context-block"><p class="section-label">변경 파일</p><p class="muted">실행 기록 없음</p></div></aside>';
@@ -513,9 +550,9 @@ function render(){
   }
   const canResume=attention(t);const canReuse=canResume&&t.threadId&&!t.design;
   const oldLog=$('output');const scroll=oldLog?.scrollTop||0;const nearBottom=!oldLog||oldLog.scrollHeight-oldLog.clientHeight-scroll<40;
-  $('detail').innerHTML=`<div class="detail-head"><div><div style="display:flex;align-items:center;gap:10px"><span class="mono muted" style="font-size:10px">${workerName(t)}</span>${t.model?`<span class="badge">${esc(t.model)}${t.effort?' · '+esc(effortLabel[t.effort]||t.effort):''}</span>`: ''}${badge(t)}${t.fast?'<span class="badge">Fast 요청</span>':''}</div><h2>${esc(t.title)}</h2><p class="project-path mono">${esc(t.project)}</p>${t.worktree?`<p class="project-path mono" title="${esc(t.worktree)}">워크트리 ${esc(t.worktree)}</p>`:''}${t.notionUrl?`<a href="${esc(t.notionUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-size:11px">노션 원문 ↗</a>`:''}</div><div class="actions" style="flex-wrap:wrap"><button id="copyHandoff" style="font-size:11px">인수인계 복사</button>${t.status==='scheduled'?`<button data-action="stop" ${busy?'disabled':''}>대기열에서 빼기</button>`:active(t)?`<button data-action="stop" ${busy||t.status==='stopping'?'disabled':''}>중단</button>`:t.status==='queued'||canResume?`<button class="primary" data-action="${canResume?'resume':'run'}" ${busy?'disabled':''}>${canReuse?'↻ 이어서 실행':canResume?'↻ 인수인계로 재개':'▷ 실행'}</button>`:''}${canReuse?`<button data-action="resumeFresh" ${busy?'disabled':''}>새 세션으로 재개</button>`:''}</div></div>
+  $('detail').innerHTML=`<div class="detail-head"><div><div style="display:flex;align-items:center;gap:10px"><span class="mono muted" style="font-size:10px">${workerName(t)}</span>${t.auto?'<span class="badge">자동</span>':''}${t.model?`<span class="badge">${esc(t.model)}${t.effort?' · '+esc(effortLabel[t.effort]||t.effort):''}</span>`: ''}${badge(t)}${t.fast?'<span class="badge">Fast 요청</span>':''}${t.archived?'<span class="badge">보관됨</span>':''}</div><h2>${esc(t.title)}</h2><p class="project-path mono">${esc(t.project)}</p>${t.worktree?`<p class="project-path mono" title="${esc(t.worktree)}">워크트리 ${esc(t.worktree)}</p>`:''}${t.notionUrl?`<a href="${esc(t.notionUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-size:11px">노션 원문 ↗</a>`:''}</div><div class="actions" style="flex-wrap:wrap">${t.archived?'<button id="unarchive" type="button">보관 해제</button>':''}<button id="copyHandoff" style="font-size:11px">인수인계 복사</button>${t.status==='scheduled'?`<button data-action="stop" ${busy?'disabled':''}>대기열에서 빼기</button>`:active(t)?`<button data-action="stop" ${busy||t.status==='stopping'?'disabled':''}>중단</button>`:t.status==='queued'||canResume?`<button class="primary" data-action="${canResume?'resume':'run'}" ${busy?'disabled':''}>${canReuse?'↻ 이어서 실행':canResume?'↻ 인수인계로 재개':'▷ 실행'}</button>`:''}${canReuse?`<button data-action="resumeFresh" ${busy?'disabled':''}>새 세션으로 재개</button>`:''}</div></div>
   <div class="detail-body"><div class="content">${t.error?`<div class="error">${esc(t.error)}</div>`:''}<p class="section-label">작업 요청</p><p class="request">${esc(t.request)}</p><div class="criteria"><small>완료 조건</small><br>${esc(t.criteria)}</div><div class="tabs" role="tablist" aria-label="작업 기록"><button role="tab" data-tab="logs" aria-selected="${tab==='logs'}">실행 로그</button><button role="tab" data-tab="report" aria-selected="${tab==='report'}">결과 보고</button><button role="tab" data-tab="context" aria-selected="${tab==='context'}">인수인계</button></div><pre id="output" class="${tab==='report'?'report':''}" tabindex="0" aria-label="${tab==='logs'?'실행 로그':tab==='report'?'결과 보고':'인수인계'}">${esc(tab==='logs'?(t.logs||'실행 로그 없음'):tab==='report'?(t.report||'결과 보고서 없음'):(t.context||'인수인계 기록 없음'))}</pre></div>
-  <aside class="context-panel"><div class="context-block"><p class="section-label">실행 정보</p><p>워커 <span style="float:right">${workerName(t)}</span></p><p>실행 횟수 <span style="float:right">${t.runs.length}회</span></p><p>검증 <span style="float:right;color:var(--${t.checkResult==='passed'?'green':t.checkResult==='failed'?'red':'muted'})">${{passed:'통과',failed:'실패',not_run:'미실행'}[t.checkResult]}</span></p><p class="muted mono" style="font-size:9px">${esc(t.check==='diff'?'git diff --check':t.check==='node'?'node --test':t.check==='first_run'?'FIRST_RUN.md 확인':'검증 생략')}</p></div><div class="context-block"><p class="section-label">현재 변경 파일 <span>${t.files.length}</span></p>${fileTree(t)}<p class="note">기존 변경을 포함한 현재 Git 작업 트리입니다.</p></div><div class="context-block"><p class="section-label">실행 이력</p>${t.runs.length?t.runs.slice().reverse().map(r=>`<p class="muted">#${r.number} · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}<br>워커 ${r.workerExit===null?'진행 중':r.workerExit===0?'종료':'실패'} · 검증 ${r.checkExit===null?'미실행':r.checkExit===0?'통과':'실패'}${r.resume?`<br>${r.resume==='session'?'이전 세션 재개':'새 세션 · 인수인계'}`:''}${r.usage?`<br>토큰 · ${tokens(r.usage)}`:''}</p>`).join(''):'<p class="muted">실행 이력 없음</p>'}</div></aside></div>`;
+  <aside class="context-panel"><div class="context-block"><p class="section-label">실행 정보</p>${active(t)||t.status==='scheduled'?`<p>워커 <span style="float:right">${workerName(t)}</span></p>`:`<form id="taskSettings" class="task-settings"><label for="taskSettingsWorker">워커</label><select id="taskSettingsWorker">${t.design?'':'<option value="auto">자동 · 강점표와 실행 기록으로 선택</option>'}${Object.entries(workerNames).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select><label for="taskSettingsModel">모델 · 추론 강도</label><select id="taskSettingsModel"></select><button type="submit">실행 설정 저장</button><p class="note">워커를 바꾸면 다음 실행은 인수인계로 새 세션에서 시작합니다.</p></form>`}${t.auto?`<p class="note" role="status">${t.auto.tier?`${kindNames[t.auto.kind]?esc(kindNames[t.auto.kind])+' · ':''}난이도 ${tierNames[t.auto.tier]||esc(t.auto.tier)}${t.auto.basis?` · ${workerName(t)} ${esc(t.auto.basis)}`:''}<br>`:''}${esc(t.auto.reason)}${t.auto.note?`<br>${esc(t.auto.note)}`:''}</p>`:''}<p>실행 횟수 <span style="float:right">${t.runs.length}회</span></p><p>검증 <span style="float:right;color:var(--${t.checkResult==='passed'?'green':t.checkResult==='failed'?'red':'muted'})">${{passed:'통과',failed:'실패',not_run:'미실행'}[t.checkResult]}</span></p><p class="muted mono" style="font-size:9px">${esc(t.check==='diff'?'git diff --check':t.check==='node'?'node --test':t.check==='first_run'?'FIRST_RUN.md 확인':'검증 생략')}</p></div><div class="context-block"><p class="section-label">마지막 실행 후 변경 파일 <span>${t.files.length}</span></p>${fileTree(t)}${t.runs.length?'<p class="note">마지막 실행이 끝난 시점의 Git 작업 트리입니다. 실행 전부터 있던 변경도 포함합니다.</p>':''}</div><div class="context-block"><p class="section-label">실행 이력</p>${t.runs.length?t.runs.slice().reverse().map(r=>`<p class="muted">#${r.number} · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}${r.worker?` · ${workerNames[r.worker]||esc(r.worker)}`:''}<br>워커 ${r.workerExit===null?'진행 중':r.workerExit===0?'종료':'실패'} · 검증 ${r.checkExit===null?'미실행':r.checkExit===0?'통과':'실패'}${r.resume?`<br>${r.resume==='session'?'이전 세션 재개':'새 세션 · 인수인계'}`:''}${r.usage?`<br>토큰 · ${tokens(r.usage)}`:''}</p>`).join(''):'<p class="muted">실행 이력 없음</p>'}</div></aside></div>`;
   if(tab==='logs')$('output').scrollTop=nearBottom?$('output').scrollHeight:scroll;
   document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>action(b.dataset.action));
   $('copyHandoff').onclick=async()=>{const button=$('copyHandoff');button.disabled=true;try{const result=await api(`tasks/${t.id}/handoff`);await navigator.clipboard.writeText(result.markdown);toast('인수인계 복사 완료')}catch(e){toast('인수인계 복사 실패. 브라우저의 클립보드 권한을 확인하세요.')}finally{button.disabled=false}};
@@ -530,8 +567,34 @@ function render(){
   });
   if (!t.design && (!t.isolate || t.worktree)) $('detail').querySelector('.actions').prepend(diffButton);
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
+  if($('unarchive'))$('unarchive').onclick=async()=>{try{await api(`tasks/${t.id}`,{archived:false},'PATCH');await refresh();toast('보관 해제됨')}catch(e){toast(e.message)}};
+  if($('taskSettings'))setupTaskSettings(t);
 }
-async function refresh(){if(loading)return;loading=true;try{const next=await api('tasks');const changed=JSON.stringify(next)!==JSON.stringify(tasks);tasks=next;if(!selected&&tasks.length)selected=tasks[0].id;$('connection').textContent='● 로컬 서버 연결됨';$('error').hidden=true;if(changed)render()}catch(e){$('connection').textContent='연결 끊김';$('error').textContent='작업실 서버 응답 없음. 서버가 실행 중인지 확인하세요.';$('error').hidden=false}finally{loading=false}}
+function setupTaskSettings(t){
+  const draft=settingsDraft?.id===t.id?settingsDraft:null;
+  const current=t.auto?autoChoice:t.model?JSON.stringify({model:t.model,effort:t.effort||''}):'';
+  $('taskSettingsWorker').value=draft?.worker??(t.auto?.pick==='worker'?'auto':t.worker??'codex');
+  modelOptions('taskSettingsWorker','taskSettingsModel',!t.design);
+  const wanted=draft?draft.model:current;
+  // 목록에 없는 기존 설정도 그대로 보이게 해서, 저장할 때 모르게 기본값으로 바뀌지 않게 한다.
+  if(wanted&&![...$('taskSettingsModel').options].some(o=>o.value===wanted)){
+    const c=JSON.parse(wanted);$('taskSettingsModel').append(new Option(`현재 설정 · ${c.model}${c.effort?' · '+(effortLabel[c.effort]||c.effort):''}`,wanted));
+  }
+  $('taskSettingsModel').value=wanted;
+  const remember=()=>{settingsDraft={id:t.id,worker:$('taskSettingsWorker').value,model:$('taskSettingsModel').value}};
+  $('taskSettingsWorker').onchange=()=>{$('taskSettingsModel').value='';modelOptions('taskSettingsWorker','taskSettingsModel',!t.design);remember()};
+  $('taskSettingsModel').onchange=remember;
+  $('taskSettings').onsubmit=async e=>{
+    e.preventDefault();
+    const button=e.target.querySelector('button');button.disabled=true;
+    const choice=chosenModel('taskSettingsModel');
+    try{
+      await api(`tasks/${t.id}`,{worker:$('taskSettingsWorker').value,...(choice.auto?{auto:true}:{model:choice.model||'',effort:choice.effort||''})},'PATCH');
+      settingsDraft=null;await refresh();toast('실행 설정 저장됨');
+    }catch(error){toast(error.message)}finally{button.disabled=false}
+  };
+}
+async function refresh(){if(loading)return;loading=true;try{const next=await api('tasks');const changed=JSON.stringify(next)!==JSON.stringify(tasks);tasks=next;if(!selected&&tasks.length)selected=(tasks.find(t=>!t.archived)||tasks[0]).id;$('connection').textContent='● 로컬 서버 연결됨';$('error').hidden=true;if(changed)render()}catch(e){$('connection').textContent='연결 끊김';$('error').textContent='작업실 서버 응답 없음. 서버가 실행 중인지 확인하세요.';$('error').hidden=false}finally{loading=false}}
 async function action(name){
   if(busy)return;
   const fresh=name==='resumeFresh';
@@ -549,8 +612,8 @@ function syncFastOption(){
   $('taskFast').disabled=!supported;
   if(!supported)$('taskFast').checked=false;
 }
-$('worker').onchange=()=>{syncFastOption();modelOptions('worker','taskModel');};
-function openCreate(){ $('formError').hidden=true;syncFastOption();modelOptions('worker','taskModel');try{$('project').value=localStorage.getItem('agent-desk.project')||''}catch{}$('createDialog').showModal();$('title').focus() }
+$('worker').onchange=()=>{syncFastOption();modelOptions('worker','taskModel',true);};
+function openCreate(){ $('formError').hidden=true;$('worker').value='auto';syncFastOption();modelOptions('worker','taskModel',true);$('taskModel').value=autoChoice;syncAutoOptions();loadOrchestrator();try{$('project').value=localStorage.getItem('agent-desk.project')||''}catch{}$('createDialog').showModal();$('title').focus() }
 async function openExample(){
   try{
     const health=await api('health');
@@ -558,7 +621,8 @@ async function openExample(){
     openCreate();if(health.defaultProject)$('project').value=health.defaultProject;$('title').value='첫 작업 · 실행 확인 문서 만들기';
     $('request').value='선택한 프로젝트 폴더의 FIRST_RUN.md만 작성하세요. 첫 줄은 # 작업실 첫 실행, 다음 줄은 워커 실행과 결과 확인 흐름을 한국어 한 문장으로 설명하세요. 파일이 이미 있으면 덮어쓰지 말고 내용을 확인해 보고하세요. 다른 파일 수정, 커밋, push, 배포는 하지 마세요.';
     $('criteria').value='FIRST_RUN.md에 지정한 제목과 설명이 있으며 다른 파일은 수정하지 않는다. 실제 수행한 변경·검증 결과·남은 일을 보고한다.';
-    $('notionUrl').value='';$('check').value='first_run';
+    $('check').value='first_run';
+    if(!$('project').value)$('project').focus();
   }catch(e){toast(e.message||'예시를 불러오지 못했습니다. 서버 연결을 확인하세요.')}
 }
 $('newTask').onclick=openCreate;
@@ -569,7 +633,7 @@ $('copyDiagnostic').onclick=async()=>{try{await navigator.clipboard.writeText(di
 function dirty(){return ['title','request','criteria','notionUrl'].some(id=>$(id).value.trim())}
 function cancel(){if(dirty()&&!confirm('입력한 작업을 저장하지 않고 닫을까요?'))return;$('createDialog').close();$('createForm').reset()}
 $('cancel').onclick=cancel;$('createDialog').addEventListener('cancel',e=>{e.preventDefault();if(!busy)cancel()});
-$('createForm').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const data=Object.fromEntries(new FormData(e.target));Object.assign(data,chosenModel('taskModel'));data.fast=$('taskFast').checked;data.isolate=$('taskIsolate').checked;const controls=[...e.target.elements];controls.forEach(c=>c.disabled=true);try{const t=await api('tasks',data);try{localStorage.setItem('agent-desk.project',data.project)}catch{}selected=t.id;filter='all';$('search').value='';document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.filter==='all'));$('createDialog').close();e.target.reset();await refresh();toast('작업 등록 완료 · 실행 대기')}catch(err){$('formError').textContent=err.message;$('formError').hidden=false}finally{busy=false;controls.forEach(c=>c.disabled=false);syncFastOption()}};
+$('createForm').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const data=Object.fromEntries(new FormData(e.target));Object.assign(data,chosenModel('taskModel'));data.fast=$('taskFast').checked;data.isolate=$('taskIsolate').checked;const controls=[...e.target.elements];controls.forEach(c=>c.disabled=true);try{const t=await api('tasks',data);try{localStorage.setItem('agent-desk.project',data.project)}catch{}selected=t.id;filter='all';$('search').value='';document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.filter==='all'));$('createDialog').close();e.target.reset();await refresh();toast('작업 등록 완료 · 실행 대기')}catch(err){$('formError').textContent=err.message;$('formError').hidden=false}finally{busy=false;controls.forEach(c=>c.disabled=false);syncFastOption();render()}};
 $('tasks').onclick=e=>{const b=e.target.closest('[data-id]');if(b){selected=b.dataset.id;tab='logs';render()}};
 $('search').oninput=render;document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.setAttribute('aria-pressed',x===b));render()});
 let theme;
@@ -655,6 +719,12 @@ function renderDesignResult() {
     $('proposalDescription').textContent=candidate.description;
   }
 }
+let designFiles=[];
+const sameDesign=(a,b)=>Object.keys(designDefaults).every(key=>a[key]===b[key]);
+function renderDesignFiles(){
+  $('designFileList').innerHTML=designFiles.length?designFiles.map(f=>`<li><button type="button" class="design-file" data-load="${esc(f.id)}" aria-current="${sameDesign(f.design,design)}"><span class="design-swatch" style="--sw-bg:${esc(f.design.background)};--sw-accent:${esc(f.design.accent)}" aria-hidden="true"></span><span class="design-file-name">${esc(f.name)}</span></button><button type="button" class="design-file-delete" data-delete="${esc(f.id)}" aria-label="${esc(f.name)} 삭제">삭제</button></li>`).join(''):'<li class="list-empty">저장된 파일이 없습니다. 현재 시안을 파일로 저장하세요.</li>';
+}
+async function loadDesignFiles(){try{designFiles=await api('designs');renderDesignFiles()}catch(e){$('designFileStatus').textContent=e.message}}
 function routeStudio() {
   const inDesign = location.hash==='#design';
   const inTerminal = location.hash==='#terminal';
@@ -673,6 +743,7 @@ function routeStudio() {
   }
   try{localStorage.setItem('agent-desk.last-route',inTerminal?'#terminal':'');}catch{}
   if(inTerminal)void window.openTerminalStudio();
+  if(inDesign)void loadDesignFiles();
 }
 try {
   const saved = JSON.parse(localStorage.getItem(designKey));
@@ -681,12 +752,37 @@ try {
 } catch {}
 $('designFrame').onchange=e=>{$('designStudio').querySelector('.design-stage').dataset.frame=e.target.value};
 $('designFields').onsubmit=e=>e.preventDefault();
+$('designFileList').onclick=async e=>{
+  const load=e.target.closest('[data-load]'), remove=e.target.closest('[data-delete]');
+  const file=designFiles.find(f=>f.id===(load?.dataset.load||remove?.dataset.delete));
+  if(!file)return;
+  if(load){
+    if(!designFiles.some(f=>sameDesign(f.design,design))&&!confirm('저장하지 않은 현재 시안을 이 파일로 바꿀까요?'))return;
+    design={...file.design};showingProposal=false;$('previewProposal').textContent='제안 미리보기';
+    showDesignFields();saveDesign();renderDesignFiles();$('designFileStatus').textContent=`${file.name} 불러옴`;
+    return;
+  }
+  if(!confirm(`${file.name} 파일을 삭제할까요? 되돌릴 수 없습니다.`))return;
+  try{
+    const response=await fetch('/api/designs/'+encodeURIComponent(file.id),{method:'DELETE'});
+    if(!response.ok)throw Error((await response.json()).error||'삭제하지 못했습니다.');
+    $('designFileStatus').textContent=`${file.name} 삭제됨`;await loadDesignFiles();
+  }catch(error){$('designFileStatus').textContent=error.message}
+};
+$('designSave').onsubmit=async e=>{
+  e.preventDefault();
+  const name=$('designFileName').value.trim();
+  if(!name)return;
+  try{await api('designs',{name,design});$('designFileName').value='';$('designFileStatus').textContent=`${name} 저장됨`;await loadDesignFiles();}
+  catch(error){$('designFileStatus').textContent=error.message}
+};
 $('designFields').oninput=()=>{
   design=Object.fromEntries(new FormData($('designFields')));
   showingProposal=false;
   $('previewProposal').textContent='제안 미리보기';
   drawDesign(design);
   saveDesign();
+  renderDesignFiles();
 };
 $('designAi').onsubmit=async e=>{
   e.preventDefault();
@@ -724,6 +820,7 @@ $('applyProposal').onclick=()=>{
   $('previewProposal').textContent='제안 미리보기';
   showDesignFields();
   saveDesign();
+  renderDesignFiles();
   toast('제안을 편집본에 적용했습니다.');
 };
 $('downloadDesign').onclick=()=>{
@@ -738,6 +835,8 @@ try{if(!location.hash&&localStorage.getItem('agent-desk.last-route')==='#termina
 routeStudio();
 window.addEventListener('hashchange',routeStudio);
 document.addEventListener('keydown',e=>{if(['#design','#terminal'].includes(location.hash)||document.querySelector('dialog[open]')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))return;if(e.key==='n'){e.preventDefault();openCreate()}if(e.key==='/'){e.preventDefault();$('search').focus()}});
+api('health').then(h=>{if(Number.isFinite(h.archiveDays))archiveDays=h.archiveDays}).catch(()=>{});
+loadOrchestrator();
 render();refresh();refreshUsage();setInterval(refresh,2000);setInterval(refreshUsage,120000);
 </script>
 </html>

@@ -1,4 +1,5 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
@@ -19,6 +20,49 @@ export function validateDesign(value, draft = false) {
         (rule.enum && !rule.enum.includes(field))) return null;
   }
   return Object.fromEntries(keys.map(key=>[key,value[key]]));
+}
+
+// 처음 열 때 넣는 레퍼런스 시안. 문구는 작업실·꽥·리쥬메의 실제 기능만 쓴다.
+const references = [
+  ['작업실 · Git 변경 검토', {eyebrow:'작업실', heading:'Git 변경 검토', description:'수정된 파일 목록과 Git diff를 확인합니다.', cta:'변경 파일 보기', background:'#0a0a0a', accent:'#ffffff', layout:'left'}],
+  ['작업실 · 작업 요청', {eyebrow:'작업실', heading:'요청부터 검증까지 한 작업에서', description:'워커에 작업을 맡기고 실행 기록과 검증 결과를 같은 화면에서 확인합니다.', cta:'새 작업', background:'#0f172a', accent:'#38bdf8', layout:'left'}],
+  ['작업실 · 인수인계', {eyebrow:'작업실', heading:'끊긴 작업을 이어받기', description:'보고서와 변경 파일, 실행 이력을 Markdown 인수인계 문서로 복사합니다.', cta:'인수인계 복사', background:'#ecfdf5', accent:'#047857', layout:'center'}],
+  ['꽥 · 티켓과 지식', {eyebrow:'꽥', heading:'티켓과 지식을 한곳에서', description:'개발 이슈를 티켓으로 관리하고 해결한 방법을 지식 문서로 남깁니다.', cta:'이슈 보기', background:'#fffbeb', accent:'#1d4ed8', layout:'left'}],
+  ['리쥬메 · 지원 현황', {eyebrow:'리쥬메', heading:'이력서와 지원 현황을 한 화면에서', description:'경험 카드로 이력서를 쓰고 공고별 지원 단계를 관리합니다.', cta:'지원 현황 열기', background:'#ffffff', accent:'#4338ca', layout:'center'}]
+];
+const fileId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export function createDesignFiles(directory) {
+  const write = record => {
+    const file = join(directory, `${record.id}.json`);
+    writeFileSync(`${file}.tmp`, JSON.stringify(record, null, 2), 'utf8');
+    renameSync(`${file}.tmp`, file);
+    return record;
+  };
+  const create = (name, value) => {
+    const design = validateDesign(value);
+    if (typeof name !== 'string' || !name.trim() || name.length > 60 || !design) return null;
+    return write({id:randomUUID(), name:name.trim(), design, updatedAt:new Date().toISOString()});
+  };
+  if (!existsSync(directory)) {
+    mkdirSync(directory, {recursive:true});
+    for (const [name, design] of references) create(name, design);
+  }
+  return {
+    list: () => readdirSync(directory).filter(name => name.endsWith('.json')).flatMap(name => {
+      try {
+        const record = JSON.parse(readFileSync(join(directory, name), 'utf8'));
+        const design = validateDesign(record.design);
+        return design && fileId.test(record.id) && typeof record.name === 'string' ? [{...record, design}] : [];
+      } catch { return []; }
+    }).sort((a, b) => a.name.localeCompare(b.name, 'ko')),
+    create,
+    remove: id => {
+      if (!fileId.test(id) || !existsSync(join(directory, `${id}.json`))) return false;
+      rmSync(join(directory, `${id}.json`));
+      return true;
+    }
+  };
 }
 
 const list = [

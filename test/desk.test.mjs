@@ -7,9 +7,10 @@ import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createDesk, codexCommand, antigravityCommand, claudeCommand, handoff, parseAntigravityQuota, parseClaudeQuota, parseAntigravityModels, claudeAuthState } from '../server.mjs';
+import { createDesk, codexCommand, antigravityCommand, claudeCommand, handoff, pickModel, parseAntigravityQuota, parseClaudeQuota, parseAntigravityModels, claudeAuthState } from '../server.mjs';
+import { parseJudgment, ruleJudgment, normalizeSettings, rankWorkers, basis, nextAttempt } from '../orchestrator.mjs';
 
-async function fixture(t, mode = 'success') {
+async function fixture(t, mode = 'success', options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'agent-desk-test-'));
   const project = join(root, 'project'); mkdirSync(project);
   assert.equal(spawnSync('git', ['init', project], { windowsHide: true }).status, 0);
@@ -56,7 +57,7 @@ async function fixture(t, mode = 'success') {
     if (${JSON.stringify(mode)} === 'agy-fail') emit({event:'result',result:{status:'WAITING',error:'approval required'}});
     else emit({event:'result',result:{status:'SUCCESS',response:'Antigravity report'}});
   `);
-  const server = createDesk({ dataDir, workerCommand: () => [process.execPath, mode === 'session' ? [worker,'exec','-'] : [worker]], agyCommand: () => [process.execPath, [agy]], clCommand: () => [process.execPath, [agy,'claude']], timeoutMs: mode === 'timeout' ? 30 : 5000 });
+  const server = createDesk({ dataDir, workerCommand: () => [process.execPath, mode === 'session' ? [worker,'exec','-'] : [worker,'-']], agyCommand: () => [process.execPath, [agy]], clCommand: () => [process.execPath, [agy,'claude']], timeoutMs: mode === 'timeout' ? 30 : 5000, ...options });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(async () => {
     const tasks=(await api('tasks')).data;
@@ -65,9 +66,9 @@ async function fixture(t, mode = 'success') {
     await new Promise(resolve => server.close(resolve));
   });
   // 요청 처리는 실제 라우터를 사용하고 네트워크 연결 없이 입력·응답을 검사한다.
-  const api = (path, data, headers = {}) => new Promise(resolveResponse => {
+  const api = (path, data, headers = {}, method) => new Promise(resolveResponse => {
     const req=Readable.from(data===undefined?[]:[Buffer.from(JSON.stringify(data))]);
-    req.url='/api/'+path;req.method=data===undefined?'GET':'POST';
+    req.url='/api/'+path;req.method=method||(data===undefined?'GET':'POST');
     req.headers={host:`127.0.0.1:${server.address().port}`,'content-type':'application/json',...Object.fromEntries(Object.entries(headers).map(([k,v])=>[k.toLowerCase(),v]))};
     const res={headersSent:false,status:200,writeHead(status){this.status=status;this.headersSent=true},end(text){resolveResponse({status:this.status,data:JSON.parse(text)})}};
     server.emit('request',req,res);
@@ -345,7 +346,7 @@ test('포트 충돌로 시작 실패한 서버가 작업 상태를 덮어쓰지 
 });
 
 test('노션 링크를 보존하고 워커와 인수인계에 전달한다', async t => {
-  const f=await fixture(t);const notionUrl='https://app.notion.com/p/00000000000000000000000000000001';
+  const f=await fixture(t);const notionUrl='https://app.notion.com/p/42a827b3276181c3930fc9e673e3924f';
   const task=await f.create({notionUrl,check:''});
   assert.equal((await f.api(`tasks/${task.id}/handoff`)).data.markdown.includes(notionUrl),true);
   await f.api(`tasks/${task.id}/run`,{});const done=await f.wait(task.id);
@@ -378,4 +379,99 @@ test('첫 작업 예시는 실제 문서가 있어야 검증을 통과한다', a
   const missing=await fixture(t);const other=await missing.create({check:'first_run'});
   await missing.api(`tasks/${other.id}/run`,{});const failed=await missing.wait(other.id);
   assert.equal(failed.status,'failed');assert.equal(failed.checkResult,'failed');
+});
+
+test('대기 중인 작업은 워커·모델·추론 강도를 바꾸고 워커가 바뀌면 이전 세션을 끊는다',async t=>{
+  const f=await fixture(t);
+  const task=await f.create({fast:true});
+  const patch=data=>f.api(`tasks/${task.id}`,data,{},'PATCH');
+  assert.equal((await patch({worker:'claude',model:'opus',effort:'ultra'})).status,400);
+  assert.equal((await patch({worker:'claude',model:'',effort:'max'})).status,400);
+  assert.equal((await patch({archived:true})).status,400);
+  const changed=await patch({worker:'claude',model:'opus',effort:'max'});
+  assert.equal(changed.status,200);
+  assert.equal(changed.data.worker,'claude');assert.equal(changed.data.model,'opus');assert.equal(changed.data.effort,'max');
+  assert.equal(changed.data.fast,undefined,'Fast 모드는 Codex 전용이라 지운다');
+  assert.equal(changed.data.threadId,'');
+  const reset=await patch({worker:'claude',model:'',effort:''});
+  assert.equal(reset.data.model,undefined);assert.equal(reset.data.effort,undefined);
+});
+
+test('오래 변경 없는 작업은 지우지 않고 보관하며 보관 해제할 수 있다',async t=>{
+  const dataDir=mkdtempSync(join(tmpdir(),'agent-desk-archive-'));
+  const old=new Date(Date.now()-8*86_400_000).toISOString(), recent=new Date().toISOString();
+  const record=(id,status,updatedAt)=>({id,title:id,request:'r',criteria:'c',project:dataDir,worker:'codex',check:'',status,createdAt:old,updatedAt,logs:'',report:'보고서',context:'',error:'',files:[],runs:[],checkResult:'not_run'});
+  writeFileSync(join(dataDir,'tasks.json'),JSON.stringify([record('00000000-0000-4000-8000-000000000001','completed',old),record('00000000-0000-4000-8000-000000000002','failed',recent)]));
+  const server=createDesk({dataDir,archiveDays:7});
+  server.listen(0,'127.0.0.1');await once(server,'listening');
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const base=`http://127.0.0.1:${server.address().port}/api/tasks`;
+  const [stale,fresh]=await (await fetch(base)).json();
+  assert.equal(stale.archived,true);assert.equal(stale.report,'보고서','보관해도 기록은 남는다');
+  assert.equal(fresh.archived,undefined);
+  const restored=await (await fetch(`${base}/${stale.id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({archived:false})})).json();
+  assert.equal(restored.archived,undefined);
+  assert.ok(Date.parse(restored.updatedAt)>Date.parse(old),'보관 해제하면 바로 다시 보관되지 않는다');
+});
+
+test('판단 결과를 검사하고 강점표와 실행 기록으로 워커를, 단계로 모델을 고른다',()=>{
+  assert.deepEqual(parseJudgment('판단: {"kind":"ui","tier":"light","reason":"문구"}'),{tier:'light',reason:'문구',kind:'ui'});
+  assert.deepEqual(parseJudgment('{"kind":"poetry","tier":"heavy","reason":"x"}'),{tier:'heavy',reason:'x'},'모르는 유형은 버린다');
+  assert.equal(parseJudgment('{"tier":"extreme","reason":"x"}'),null);
+  assert.equal(parseJudgment('응답 없음'),null);
+  assert.deepEqual(ruleJudgment({request:'README 오타 수정',criteria:'오타만 고친다'}),{kind:'docs',tier:'light',reason:'규칙으로 판단했습니다.'});
+  assert.equal(ruleJudgment({request:'간헐적으로 실패하는 원인을 찾는다',criteria:'재현'}).tier,'heavy');
+  const settings=normalizeSettings({judge:'gpt',strengths:{ui:['claude','nobody']}});
+  assert.equal(settings.judge,'claude');assert.deepEqual(settings.strengths.ui,['claude','antigravity','codex']);
+  assert.deepEqual(rankWorkers('fix',settings,[]).map(c=>c.worker),['codex','claude','antigravity']);
+  const runs=(worker,...outcomes)=>({runs:outcomes.map(outcome=>({kind:'fix',worker,outcome}))});
+  const ranked=rankWorkers('fix',settings,[runs('codex','fail','fail'),runs('claude','pass')]);
+  assert.equal(ranked[0].worker,'claude','기록이 강점표 순위를 이긴다');assert.equal(basis(ranked[0]),'이 유형 검증 1/1 통과');
+  assert.equal(basis(rankWorkers('ui',settings,[])[0]),'강점표 1순위');
+  const ranking=rankWorkers('fix',settings,[]);
+  assert.deepEqual(nextAttempt({pick:'model',tier:'light'},undefined,[]),{tier:'standard'});
+  assert.equal(nextAttempt({pick:'model',tier:'heavy'},undefined,[]),null);
+  assert.equal(nextAttempt({pick:'model',tier:'light'},'missing',[]),null);
+  assert.deepEqual(nextAttempt({pick:'worker',tier:'standard',tried:['codex']},'unknown',ranking),{tier:'heavy'});
+  assert.equal(nextAttempt({pick:'worker',tier:'standard',tried:['codex'],raised:true},undefined,ranking).worker,'claude');
+  assert.equal(nextAttempt({pick:'worker',tier:'light',tried:['codex']},'auth',ranking).worker,'claude','쓸 수 없는 워커는 바로 넘긴다');
+  assert.equal(nextAttempt({pick:'worker',tier:'light',tried:['codex']},'connection',ranking),null);
+  assert.equal(nextAttempt({pick:'worker',tier:'light',tried:['codex'],retries:2},undefined,ranking),null);
+  assert.deepEqual(pickModel('claude',[], 'heavy'),{model:'opus',effort:'high'});
+  const codex=[{name:'GPT',choices:[{model:'gpt',effort:''},{model:'gpt',effort:'low'},{model:'gpt',effort:'high'},{model:'gpt',effort:'xhigh'}]},{name:'Other',choices:[{model:'other',effort:'high'}]}];
+  assert.deepEqual(pickModel('codex',codex,'light'),{model:'gpt',effort:'low'});
+  assert.deepEqual(pickModel('codex',codex,'heavy'),{model:'gpt',effort:'high'});
+  assert.equal(pickModel('codex',[],'heavy'),null);
+});
+
+test('자동 작업은 단계를 올려 재개하고 그래도 실패하면 다른 워커에게 넘기며 결과를 다음 선택에 반영한다',async t=>{
+  const f=await fixture(t,'success',{difficulty:async task=>task.request.includes('판단 실패')?null:{kind:'refactor',tier:'standard',reason:'구조 변경'}});
+  const settled=async id=>{for(let i=0;i<500;i++){const task=(await f.api('tasks')).data.find(x=>x.id===id);if(task.auto?.tier)return task;await delay(20)}throw Error('판단이 끝나지 않았습니다.')};
+  const base={title:'x',project:f.project,request:'r',criteria:'c'};
+  assert.equal((await f.api('tasks',{...base,worker:'auto'})).status,400,'워커만 자동은 안 된다');
+  assert.equal((await f.api('tasks',{...base,worker:'auto',auto:true,fast:true})).status,400);
+  assert.equal((await f.api('tasks',{...base,worker:'claude',auto:true,model:'opus'})).status,400);
+  writeFileSync(join(f.project,'sample.txt'),'after  \n'); // Claude 대역은 파일을 고치지 않으므로 git diff --check가 계속 실패한다.
+  const task=await f.create({worker:'auto',auto:true});
+  assert.equal(task.auto.tier,'','등록 응답은 판단을 기다리지 않는다');
+  const judged=await settled(task.id);
+  assert.equal(judged.worker,'claude');assert.equal(judged.model,'sonnet');assert.equal(judged.auto.kind,'refactor');assert.equal(judged.auto.basis,'강점표 1순위');
+  assert.equal((await f.api(`tasks/${task.id}/run`,{})).status,202);
+  let done;
+  for(let i=0;i<1000&&!(done?.runs.length===3&&['completed','failed','review'].includes(done.status));i++){await delay(20);done=(await f.api('tasks')).data.find(x=>x.id===task.id)}
+  assert.equal(done.status,'completed','세 번째 실행에서 Codex 대역이 고쳐 검증을 통과한다');
+  assert.deepEqual(done.runs.map(r=>[r.worker,r.outcome]),[['claude','fail'],['claude','fail'],['codex','pass']]);
+  assert.equal(done.runs[2].resume,'handoff');assert.equal(done.auto.retries,2);
+  assert.match(done.auto.note,/Claude Code에서 Codex CLI로/);
+  assert.deepEqual(JSON.parse(readFileSync(join(f.project,'claude-args.json'),'utf8')).slice(-4),['--model','opus','--effort','high'],'두 번째 실행은 한 단계 올린 모델로 돌았다');
+  const next=await settled((await f.create({worker:'auto',auto:true})).id);
+  assert.equal(next.worker,'codex');assert.equal(next.auto.basis,'이 유형 검증 1/1 통과');
+  const manual=await f.api(`tasks/${next.id}`,{worker:'claude',model:'haiku',effort:''},{},'PATCH');
+  assert.equal(manual.data.auto,undefined,'직접 고르면 자동을 끈다');
+  const fallback=await settled((await f.create({worker:'auto',auto:true,request:'README 오타 판단 실패',criteria:'오타만 고친다',check:''})).id);
+  assert.equal(fallback.auto.kind,'docs');assert.equal(fallback.auto.tier,'light');assert.match(fallback.auto.reason,/규칙으로 판단/);
+  assert.equal((await f.api('orchestrator')).data.judge,'claude');
+  assert.equal((await f.api('orchestrator',{judge:'gpt'},{},'PATCH')).status,400);
+  assert.equal((await f.api('orchestrator',{judge:'antigravity'},{},'PATCH')).data.judge,'antigravity');
+  assert.equal(JSON.parse(readFileSync(join(f.dataDir,'orchestrator.json'),'utf8')).judge,'antigravity');
 });

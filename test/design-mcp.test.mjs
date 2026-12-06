@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -35,4 +35,21 @@ test('디자인 MCP는 현재 요청을 읽고 유효한 제안만 별도 파일
   assert.equal(result.result.isError,undefined);
   assert.deepEqual(JSON.parse(readFileSync(proposal,'utf8')),next);
   assert.equal(readFileSync(brief,'utf8'),saved);
+});
+
+test('디자인 파일은 레퍼런스로 시작하고 유효한 시안만 저장·삭제한다', async t => {
+  const { createDesignFiles } = await import('../design-mcp.mjs');
+  const dir = join(mkdtempSync(join(tmpdir(),'desk-files-test-')),'designs');
+  t.after(() => rmSync(dirname(dir),{recursive:true,force:true}));
+  const files = createDesignFiles(dir);
+  assert.equal(files.list().length, 5);
+  const design = {eyebrow:'',heading:'새 시안',description:'',cta:'',background:'#ffffff',accent:'#000000',layout:'center'};
+  assert.equal(files.create('', design), null);
+  assert.equal(files.create('빈 헤드라인', {...design,heading:' '}), null);
+  const saved = files.create('  내 시안 ', design);
+  assert.equal(saved.name, '내 시안');
+  assert.equal(createDesignFiles(dir).list().length, 6, '이미 있는 폴더에는 레퍼런스를 다시 넣지 않는다');
+  assert.equal(files.remove('../tasks'), false);
+  assert.equal(files.remove(saved.id), true);
+  assert.equal(files.list().some(file => file.id === saved.id), false);
 });
