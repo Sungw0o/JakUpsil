@@ -1,6 +1,6 @@
 import http from 'node:http';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, renameSync, realpathSync, statSync, rmSync, rmdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, renameSync, realpathSync, statSync, statfsSync, rmSync, rmdirSync } from 'node:fs';
+import { tmpdir, cpus, freemem, totalmem, homedir } from 'node:os';
 import { resolve, dirname, join, isAbsolute, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile, spawn, spawnSync } from 'node:child_process';
@@ -204,6 +204,41 @@ function notionUrl(value) {
   } catch { throw fail(400, 'HTTPS 노션 페이지 링크를 입력하세요.'); }
 }
 
+// Codex는 세션 파일(sessions/YYYY/MM/DD/rollout-…-<thread id>.jsonl)의 token_count 이벤트에 마지막 요청의 입력 토큰과 모델 컨텍스트 창을 남긴다.
+// ponytail: 날짜 폴더를 최신순으로 훑는다. 세션이 수천 개로 쌓이면 실행 시작 날짜 폴더만 본다.
+export function codexContext(home, threadId) {
+  const root = join(home, 'sessions'), newest = dir => readdirSync(dir).sort().reverse();
+  try {
+    for (const year of newest(root)) for (const month of newest(join(root, year))) for (const day of newest(join(root, year, month))) {
+      const name = readdirSync(join(root, year, month, day)).find(file => file.endsWith(`-${threadId}.jsonl`));
+      if (!name) continue;
+      const lines = readFileSync(join(root, year, month, day, name), 'utf8').split('\n');
+      for (let index = lines.length - 1; index >= 0; index--) {
+        if (!lines[index].includes('"token_count"')) continue;
+        const info = JSON.parse(lines[index]).payload?.info;
+        const context = tokenCount(info?.last_token_usage?.input_tokens), contextWindow = tokenCount(info?.model_context_window);
+        if (context && contextWindow) return { context, contextWindow };
+      }
+      return {};
+    }
+  } catch {}
+  return {};
+}
+
+// 실행이 끝날 때마다 남기는 인수인계. 다음 실행 프롬프트와 화면의 인수인계 탭이 함께 쓰므로 마크다운으로 쓴다.
+const statusNames = { queued:'미실행', scheduled:'실행 대기', running:'실행 중', verifying:'검증 중', completed:'완료', failed:'실패', stopped:'중단', stopping:'중단 중', interrupted:'확인 필요', review:'검증 필요' };
+const checkNames = { passed:'통과', failed:'실패', not_run:'실행 안 함' };
+export function contextMarkdown(task) {
+  return [
+    '## 목표', task.request,
+    '## 완료 조건', task.criteria,
+    '## 상태', `- 상태: **${statusNames[task.status] || task.status}**\n- 검증: **${checkNames[task.checkResult] || task.checkResult}**`,
+    '## 현재 작업 트리', task.files.length ? task.files.map(file => `- \`${file.replaceAll('`', "'")}\``).join('\n') : '변경 없음',
+    '## 보고서', task.report || '없음',
+    '## 오류', task.error ? task.error.split('\n').map(line => `> ${line}`).join('\n') : '없음'
+  ].join('\n\n');
+}
+
 export function handoff(task) {
   const block = value => {
     const text = String(value || '없음');
@@ -250,7 +285,11 @@ export function claudeCommand() {
   return [command, ['--print', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'default']];
 }
 
-export function createDesk({ dataDir = join(root, 'data'), workerCommand = codexCommand, agyCommand = antigravityCommand, clCommand = claudeCommand, timeoutMs = 30 * 60_000, terminalKey = '', archiveDays = Number(process.env.AGENT_DESK_ARCHIVE_DAYS ?? 7), difficulty = null } = {}) {
+export function createDesk({ dataDir = join(root, 'data'), workerCommand = codexCommand, agyCommand = antigravityCommand, clCommand = claudeCommand, timeoutMs = 30 * 60_000, terminalKey = '', archiveDays = Number(process.env.AGENT_DESK_ARCHIVE_DAYS ?? 7), difficulty = null, limits = {}, codexHome = process.env.CODEX_HOME || join(homedir(), '.codex') } = {}) {
+  // 자원 자동 관리 기준. CPU·메모리는 이미 실행 중인 작업이 있을 때만 새 실행을 잡아 둔다(혼자 도는 작업은 막지 않는다).
+  // ponytail: Claude 컨텍스트 창은 20만 토큰으로 가정한다. Codex·Antigravity는 실행별 컨텍스트를 알려주지 않아 같은 세션 실행 횟수로 대신한다.
+  // 넘겨받은 limits 객체에 기본값을 채워 그대로 쓴다. 실행 중에 기준을 바꾸면 다음 표본부터 반영된다.
+  const limit = Object.assign(limits, { cpu: 90, memory: 92, minFreeGb: 2, contextTokens: 200_000, contextRatio: 0.7, sessionRuns: 4, ...limits });
   mkdirSync(dataDir, { recursive: true });
   const file = join(dataDir, 'tasks.json');
   // 손상된 저장 파일은 덮어쓰지 않고 시작을 중단한다.
@@ -264,9 +303,52 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     const cutoff = Date.now() - archiveDays * 86_400_000;
     let changed = false;
     for (const task of tasks) if (!task.archived && !activeStates.has(task.status) && task.status !== 'scheduled' && Date.parse(task.updatedAt) < cutoff) { task.archived = true; changed = true; }
+    for (const task of tasks) if (task.archived && task.worktree && !running.has(task.id) && removeWorktree(task)) changed = true;
     if (changed) save();
   };
   const archiveTimer = setInterval(archiveIdle, 3_600_000); archiveTimer.unref();
+  // 커밋하지 않은 변경이나 이 워크트리에만 있는 커밋이 있으면 지우지 않는다. 마지막 실행까지 프로젝트에 반영했으면 지운다. 다시 실행하면 새 워크트리를 만든다.
+  function removeWorktree(task) {
+    const git = (cwd, args) => spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, timeout: 30_000 });
+    if (!existsSync(task.worktree)) return false;
+    const applied = task.applied === task.runs.length;
+    const dirty = git(task.worktree, ['status', '--porcelain']);
+    const own = git(task.worktree, ['rev-list', '--count', 'HEAD', '--not', '--branches', '--tags', '--remotes']);
+    if (!applied && (dirty.status !== 0 || dirty.stdout.trim() || own.status !== 0 || own.stdout.trim() !== '0')) return false;
+    if (git(task.project, ['worktree', 'remove', ...(applied ? ['--force'] : []), '--', task.worktree]).status !== 0) return false;
+    delete task.worktree; delete task.base; delete task.applied;
+    return true;
+  }
+  // CPU는 직전 표본과의 차이로 잰다. 5초마다 갱신하고, 여유가 생기면 대기열을 다시 확인한다.
+  const system = { cpu: 0, memory: 0, disk: null };
+  let cpuBefore = cpus();
+  const sampleSystem = () => {
+    const now = cpus(); let idle = 0, total = 0;
+    now.forEach((core, index) => { const before = cpuBefore[index]?.times; if (!before) return; for (const key in core.times) total += core.times[key] - before[key]; idle += core.times.idle - before.idle; });
+    cpuBefore = now;
+    system.cpu = total ? Math.round(100 * (1 - idle / total)) : 0;
+    system.memory = Math.round(100 * (1 - freemem() / totalmem()));
+    const readDisk = () => { try { const disk = statfsSync(dataDir); system.disk = { free: disk.bavail * disk.bsize, total: disk.blocks * disk.bsize }; } catch { system.disk = null; } };
+    readDisk();
+    // 디스크가 모자라면 실행 중·대기 중이 아닌 작업의 워크트리 중 지워도 잃을 것이 없는 것(변경 없음, 또는 마지막 실행까지 반영함)부터 지운다.
+    // ponytail: 공간이 모자란 동안 5초마다 남은 워크트리를 git으로 다시 확인한다. 워크트리가 수십 개를 넘으면 확인 주기를 늘린다.
+    if (system.disk && system.disk.free < limit.minFreeGb * 1024 ** 3) {
+      let removed = 0;
+      for (const task of tasks) if (task.worktree && !running.has(task.id) && task.status !== 'scheduled' && removeWorktree(task)) removed++;
+      if (removed) { system.cleaned = { count: removed, at: new Date().toISOString() }; save(); readDisk(); }
+    }
+    if (tasks.some(task => task.status === 'scheduled')) drain();
+  };
+  const systemTimer = setInterval(sampleSystem, 5_000); systemTimer.unref();
+  const hold = () => {
+    if (system.disk && system.disk.free < limit.minFreeGb * 1024 ** 3) return `디스크 남은 공간이 ${limit.minFreeGb}GB 미만이라 새 실행을 보류합니다.`;
+    if (running.size && system.cpu >= limit.cpu) return `CPU 사용률이 ${system.cpu}%라 실행 중인 작업이 끝나거나 여유가 생기면 시작합니다.`;
+    if (running.size && system.memory >= limit.memory) return `메모리 사용률이 ${system.memory}%라 실행 중인 작업이 끝나거나 여유가 생기면 시작합니다.`;
+    return '';
+  };
+  // 같은 세션에서 이어 온 실행 수와 마지막 실행의 컨텍스트로 세션이 너무 길어졌는지 본다.
+  const sessionRuns = runs => { let count = 0; for (let index = runs.length - 1; index >= 0; index--) { count++; if (runs[index].resume !== 'session') break; } return count; };
+  const contextFull = runs => (runs.at(-1)?.context || 0) >= (runs.at(-1)?.contextWindow || limit.contextTokens) * limit.contextRatio || sessionRuns(runs) >= limit.sessionRuns;
   const checkModel = async (worker, model, effort = '') => {
     if (typeof model !== 'string' || !modelId.test(model) || typeof effort !== 'string' || effort !== '' && !effortLevels.has(effort)) throw fail(400, '모델과 추론 강도를 확인하세요.');
     const groups = worker === 'claude' ? claudeModels : (await modelCatalog())[worker];
@@ -372,8 +454,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   }
   const taskPath = task => task.worktree || task.project;
   const isolated = task => Boolean(task.isolate || task.design);
-  const slotAvailable = task => !running.size ||
-    isolated(task) && running.size < 2 && [...running.values()].every(run => run.isolated);
+  const slotAvailable = task => !hold() && (!running.size ||
+    isolated(task) && running.size < 2 && [...running.values()].every(run => run.isolated));
   const prepareWorktree = task => {
     if (task.worktree) { projectPath(task.worktree); return; }
     const git = args => spawnSync('git', args, { cwd: task.project, encoding:'utf8', windowsHide:true, timeout:30_000 });
@@ -383,12 +465,47 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     }
     const dir = resolve(dataDir,'worktrees',task.id);
     mkdirSync(dirname(dir),{recursive:true});
-    if (git(['worktree','add','--detach','--',dir,'HEAD']).status !== 0) {
+    const head = git(['rev-parse','--verify','HEAD']).stdout.trim();
+    if (!head || git(['worktree','add','--detach','--',dir,head]).status !== 0) {
       throw Error('워크트리를 만들 수 없습니다. 저장소에 첫 커밋이 있고 Git 작업 트리 등록이 가능한지 확인하세요.');
     }
     task.worktree=dir;
+    task.base=head;
     touch(task);
   };
+  const canIsolate = project => {
+    const git = args => spawnSync('git', args, { cwd: project, encoding:'utf8', windowsHide:true, timeout:10_000 });
+    const top = git(['rev-parse','--show-toplevel']);
+    return top.status === 0 && realpathSync(top.stdout.trim()) === project && git(['rev-parse','--verify','HEAD']).status === 0;
+  };
+  // 워크트리의 변경(커밋하지 않은 것 포함)을 프로젝트 폴더로 복사한다. 프로젝트 쪽 같은 파일이 워크트리를 만든 뒤 바뀌었으면 아무것도 옮기지 않는다.
+  // ponytail: 파일 단위 복사다. 양쪽에서 같은 파일을 고쳤으면 병합하지 않고 거절한다. 줄 단위 병합이 필요해지면 git merge-file로 바꾼다.
+  function applyWorktree(task) {
+    const git = (cwd, args, input) => spawnSync('git', ['-c','core.fsmonitor=false','-c','core.quotepath=false',...args], { cwd, input, encoding:'utf8', windowsHide:true, timeout:30_000, maxBuffer:16_000_000 });
+    const tree = projectPath(task.worktree), project = projectPath(task.project), base = task.base || 'HEAD';
+    if (git(tree, ['add','-A']).status !== 0) throw fail(500, '워크트리의 변경을 모으지 못했습니다.');
+    const listed = git(tree, ['diff','--cached','--name-status','--no-renames','-z',base]);
+    if (listed.status !== 0) throw fail(500, '워크트리의 변경 목록을 읽지 못했습니다.');
+    const parts = listed.stdout.split('\0').filter(Boolean), files = [];
+    for (let index = 0; index < parts.length; index += 2) {
+      const target = resolve(project, parts[index + 1]);
+      if (!target.startsWith(project + sep)) throw fail(400, '프로젝트 밖을 가리키는 변경 파일이 있습니다.');
+      files.push({ deleted: parts[index] === 'D', path: parts[index + 1], target });
+    }
+    if (!files.length) throw fail(409, '반영할 변경이 없습니다.');
+    const blobs = specs => { const out = git(tree, ['cat-file','--batch-check=%(objectname)'], specs.join('\n') + '\n').stdout.split('\n'); return specs.map((_, index) => /^[0-9a-f]{40,64}$/.test(out[index]) ? out[index] : null); };
+    const before = blobs(files.map(file => `${base}:${file.path}`)), after = blobs(files.map(file => `:${file.path}`));
+    const present = files.filter(file => existsSync(file.target));
+    const hashed = present.length ? git(project, ['hash-object','--stdin-paths'], present.map(file => file.path).join('\n') + '\n').stdout.split('\n') : [];
+    const current = new Map(present.map((file, index) => [file, hashed[index]]));
+    const conflicts = files.filter((file, index) => { const now = current.get(file) ?? null; return now !== before[index] && now !== after[index]; });
+    if (conflicts.length) throw fail(409, `프로젝트 폴더에서 같은 파일이 바뀌어 반영하지 않았습니다: ${conflicts.slice(0, 5).map(file => file.path).join(', ')}${conflicts.length > 5 ? ' 외' : ''}. Git 변경 내용을 보고 직접 옮기세요.`);
+    for (const file of files) {
+      if (file.deleted) rmSync(file.target, { force: true });
+      else { mkdirSync(dirname(file.target), { recursive: true }); copyFileSync(join(tree, file.path), file.target); }
+    }
+    return files.length;
+  }
   const changes = task => {
     const result = spawnSync('git', ['-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', 'status', '--porcelain=v1', '-uall'], { cwd: taskPath(task), encoding: 'utf8', windowsHide: true, maxBuffer: 256_000 });
     task.files = result.status === 0 ? result.stdout.trimEnd().split('\n').filter(Boolean) : [];
@@ -433,7 +550,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     task.status = 'running';
     task.checkResult = 'not_run';
     task.error = '';
-    const reuse = resume && !fresh && !task.design ? sessionId(task.threadId) : '';
+    const crowded = resume && !fresh && !task.design && Boolean(task.threadId) && contextFull(task.runs.slice(0, -1));
+    const reuse = resume && !fresh && !crowded && !task.design ? sessionId(task.threadId) : '';
     const context = reuse ? '\n현재 작업 상태부터 이어서 진행하고 완료한 작업을 반복하지 마세요.\n' : resume ? `\n이전 실행 결과:\n${task.report}\n인수인계:\n${task.context}\n최근 로그:\n${task.logs.slice(-10_000)}\n기존 변경을 먼저 확인하고 끝난 단계를 반복하지 마세요.\n` : '';
     if (!reuse) task.threadId = '';
     if (resume) run.resume = reuse?'session':'handoff';
@@ -446,6 +564,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     let designDir;
     let designCwd;
     log(task, `\n── 실행 ${run.number} · ${now()} ──\n`);
+    if (crowded) log(task, '세션 컨텍스트가 많이 찼거나 같은 세션을 오래 이어 와서 인수인계로 새 세션에서 시작합니다.\n');
     try {
       if (task.isolate) prepareWorktree(task);
       else if(!task.design) projectPath(task.project);
@@ -527,12 +646,17 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           if (useClaude) {
             if (event.type === 'system' && event.subtype === 'init' && !task.design) task.threadId=sessionId(event.session_id);
             if (event.type === 'assistant') {
+              const used = event.message?.usage;
+              if (used) run.context = tokenCount(used.input_tokens) + tokenCount(used.cache_read_input_tokens) + tokenCount(used.cache_creation_input_tokens);
               for (const block of event.message?.content || []) {
                 if (block.type === 'text') log(task, `${block.text}\n`);
                 else if (block.type === 'tool_use') log(task, `\n${block.name}\n`);
               }
             } else if (event.type === 'result') {
               const usage=event.usage;
+              // Claude Code는 결과에 모델별 컨텍스트 창 크기(modelUsage.*.contextWindow)를 알려 준다. 없으면 기본 20만 토큰으로 본다.
+              const window=Math.max(0,...Object.values(event.modelUsage||{}).map(model=>tokenCount(model?.contextWindow)));
+              if (window) run.contextWindow=window;
               if (usage) run.usage={input:tokenCount(usage.input_tokens)+tokenCount(usage.cache_read_input_tokens)+tokenCount(usage.cache_creation_input_tokens),output:tokenCount(usage.output_tokens)};
               if (run.usage && Number.isFinite(event.total_cost_usd) && event.total_cost_usd>=0) run.usage.costUsd=event.total_cost_usd;
               workerStatus = event.subtype === 'success' && event.is_error === false ? 'SUCCESS' : 'ERROR';
@@ -567,6 +691,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         task.report = JSON.stringify(proposal);
         log(task,'MCP 디자인 제안 수신\n');
       }
+      if (!useAgy && !useClaude && task.threadId) Object.assign(run, codexContext(codexHome, task.threadId));
       if (expectsResult) run.workerStatus = workerStatus || 'UNKNOWN';
       if (active.cancelled) task.status = 'stopped';
       else if (active.timedOut) { task.status = 'failed'; task.error = '실행 제한 시간을 초과했습니다.'; }
@@ -610,7 +735,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         else if (task.status === 'failed' && (!run.failureCode || run.failureCode === 'unknown')) run.outcome = 'fail';
       }
       const retrying = await retry(task, run);
-      task.context = `목표: ${task.request}\n완료 조건: ${task.criteria}\n현재 상태: ${task.status}\n검증: ${task.checkResult}\n현재 작업 트리:\n${task.files.join('\n')}\n보고서:\n${task.report}\n오류: ${task.error}`;
+      task.context = contextMarkdown(task);
       if (retrying) {
         log(task, `\n${task.auto.note}\n`);
         task.dispatch = { order: nextOrder(), resume: true, fresh: false, previous: 'failed' };
@@ -673,9 +798,9 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': `default-src 'self'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` });
         return res.end(html);
       }
-      if (req.method === 'GET' && ['/favicon.svg','/icon-design.svg','/icon-quack.svg','/icon-resume.svg','/mascot.png','/worker-claude.png','/worker-codex.png','/worker-antigravity.png'].includes(url.pathname)) {
+      if (req.method === 'GET' && ['/favicon.svg','/icon-design.svg','/icon-quack.svg','/icon-resume.svg','/mascot.png','/worker-claude.png','/worker-codex.png','/worker-antigravity.png','/fonts/google-sans-flex-latin-wght.woff2'].includes(url.pathname)) {
         const asset = readFileSync(join(root, url.pathname.slice(1)));
-        res.writeHead(200, { 'Content-Type': url.pathname.endsWith('.svg')?'image/svg+xml':'image/png', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+        res.writeHead(200, { 'Content-Type': url.pathname.endsWith('.svg')?'image/svg+xml':url.pathname.endsWith('.woff2')?'font/woff2':'image/png', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
         return res.end(asset);
       }
       if (req.method === 'GET' && url.pathname === '/api/tasks') return json(res, 200, tasks.map(({ logs, ...task }) => ({ ...task, logs: logs.slice(-40_000) })));
@@ -750,15 +875,15 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       }
       if (req.method === 'POST' && url.pathname === '/api/tasks') {
         const data = await body(req);
-        // 한 줄 지시: 이름과 완료 조건을 비워 두면 판단 AI가 채운다. 판단이 실패하면 아래 기본값이 남는다.
+        // 이름과 완료 조건은 비워 둘 수 있다. 요청 첫 줄과 기본 조건으로 채우고, 한 줄 지시(자동 배정)면 판단 AI가 다시 다듬는다.
         const quick = data.quick === true;
         if (data.quick !== undefined && (!quick || data.auto !== true)) throw fail(400, '한 줄 지시는 자동 배정에서만 쓸 수 있습니다.');
-        if (quick && typeof data.request === 'string') {
+        if (typeof data.request === 'string') {
           const line = data.request.trim().split('\n', 1)[0].trim();
-          data.title ||= line.length > 60 ? line.slice(0, 59) + '…' : line;
-          data.criteria ||= '요청한 내용이 반영되고 기존 기능이 그대로 동작한다.';
+          if (typeof data.title !== 'string' || !data.title.trim()) data.title = line.length > 60 ? line.slice(0, 59) + '…' : line;
+          if (typeof data.criteria !== 'string' || !data.criteria.trim()) data.criteria = '요청한 내용이 반영되고 기존 기능이 그대로 동작한다.';
         }
-        for (const key of ['title', 'request', 'criteria']) if (typeof data[key] !== 'string' || !data[key].trim() || data[key].length > (key === 'title' ? 160 : 12_000)) throw fail(400, `${key}: 값을 확인하세요.`);
+        for (const key of ['request', 'title', 'criteria']) if (typeof data[key] !== 'string' || !data[key].trim() || data[key].length > (key === 'title' ? 160 : 12_000)) throw fail(400, `${key}: 값을 확인하세요.`);
         if (data.check && !Object.hasOwn(checks, data.check)) throw fail(400, '지원하지 않는 검증입니다.');
         const autoWorker = data.worker === 'auto';
         if (autoWorker && data.auto !== true) throw fail(400, '워커 자동 선택은 모델도 자동일 때 쓸 수 있습니다.');
@@ -776,10 +901,17 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           if(effort)task.effort=effort;
         }
         if (!design && data.isolate === true) task.isolate = true;
+        // 한 줄 지시는 커밋이 있는 Git 저장소면 별도 워크트리에서 돌려 다른 작업과 병렬로 실행한다. 결과는 '프로젝트에 반영'으로 옮긴다.
+        if (quick && !design && data.isolate === undefined && canIsolate(task.project)) task.isolate = true;
         if (quick) task.quick = true;
         tasks.unshift(task);
         if (data.auto === true) judge(task, autoWorker ? 'worker' : 'model');
         save(); return json(res, 201, task);
+      }
+      if (url.pathname === '/api/system' && req.method === 'GET') {
+        let worktrees = 0;
+        try { worktrees = readdirSync(join(dataDir, 'worktrees')).length; } catch {}
+        return json(res, 200, { ...system, running: running.size, waiting: tasks.filter(task => task.status === 'scheduled').length, worktrees, hold: hold(), limits: limit });
       }
       if (url.pathname === '/api/orchestrator' && req.method === 'GET') return json(res, 200, { ...settings(), kinds, readable: readSettings() !== null, file: settingsFile });
       if (url.pathname === '/api/orchestrator' && req.method === 'PATCH') {
@@ -814,6 +946,16 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         touch(task);
         return json(res, 200, task);
       }
+      const applyMatch = url.pathname.match(/^\/api\/tasks\/([a-f0-9-]+)\/apply$/);
+      if (req.method === 'POST' && applyMatch) {
+        await body(req);
+        const task = get(applyMatch[1]);
+        if (!task.worktree || running.has(task.id) || activeStates.has(task.status) || task.status === 'scheduled') throw fail(409, '실행이 끝난 워크트리 작업만 프로젝트에 반영할 수 있습니다.');
+        const count = applyWorktree(task);
+        task.applied = task.runs.length;
+        log(task, `\n프로젝트 폴더에 파일 ${count}개를 반영했습니다 · ${now()}\n`);
+        save(); return json(res, 200, { ...task, appliedFiles: count });
+      }
       const match = url.pathname.match(/^\/api\/tasks\/([a-f0-9-]+)\/(run|resume|stop|enqueue)$/);
       if (req.method === 'POST' && match) {
         const options = await body(req);
@@ -842,7 +984,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           touch(task);
           drain();
         } else {
-          if (!slotAvailable(task) || tasks.some(item=>item.status==='scheduled')) throw fail(409, '실행 슬롯이 비거나 앞 작업이 시작될 때까지 기다려 주세요.');
+          if (!slotAvailable(task) || tasks.some(item=>item.status==='scheduled')) throw fail(409, hold() || '실행 슬롯이 비거나 앞 작업이 시작될 때까지 기다려 주세요.');
           start(task,resume,options.fresh===true);
         }
         return json(res,202,task);
@@ -850,10 +992,10 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       throw fail(404, '요청한 경로를 찾을 수 없습니다.');
     } catch (error) { if (!res.headersSent) json(res, error.status || 500, { error: error.status ? error.message : '저장 또는 실행 중 오류가 발생했습니다. 서버 로그를 확인하세요.' }); if (!error.status) console.error(error); }
   });
-  server.once('close', () => { clearInterval(archiveTimer); terminals.close(); for(const active of running.values()){ active.cancelled = true; terminate(active.child); } });
+  server.once('close', () => { clearInterval(archiveTimer); clearInterval(systemTimer); terminals.close(); for(const active of running.values()){ active.cancelled = true; terminate(active.child); } });
   server.closeDesk=()=>{terminals.close();server.close();};
   // 포트 충돌로 시작하지 못한 두 번째 서버가 실행 중 작업의 저장 파일을 바꾸지 않게 한다.
-  server.once('listening', () => { try { archiveIdle(); save(); drain(); } catch (error) { server.close(); server.emit('error', error); } });
+  server.once('listening', () => { try { sampleSystem(); archiveIdle(); save(); drain(); } catch (error) { server.close(); server.emit('error', error); } });
   return server;
 }
 

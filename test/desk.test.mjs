@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, realpathSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, realpathSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -45,7 +45,8 @@ async function fixture(t, mode = 'success', options = {}) {
     if (process.argv[2] === 'claude') {
       fs.writeFileSync('received.txt', input);
       fs.writeFileSync('claude-args.json', JSON.stringify(process.argv.slice(3)));
-      emit({type:'assistant',message:{content:[{type:'text',text:'Claude progress'}]}});
+      if (${JSON.stringify(mode)} === 'claude-context') emit({type:'system',subtype:'init',session_id:'01234567-89ab-cdef-0123-456789abcdef'});
+      emit({type:'assistant',message:{content:[{type:'text',text:'Claude progress'}],...(${JSON.stringify(mode)} === 'claude-context' ? {usage:{input_tokens:10,cache_read_input_tokens:150000}} : {})}});
       const permission_denials = ${JSON.stringify(mode)} === 'claude-denied' ? [{tool_name:'Write'}] : [];
       emit({type:'result',subtype:'success',is_error:false,result:'Claude report',permission_denials,usage:{input_tokens:4,output_tokens:2},total_cost_usd:0.0123});
       return;
@@ -57,7 +58,8 @@ async function fixture(t, mode = 'success', options = {}) {
     if (${JSON.stringify(mode)} === 'agy-fail') emit({event:'result',result:{status:'WAITING',error:'approval required'}});
     else emit({event:'result',result:{status:'SUCCESS',response:'Antigravity report'}});
   `);
-  const server = createDesk({ dataDir, workerCommand: () => [process.execPath, mode === 'session' ? [worker,'exec','-'] : [worker,'-']], agyCommand: () => [process.execPath, [agy]], clCommand: () => [process.execPath, [agy,'claude']], timeoutMs: mode === 'timeout' ? 30 : 5000, ...options });
+  const limits = { cpu: 101, memory: 101, minFreeGb: 0, ...options.limits };
+  const server = createDesk({ dataDir, codexHome: join(root, 'codex'), workerCommand: () => [process.execPath, mode === 'session' ? [worker,'exec','-'] : [worker,'-']], agyCommand: () => [process.execPath, [agy]], clCommand: () => [process.execPath, [agy,'claude']], timeoutMs: mode === 'timeout' ? 30 : 5000, ...options, limits }); // 테스트는 실제 PC 부하로 실행이 보류되지 않게 한다.
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(async () => {
     const tasks=(await api('tasks')).data;
@@ -81,7 +83,7 @@ async function fixture(t, mode = 'success', options = {}) {
     for (let i=0;i<150;i++) { const result = (await api('tasks')).data.find(t=>t.id===id); if(!['running','verifying','stopping'].includes(result.status))return result;await delay(20); }
     throw Error('작업이 종료되지 않았습니다.');
   };
-  return { api,create,wait,project,dataDir,root,base:`http://127.0.0.1:${server.address().port}` };
+  return { api,create,wait,project,dataDir,root,limits,base:`http://127.0.0.1:${server.address().port}` };
 }
 
 test('Codex 명령은 셸 없이 표준 입력과 workspace-write를 사용한다', () => {
@@ -127,6 +129,8 @@ test('Antigravity 모델을 추론 단계별로 묶고 Claude에 선택한 단�
 });
 test('Codex Fast, 실행 토큰, 세션 재개와 인수인계를 구분해 저장한다', async t=>{
   const f=await fixture(t,'session');
+  const day=join(f.root,'codex','sessions','2026','12','07');mkdirSync(day,{recursive:true});
+  writeFileSync(join(day,'rollout-2026-12-07T10-00-00-01234567-89ab-cdef-0123-456789abcdef.jsonl'),[JSON.stringify({type:'session_meta',payload:{}}),JSON.stringify({type:'event_msg',payload:{type:'token_count',info:{last_token_usage:{input_tokens:51680},model_context_window:258400}}}),'깨진 줄'].join('\n'));
   const task=await f.create({fast:true,check:''});
   const args=()=>JSON.parse(readFileSync(join(f.project,'args.json'),'utf8'));
   const action=async (name,data={})=>{
@@ -136,6 +140,7 @@ test('Codex Fast, 실행 토큰, 세션 재개와 인수인계를 구분해 저�
   assert.equal((await f.api('tasks',{...task,worker:'claude'})).status,400);
   const first=await action('run');
   assert.equal(first.fast,true);
+  assert.equal(first.runs[0].context,51680,'Codex 세션 파일에서 마지막 요청의 입력 토큰을 읽는다');assert.equal(first.runs[0].contextWindow,258400);
   assert.deepEqual(first.runs[0].usage,{input:100,output:20});
   assert.ok(args().includes('service_tier="fast"'));
   const resumed=await action('resume');
@@ -326,7 +331,9 @@ test('잘못된 경로·검증·Origin·JSON을 거부한다', async t => {
   assert.equal((await f.api('tasks',{...data,check:'arbitrary-command'})).status,400);
   assert.equal((await f.api('tasks',data,{Origin:'https://other.example'})).status,403);
   assert.equal((await f.api('diagnostics',{}, {Origin:'https://other.example'})).status,403);
-  assert.equal((await f.api('tasks',{...data,title:''})).status,400);
+  assert.equal((await f.api('tasks',{...data,request:' '})).status,400);
+  const untitled=await f.api('tasks',{...data,title:'',criteria:'',request:'첫 줄이 이름\n둘째 줄'});
+  assert.equal(untitled.status,201);assert.equal(untitled.data.title,'첫 줄이 이름');assert.match(untitled.data.criteria,/기존 기능이 그대로 동작/);
 });
 
 test('실행 준비 정보는 현재 앱과 기본 프로젝트를 식별한다', async t => {
@@ -401,12 +408,21 @@ test('오래 변경 없는 작업은 지우지 않고 보관하며 보관 해제
   const dataDir=mkdtempSync(join(tmpdir(),'agent-desk-archive-'));
   const old=new Date(Date.now()-8*86_400_000).toISOString(), recent=new Date().toISOString();
   const record=(id,status,updatedAt)=>({id,title:id,request:'r',criteria:'c',project:dataDir,worker:'codex',check:'',status,createdAt:old,updatedAt,logs:'',report:'보고서',context:'',error:'',files:[],runs:[],checkResult:'not_run'});
-  writeFileSync(join(dataDir,'tasks.json'),JSON.stringify([record('00000000-0000-4000-8000-000000000001','completed',old),record('00000000-0000-4000-8000-000000000002','failed',recent)]));
+  // 보관된 작업의 워크트리는 변경이 없을 때만 지운다.
+  const repo=join(dataDir,'repo');mkdirSync(repo);
+  const git=(cwd,...args)=>assert.equal(spawnSync('git',['-c','user.name=t','-c','user.email=t@example.com',...args],{cwd,windowsHide:true}).status,0);
+  git(dataDir,'init','repo');writeFileSync(join(repo,'a.txt'),'a\n');git(repo,'add','a.txt');git(repo,'commit','-m','a');
+  const clean=join(dataDir,'wt-clean'),dirty=join(dataDir,'wt-dirty');
+  git(repo,'worktree','add','--detach',clean,'HEAD');git(repo,'worktree','add','--detach',dirty,'HEAD');writeFileSync(join(dirty,'a.txt'),'changed\n');
+  const archived=(id,worktree)=>({...record(id,'completed',old),project:repo,archived:true,worktree});
+  writeFileSync(join(dataDir,'tasks.json'),JSON.stringify([record('00000000-0000-4000-8000-000000000001','completed',old),record('00000000-0000-4000-8000-000000000002','failed',recent),archived('00000000-0000-4000-8000-000000000003',clean),archived('00000000-0000-4000-8000-000000000004',dirty)]));
   const server=createDesk({dataDir,archiveDays:7});
   server.listen(0,'127.0.0.1');await once(server,'listening');
   t.after(()=>new Promise(resolve=>server.close(resolve)));
   const base=`http://127.0.0.1:${server.address().port}/api/tasks`;
-  const [stale,fresh]=await (await fetch(base)).json();
+  const [stale,fresh,cleaned,kept]=await (await fetch(base)).json();
+  assert.equal(cleaned.worktree,undefined);assert.equal(existsSync(clean),false,'변경 없는 워크트리는 지운다');
+  assert.equal(kept.worktree,dirty);assert.equal(existsSync(dirty),true,'변경이 남은 워크트리는 둔다');
   assert.equal(stale.archived,true);assert.equal(stale.report,'보고서','보관해도 기록은 남는다');
   assert.equal(fresh.archived,undefined);
   const restored=await (await fetch(`${base}/${stale.id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({archived:false})})).json();
@@ -491,4 +507,67 @@ test('한 줄 지시는 판단 AI가 이름·완료 조건을 채우고, 판단�
   assert.match(readFileSync(join(f.project,'received.txt'),'utf8'),/README의 오타만 고쳐진다/,'워커는 다듬은 완료 조건을 받는다');
   const fallback=await settled((await quick('첫 줄은 이름이 된다 실패\n둘째 줄')).data.id);
   assert.equal(fallback.title,'첫 줄은 이름이 된다 실패');assert.match(fallback.criteria,/기존 기능이 그대로 동작/);
+});
+
+test('한 줄 지시는 커밋이 있는 저장소면 워크트리에서 돌고, 프로젝트에 반영은 그사이 바뀐 파일이 있으면 아무것도 옮기지 않는다',async t=>{
+  const f=await fixture(t,'success',{difficulty:async()=>({kind:'fix',tier:'light',reason:'버그 수정',title:'샘플 수정',criteria:'샘플이 바뀐다.'})});
+  assert.equal(spawnSync('git',['-C',f.project,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-m','base'],{windowsHide:true}).status,0);
+  const finished=async request=>{
+    const task=(await f.api('tasks',{quick:true,auto:true,worker:'auto',request,project:f.project,check:'diff'})).data;
+    assert.equal(task.isolate,true);
+    await f.api(`tasks/${task.id}/enqueue`,{});
+    for(let i=0;i<500;i++){const now=(await f.api('tasks')).data.find(x=>x.id===task.id);if(now.runs.length&&['completed','failed','review'].includes(now.status))return now;await delay(20)}
+    throw Error('실행이 끝나지 않았습니다.');
+  };
+  const first=await finished('샘플 고쳐줘'),second=await finished('샘플 다시 고쳐줘');
+  assert.equal(first.status,'completed',first.error);
+  assert.equal(readFileSync(join(f.project,'sample.txt'),'utf8'),'before\n','반영 전에는 프로젝트가 그대로다');
+  const applied=await f.api(`tasks/${first.id}/apply`,{});
+  assert.equal(applied.status,200,applied.data.error);
+  assert.equal(applied.data.appliedFiles,2);assert.equal(applied.data.applied,1);
+  assert.equal(readFileSync(join(f.project,'sample.txt'),'utf8'),'after\n');
+  assert.ok(existsSync(join(f.project,'received.txt')));
+  writeFileSync(join(f.project,'sample.txt'),'mine\n');
+  const conflict=await f.api(`tasks/${second.id}/apply`,{});
+  assert.equal(conflict.status,409);assert.match(conflict.data.error,/sample\.txt/);
+  assert.equal(readFileSync(join(f.project,'sample.txt'),'utf8'),'mine\n','충돌이면 아무 파일도 덮어쓰지 않는다');
+  f.limits.minFreeGb=1e9;
+  let cleaned;for(let i=0;i<400&&!cleaned?.cleaned;i++){await delay(25);cleaned=(await f.api('system')).data}
+  assert.equal(cleaned.cleaned.count,1,'디스크가 모자라면 반영을 마친 워크트리만 지운다');
+  assert.ok(!existsSync(first.worktree));assert.equal((await f.api('tasks')).data.find(x=>x.id===first.id).worktree,undefined);
+  assert.ok(existsSync(second.worktree),'반영하지 않은 변경이 있는 워크트리는 남긴다');
+});
+
+test('컨텍스트가 70%를 넘거나 같은 세션을 오래 이으면 다음 재개는 인수인계로 새 세션에서 시작한다',async t=>{
+  const runAll=async(f,task,times)=>{for(let i=0;i<times;i++){await f.api(`tasks/${task.id}/${i?'resume':'run'}`,{});await f.wait(task.id)}return (await f.api('tasks')).data.find(x=>x.id===task.id)};
+  const full=await fixture(t,'claude-context');
+  const crowded=await runAll(full,await full.create({worker:'claude',check:''}),2);
+  assert.equal(crowded.runs[0].context,150010);assert.equal(crowded.runs[1].resume,'handoff');
+  assert.match(crowded.logs,/인수인계로 새 세션에서 시작합니다/);
+  const roomy=await fixture(t,'claude-context',{limits:{contextTokens:1_000_000,sessionRuns:2}});
+  const long=await runAll(roomy,await roomy.create({worker:'claude',check:''}),3);
+  assert.deepEqual(long.runs.map(r=>r.resume),[undefined,'session','handoff'],'같은 세션 두 번째 실행 뒤에는 새 세션');
+});
+
+test('디스크 공간이 모자라면 새 실행을 대기열에 잡아 두고 이유를 알려준다',async t=>{
+  const f=await fixture(t,'success',{limits:{minFreeGb:1e9}});
+  const task=await f.create();
+  const direct=await f.api(`tasks/${task.id}/run`,{});
+  assert.equal(direct.status,409);assert.match(direct.data.error,/디스크 남은 공간/);
+  assert.equal((await f.api(`tasks/${task.id}/enqueue`,{})).data.status,'scheduled');
+  await delay(50);
+  assert.equal((await f.api('tasks')).data.find(x=>x.id===task.id).status,'scheduled','보류 중에는 시작하지 않는다');
+  const system=(await f.api('system')).data;
+  assert.match(system.hold,/디스크/);assert.equal(system.waiting,1);assert.ok(Number.isFinite(system.cpu));
+});
+
+test('결과 보고 마크다운은 모든 글자를 이스케이프한 뒤 제목·목록·코드만 태그로 바꾼다',()=>{
+  const page=readFileSync(new URL('../index.html',import.meta.url),'utf8').replace(/\r\n/g,'\n');
+  const esc=page.match(/^const esc = .*$/m)[0],md=page.match(/^function md\(text\)\{[\s\S]*?\n\}$/m)[0];
+  const render=new Function(`${esc}\n${md}\nreturn md;`)();
+  const html=render('## 결과\n<img src=x onerror=alert(1)>\n- `a<b>` **굵게**\n```\n<script>x</script>\n```');
+  assert.equal(html,'<h4>결과</h4><p>&lt;img src=x onerror=alert(1)&gt;</p><ul><li><code>a&lt;b&gt;</code> <strong>굵게</strong></li></ul><pre><code>&lt;script&gt;x&lt;/script&gt;</code></pre>');
+  const logHtml=new Function(`${esc}\n${page.match(/^function logHtml\(text\)\{[\s\S]*?\n\}$/m)[0]}\nreturn logHtml;`)();
+  assert.equal(logHtml('- 목록\ndiff --git a/x b/x\n@@ -1 +1 @@\n-<a>\n+b\n끝'),
+    '- 목록\n<span class="log-dim">diff --git a/x b/x</span>\n<span class="log-dim">@@ -1 +1 @@</span>\n<span class="log-del">-&lt;a&gt;</span>\n<span class="log-add">+b</span>\n끝');
 });

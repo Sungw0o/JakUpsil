@@ -7,38 +7,49 @@
 <link id="favicon" rel="icon" href="/favicon.svg?v=4" type="image/svg+xml">
 <link rel="stylesheet" href="/xterm.css">
 <style>
+/* Google Sans Flex (OFL 1.1, fonts/OFL.txt). 라틴 글자만 담겨 있어 한글은 맑은 고딕(Windows)·Apple SD 산돌고딕(macOS)으로 넘어간다. Noto Sans KR VF는 Windows 작은 크기에서 흐려 뒤로 둔다. */
+@font-face {font-family:'Google Sans Flex';font-style:normal;font-display:swap;font-weight:1 1000;src:url(/fonts/google-sans-flex-latin-wght.woff2) format('woff2-variations');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 :root {
   color-scheme:dark;
-  --bg:#111113;--sidebar:#0c0c0e;--panel:#141416;--raised:#1b1b1e;--hover:#28282c;--line:#2b2b2f;
-  --text:#ededee;--muted:#a2a2a7;--accent:#ffffff;--accent-bg:#29292d;
-  --green:var(--muted);--red:var(--text);--amber:var(--text);--shadow:#000a;--backdrop:#000b;
+  --bg:#060709;--sidebar:rgb(16 17 22 / .82);--panel:rgb(24 25 31 / .86);--raised:rgb(255 255 255 / .06);--hover:rgb(255 255 255 / .1);--line:rgb(255 255 255 / .1);
+  --text:#e8eaed;--muted:#aab0b6;--accent:#ffffff;--accent-bg:rgb(138 180 248 / .14);
+  --green:var(--muted);--red:var(--text);--amber:var(--text);--shadow:rgb(0 0 0 / .55);--backdrop:rgb(0 0 0 / .55);
+  --glass:rgb(28 29 36 / .94);--field:rgb(0 0 0 / .32);--focus:#8ab4f8;--snow:#ffffff;--ok:#81c995;--info:#8ab4f8;--bad:#f28b82;--warn:#fdd663;
+  --glow-a:rgb(66 133 244 / .16);--glow-b:rgb(155 114 203 / .13);
+  --rim:linear-gradient(135deg,rgb(138 180 248 / .6),rgb(255 255 255 / .08) 45%,rgb(197 138 249 / .5));
+  --blur:blur(22px) saturate(150%);
+  --ease-out:cubic-bezier(0.23,1,0.32,1);
   --bar-height:60px;
-  --font-ui:-apple-system,BlinkMacSystemFont,'Segoe UI','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
+  --font-ui:'Google Sans Flex','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',system-ui,sans-serif;
   --font-mono:'JetBrains Mono NL','JetBrains Mono','Cascadia Mono',Consolas,'Malgun Gothic',monospace;
   font:400 14px/1.55 var(--font-ui);
 }
 :root[data-theme=light] {
   color-scheme:light;
-  --bg:#ffffff;--sidebar:#f6f6f7;--panel:#f4f4f4;--raised:#ffffff;--hover:#e8e8e8;--line:#cfcfcf;
-  --text:#161616;--muted:#565656;--accent:#111111;--accent-bg:#e8e8e8;
-  --shadow:#0002;--backdrop:#0005;
+  --bg:#eef1f6;--sidebar:rgb(255 255 255 / .8);--panel:rgb(255 255 255 / .88);--raised:rgb(255 255 255 / .7);--hover:rgb(0 0 0 / .06);--line:rgb(0 0 0 / .12);
+  --text:#1f1f1f;--muted:#5f6368;--accent:#1f1f1f;--accent-bg:rgb(26 115 232 / .12);
+  --shadow:rgb(60 64 80 / .16);--backdrop:rgb(30 32 40 / .35);
+  --glass:rgb(255 255 255 / .95);--field:rgb(255 255 255 / .72);--focus:#1a73e8;--snow:rgb(96 136 196);--ok:#137333;--info:#1558b0;--bad:#c5221f;--warn:#8f4700;
+  --glow-a:rgb(66 133 244 / .2);--glow-b:rgb(155 114 203 / .16);
+  --rim:linear-gradient(135deg,rgb(26 115 232 / .55),rgb(0 0 0 / .06) 45%,rgb(155 114 203 / .5));
 }
 * {box-sizing:border-box}
-body {margin:0;background:var(--bg);color:var(--text)}
+body {margin:0;color:var(--text);background:radial-gradient(64rem 44rem at 8% -12%,var(--glow-a),transparent 62%),radial-gradient(54rem 40rem at 100% 112%,var(--glow-b),transparent 62%) fixed,var(--bg);-webkit-font-smoothing:antialiased}
 h1,h2,p {margin:0}
 h1 {font-size:15px;font-weight:700;letter-spacing:-.025em}
 h2 {font-size:21px;line-height:1.35;letter-spacing:-.025em}
 small,.muted {color:var(--muted)}
 .mono,pre {font-family:var(--font-mono)}
 button,input,select,textarea {font:inherit;color:inherit}
-button {cursor:pointer;background:var(--raised);border:1px solid var(--line);border-radius:7px;padding:6px 10px}
+button {cursor:pointer;background:var(--raised);border:1px solid var(--line);border-radius:999px;padding:6px 13px;transition:transform 120ms var(--ease-out)}
+button:active:not(:disabled) {transform:scale(.96)}
 button:hover {background:var(--hover)}
 button:disabled {opacity:.5;cursor:wait}
 button.primary {background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
 button.primary:hover {filter:brightness(1.08)}
 button.quiet {background:transparent}
-:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
-input,select,textarea {background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px;width:100%}
+:focus-visible {outline:2px solid var(--focus);outline-offset:2px}
+input,select,textarea {background:var(--field);border:1px solid var(--line);border-radius:12px;padding:8px 12px;width:100%}
 textarea {resize:vertical;min-height:96px}
 .top {min-height:var(--bar-height);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 18px;border-bottom:1px solid var(--line);background:var(--panel)}
 .brand,.top-right {display:flex;align-items:center;gap:9px}
@@ -77,9 +88,14 @@ textarea {resize:vertical;min-height:96px}
 .task-meta {display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
 .task-meta span {overflow-wrap:anywhere}
 .badge {display:inline-flex;align-items:center;border:1px solid transparent;border-radius:4px;padding:1px 5px;font-size:11px;background:var(--hover);color:var(--muted);white-space:nowrap}
-.badge.running,.badge.verifying {color:var(--bg);background:var(--accent)}
-.badge.completed {color:var(--text);border-color:var(--line);background:transparent}
-.badge.failed,.badge.review,.badge.interrupted {color:var(--text);border-color:var(--muted)}
+/* 상태 배지: 글자와 점 모양을 함께 쓴다. 진행 중은 빈 점, 나머지는 채운 점. */
+.badge.status {--tone:var(--muted);gap:5px;color:var(--tone);background:color-mix(in srgb,var(--tone) 14%,transparent);border-color:color-mix(in srgb,var(--tone) 30%,transparent)}
+.badge.status::before {content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor}
+.badge.completed {--tone:var(--ok)}
+.badge.running,.badge.verifying,.badge.scheduled {--tone:var(--info)}
+.badge.running::before,.badge.verifying::before,.badge.scheduled::before {background:transparent;box-shadow:inset 0 0 0 1.5px currentColor}
+.badge.failed {--tone:var(--bad)}
+.badge.review,.badge.interrupted {--tone:var(--warn)}
 .worker-foot {margin-top:auto;border-top:1px solid var(--line);padding:11px 13px;font-size:12px;color:var(--muted)}
 .worker-foot img,.design-ai img {width:28px;height:28px;object-fit:contain;vertical-align:middle;margin-inline-end:5px}
 .detail {min-width:0;display:grid;grid-template-columns:minmax(0,1fr) 255px;grid-template-rows:auto 1fr}
@@ -191,7 +207,7 @@ label small {margin-left:6px}
 @media (max-width:640px) { .design-canvas {min-height:330px} }
 .usage-bar {position:sticky;bottom:0;z-index:3;min-height:34px;display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;padding:4px 12px;border-top:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
 .usage-bar strong {color:var(--text);font-weight:600}
-.usage-provider summary {display:flex;align-items:center;gap:5px;cursor:pointer;list-style:none}
+.usage-provider summary {display:flex;align-items:center;gap:5px;cursor:pointer;list-style:none;min-height:40px}
 .usage-provider summary::-webkit-details-marker {display:none}
 .usage-provider summary::after {content:'▴';color:var(--muted)}
 .usage-provider[open] summary::after {content:'▾'}
@@ -201,6 +217,65 @@ label small {margin-left:6px}
 .usage-window {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .usage-window progress {width:36px;height:6px;accent-color:var(--muted)}
 .usage-bar button {padding:2px 6px;font-size:11px}
+.system-mark {margin-inline-start:auto;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding-inline:10px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.system-mark strong {color:var(--text)}
+.system-mark,.meter-row {--tone:var(--ok)}
+[data-level=warn] {--tone:var(--warn)}[data-level=bad] {--tone:var(--bad)}[data-level=hold] {--tone:var(--warn)}
+.system-dot {width:7px;height:7px;border-radius:50%;background:var(--tone)}
+.system-mark[data-level=hold] .system-dot {background:transparent;box-shadow:inset 0 0 0 1.5px var(--tone)}
+.system-meter {width:44px;height:5px;border-radius:999px;background:var(--hover);overflow:hidden}
+.system-meter i,.meter-row .bar i {display:block;height:100%;border-radius:inherit;background:var(--tone)}
+.system-panel {display:grid;gap:12px;margin-bottom:18px;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--raised)}
+.meter-row {display:grid;grid-template-columns:64px minmax(0,1fr) 44px;align-items:center;gap:4px 10px;font-size:13px}
+.meter-row .bar {height:8px;border-radius:999px;background:var(--hover);overflow:hidden}
+.meter-row .num {text-align:end;font-variant-numeric:tabular-nums;font-weight:600}
+.meter-row small {grid-column:2 / -1;font-size:12px}
+.meter-row small:empty {display:none}
+.system-panel .label-row {margin:0}
+.system-hold {color:var(--text);font-weight:600}
+.sr-only {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.fold > summary {cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:32px;margin:0}
+.fold > summary::-webkit-details-marker {display:none}
+.side-fold > summary,.search-fold > summary {list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;min-height:40px;padding:0 12px;font-size:12px;color:var(--muted)}
+.side-fold > summary::-webkit-details-marker,.search-fold > summary::-webkit-details-marker {display:none}
+.side-fold > summary::after {content:'▸'}.side-fold[open] > summary::after {content:'▾'}
+.side-fold {border-bottom:1px solid var(--line)}
+.side-fold .tools {border-bottom:0;padding-top:0}
+.search-fold > summary {padding:0;min-height:36px}
+.search-fold > summary::after {content:'▸'}.search-fold[open] > summary::after {content:'▾'}
+.quick-project {margin-top:8px}
+.quick-project > summary {font-size:12px;min-height:36px;gap:6px;justify-content:flex-start}
+.quick-project > summary::after {margin-inline-start:auto}
+#quickProjectName {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.request-fold > summary {gap:10px;justify-content:flex-start;min-height:40px;margin-bottom:4px}
+.request-fold > summary .section-label {margin:0;flex:none}
+.request-fold > summary::after {margin-inline-start:auto}
+.request-peek {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:13px}
+.request-fold[open] .request-peek {display:none}
+.context-panel .fold[open] > summary > .muted {display:none}
+.request-fold .criteria {margin-bottom:18px}
+.md {color:color-mix(in srgb,var(--text) 78%,var(--muted));font-size:15px;line-height:1.65;max-width:76ch;max-height:55dvh;overflow:auto;overflow-wrap:anywhere;text-wrap:pretty;padding-inline-end:8px}
+.md > :first-child {margin-top:0}
+.md h3,.md h4,.md h5,.md h6 {margin:22px 0 8px;line-height:1.35;text-wrap:balance}
+.md h3 {font-size:19px;color:var(--focus)}.md h4 {font-size:16px;color:var(--text)}.md h5,.md h6 {font-size:15px;color:var(--text)}
+.md strong {color:var(--text);font-weight:700}
+.md strong.tone-ok {color:var(--ok)}.md strong.tone-bad {color:var(--bad)}.md strong.tone-warn {color:var(--warn)}
+.md code {color:var(--text)}
+.md p,.md ul,.md ol,.md blockquote,.md pre {margin:0 0 12px}
+.md ul,.md ol {padding-inline-start:22px;display:grid;gap:4px}
+.md code {font-family:var(--font-mono);font-size:.88em;padding:1px 6px;border-radius:6px;background:var(--raised);border:1px solid var(--line)}
+.md pre {padding:12px 14px;border-radius:12px;background:var(--field);border:1px solid var(--line);overflow:auto;max-height:none}
+.md pre code {padding:0;border:0;background:none;font-size:13px;color:var(--text)}
+.md blockquote {padding:4px 0 4px 14px;border-inline-start:2px solid var(--warn);color:var(--text)}
+.log .log-add {color:var(--ok)}.log .log-del {color:var(--bad)}.log .log-dim {color:var(--muted)}
+.log .log-bad {color:var(--bad);font-weight:600}.log .log-warn {color:var(--warn)}
+.log .log-run {color:var(--focus);font-weight:700}.log .log-key {color:var(--text);font-weight:700}
+.md hr {border:0;border-top:1px solid var(--line);margin:18px 0}
+.create-more {margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
+.create-more > summary {min-height:40px;font-size:13px;font-weight:600}
+.create-more > summary small {font-weight:400;margin-inline:6px auto}
+.fold > summary::after {content:'▸';color:var(--muted)}
+.fold[open] > summary::after {content:'▾'}
 .file-tree {font-size:12px}
 .file-tree details {margin-inline-start:9px}
 .file-tree summary {cursor:pointer;padding:3px 2px;color:var(--muted)}
@@ -233,7 +308,7 @@ label small {margin-left:6px}
 .terminal-status:not(:empty) {padding-block:10px}
 .terminal-grid {min-width:0;min-height:0;flex:1;display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(250px,1fr);gap:6px;padding:6px;overflow:auto}
 .terminal-grid[data-layout=columns]:has(.terminal-pane:nth-child(2)) {grid-template-columns:repeat(2,minmax(0,1fr))}
-.terminal-pane {min-width:0;min-height:250px;display:grid;grid-template-rows:auto minmax(0,1fr);border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#101116}
+.terminal-pane {min-width:0;min-height:250px;display:grid;grid-template-rows:auto minmax(0,1fr);border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#0c0d12}
 .terminal-pane-bar {padding:5px 9px;font-size:12px}
 .terminal-pane-bar strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .terminal-pane-bar button {margin-inline-start:auto;padding:3px 7px}
@@ -243,29 +318,74 @@ label small {margin-left:6px}
 @media(max-width:800px) {
   .terminal-grid[data-layout=columns]:has(.terminal-pane:nth-child(2)){grid-template-columns:minmax(0,1fr)}
 }
+.top,.task-list,.context-panel,.design-inspector,.usage-bar,.terminal-toolbar {backdrop-filter:var(--blur)}
+.tools > a {border-radius:12px}
+.task {border-radius:14px;border-left-width:1px}
+.task[aria-current=true] {background:var(--accent-bg);border-left-color:var(--line)}
+.badge {border-radius:999px;padding:1px 8px}
+.criteria {border-radius:0 14px 14px 0}
+.file {border-radius:6px}
+.design-canvas {border-radius:18px}
+.design-file,.design-proposal {border-radius:12px}
+.terminal-pane {border-radius:14px}
+.error {border-radius:14px}
+dialog {background:var(--glass);backdrop-filter:var(--blur);border-radius:24px;padding:22px}
+dialog::backdrop {backdrop-filter:blur(3px)}
+.usage-panel {background:var(--glass);backdrop-filter:var(--blur);border-radius:18px}
+#toast {background:var(--glass);backdrop-filter:var(--blur);border-radius:999px;padding:10px 18px}
+.quick {position:relative;padding:12px;border:1px solid transparent;border-radius:22px;background:linear-gradient(var(--glass),var(--glass)) padding-box,var(--rim) border-box;box-shadow:0 18px 48px var(--shadow)}
+.quick::before {content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(120% 80% at 100% 0,rgb(255 255 255 / .07),transparent 55%)}
+.quick label {color:var(--text);font-weight:500}
+.quick-row {align-items:center}
+.quick-row input {border-color:transparent;background:transparent;border-radius:10px;padding-inline:4px;font-size:13px}
+.quick-row button {padding-inline:16px}
+.quick select {border-radius:10px}
+/* 겨울 테마: 차가운 빛과 눈. 눈은 모든 화면 뒤에 깔리고 유리 표면이 흐리게 비친다. */
+:root[data-season=winter] {--glow-a:rgb(120 180 255 / .22);--glow-b:rgb(170 210 255 / .14);--rim:linear-gradient(135deg,rgb(196 226 255 / .8),rgb(255 255 255 / .1) 45%,rgb(138 180 248 / .65))}
+:root[data-theme=light][data-season=winter] {--glow-a:rgb(66 133 244 / .24);--glow-b:rgb(120 180 255 / .2);--rim:linear-gradient(135deg,rgb(26 115 232 / .6),rgb(0 0 0 / .06) 45%,rgb(120 170 240 / .6))}
+#snow {position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+#winter[aria-pressed=true] {background:var(--accent-bg);border-color:var(--focus)}
+/* ? 설명: 누르면 펼치고, 바깥을 누르면 닫힌다. */
+.label-row {display:flex;align-items:center;gap:6px;margin:12px 0 4px}
+.label-row > label,.label-row > .fast-option {margin:0}
+.quick .label-row {margin-top:0}
+.task-settings .label-row button {flex:1}
+.hint {position:relative;flex:none}
+.hint > summary {list-style:none;cursor:pointer;position:relative;display:grid;place-items:center;width:22px;height:22px;border-radius:999px;border:1px solid var(--line);color:var(--muted);font-size:12px;font-weight:600;line-height:1}
+.hint > summary::-webkit-details-marker {display:none}
+.hint > summary::after {content:"";position:absolute;inset:-9px}
+.hint[open] > summary {color:var(--text);border-color:var(--focus)}
+.hint > p {position:absolute;z-index:20;top:calc(100% + 8px);inset-inline-start:-8px;width:min(280px,calc(100vw - 32px));margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--glass);backdrop-filter:var(--blur);box-shadow:0 12px 32px var(--shadow);color:var(--text);font-size:13px;font-weight:400;line-height:1.5;text-wrap:pretty;white-space:normal}
+.context-panel .hint > p {inset-inline-start:auto;inset-inline-end:-8px}
+@media (prefers-reduced-motion:reduce) { button {transition:none} button:active:not(:disabled) {transform:none} }
+@media (prefers-reduced-transparency:reduce) {
+  :root {--sidebar:#101116;--panel:#16171c;--glass:#1c1d23}
+  :root[data-theme=light] {--sidebar:#f6f7fa;--panel:#ffffff;--glass:#ffffff}
+}
 </style>
+<canvas id="snow" aria-hidden="true" hidden></canvas>
 <header class="top">
   <div class="brand"><img class="brand-mark" id="brandMark" src="/favicon.svg?v=4" alt="" width="28" height="28"><h1>작업실</h1><span class="workspace-name" id="workspaceName">에이전트</span></div>
-  <div class="top-right"><span id="connection">연결 확인 중</span><button class="quiet" id="guideButton" type="button">사용 가이드</button><button class="quiet" id="diagnoseButton">실행 진단</button><button class="quiet" id="theme" aria-label="화면 테마 변경">◐</button></div>
+  <div class="top-right"><span id="connection">연결 확인 중</span><button class="quiet" id="guideButton" type="button">사용 가이드</button><button class="quiet" id="diagnoseButton">실행 진단</button><button class="quiet" id="winter" type="button" aria-label="겨울 테마" aria-pressed="false" title="겨울 테마">❄</button><button class="quiet" id="theme" aria-label="화면 테마 변경">◐</button></div>
 </header>
 <main>
   <div id="error" class="error" role="alert" hidden></div>
   <div class="layout">
     <section class="task-list" aria-label="작업 목록">
+      <details class="side-fold" data-fold="tools" open><summary>도구</summary>
       <nav class="tools" aria-label="관리 도구">
         <a href="http://localhost:8765/"><img class="tool-mark" src="/icon-quack.svg?v=6" alt="" width="24" height="24"><span>꽥</span><span class="tool-external" aria-hidden="true">↗</span></a>
         <a href="http://localhost:4343/"><img class="tool-mark" src="/icon-resume.svg?v=6" alt="" width="24" height="24"><span>리쥬메</span><span class="tool-external" aria-hidden="true">↗</span></a>
         <a href="#design" id="designLink"><img class="tool-mark" src="/icon-design.svg?v=6" alt="" width="24" height="24"><span>디자인 툴</span></a>
         <a href="#agents" id="agentsLink" aria-current="page"><img class="tool-mark" src="/favicon.svg?v=4" alt="" width="24" height="24"><span>에이전트</span></a>
         <a href="#terminal" id="terminalLink"><span class="tool-mark" aria-hidden="true">›_</span><span>터미널</span></a>
-      </nav>
+      </nav></details>
       <div class="list-toolbar" id="taskToolbar">
         <div class="list-heading" id="agents"><h2>작업 <span id="total" class="muted">0</span></h2><button class="primary" id="newTask">＋ 새 작업</button></div>
-        <form id="quickForm" class="quick"><label for="quickRequest">한 줄로 맡기기</label>
+        <form id="quickForm" class="quick"><div class="label-row"><label for="quickRequest">한 줄로 맡기기</label><details class="hint"><summary aria-label="설명 보기">?</summary><p>판단 AI가 이름·완료 조건·워커·모델을 정해 바로 실행합니다. Git 저장소면 별도 사본에서 돌아 다른 작업과 함께 실행되고, 끝나면 <b>프로젝트에 반영</b>으로 옮깁니다.</p></details></div>
           <div class="quick-row"><input id="quickRequest" maxlength="12000" autocomplete="off" placeholder="예: 검색 결과가 0건이면 안내 문구 보여줘"><button class="primary" type="submit">맡기기</button></div>
-          <label for="quickProject">프로젝트</label><select id="quickProject"></select>
-          <p class="note">이름·완료 조건은 판단 AI가 쓰고, 워커와 모델을 골라 바로 실행합니다.</p></form>
-        <input id="search" class="search" aria-label="작업 검색" placeholder="작업 검색…">
+          <details class="fold quick-project" data-fold="quick-project"><summary>프로젝트 <span id="quickProjectName" class="muted"></span></summary><label for="quickProject" class="sr-only">프로젝트</label><select id="quickProject"></select></details></form>
+        <details class="fold search-fold" data-fold="search"><summary>검색</summary><input id="search" class="search" aria-label="작업 검색" placeholder="작업 검색…"></details>
         <div class="filters" aria-label="작업 필터"><button data-filter="all" aria-pressed="true">전체</button><button data-filter="active" aria-pressed="false">진행</button><button data-filter="attention" aria-pressed="false">확인 필요</button><button data-filter="archived" aria-pressed="false">보관 <span id="archivedCount">0</span></button></div>
       </div>
       <div id="tasks"></div>
@@ -341,24 +461,24 @@ label small {margin-left:6px}
     <summary><img src="/worker-antigravity.png" alt=""><strong>Antigravity</strong><span class="usage-preview">조회 중…</span></summary>
     <div class="usage-panel" aria-label="Antigravity 모델별 구독 한도"></div>
   </details>
-  <button type="button" id="refreshUsage" aria-label="구독 한도 새로고침">새로고침</button>
-  <span id="runUsage">실행 토큰 · 기록 없음</span>
+  <button type="button" class="quiet system-mark" id="systemMark" data-level="ok"><span class="system-dot" aria-hidden="true"></span><strong>자원</strong> <span id="systemPreview">확인 중…</span><span class="system-meter" aria-hidden="true"><i id="systemMeterFill"></i></span></button>
+  <p id="holdStatus" class="sr-only" role="status" aria-live="polite"></p>
 </footer>
 <dialog id="createDialog" aria-labelledby="dialogTitle">
   <form id="createForm"><h2 id="dialogTitle">새 작업</h2>
-    <label for="title">작업 이름</label><input id="title" name="title" required maxlength="160" placeholder="예: 검색 결과가 0건일 때 안내 추가">
+    <label for="request">할 일</label><textarea id="request" name="request" required maxlength="12000" placeholder="예: 검색 결과가 0건이면 ‘검색 결과가 없습니다’를 표시한다."></textarea>
+    <label for="project">프로젝트 폴더 <small>Git 저장소의 절대 경로</small></label><input id="project" name="project" required placeholder="C:\projects\my-app" autocomplete="off">
+    <details class="fold create-more" id="createMore"><summary>세부 설정 <small>이름·완료 조건·워커·검증을 직접 정할 때</small></summary>
+    <label for="title">작업 이름 <small>비워 두면 자동으로 채웁니다</small></label><input id="title" name="title" maxlength="160" placeholder="예: 검색 결과가 0건일 때 안내 추가">
+    <label for="criteria">완료 조건 <small>비워 두면 자동으로 채웁니다</small></label><textarea id="criteria" name="criteria" maxlength="12000" style="min-height:68px" placeholder="예: 검색 결과가 없을 때 안내 문구가 보이고 기존 검색은 동작한다."></textarea>
     <label for="worker">워커</label><select id="worker" name="worker"><option value="auto">자동 · 강점표와 실행 기록으로 선택</option><option value="codex">Codex CLI</option><option value="claude">Claude Code</option><option value="antigravity">Antigravity CLI</option></select>
     <label for="taskModel">모델 · 추론 강도</label><select id="taskModel"><option value="">워커 기본값</option></select>
-    <div id="autoOptions"><label for="judge">판단 AI <small>모든 자동 작업에 적용</small></label><select id="judge"><option value="claude">Claude Haiku</option><option value="codex">Codex · Low</option><option value="antigravity">Antigravity</option><option value="rules">AI 없이 키워드 규칙</option></select>
-    <p class="note">판단 AI는 작업 요청을 읽고 유형과 난이도만 정합니다. 워커는 강점표와 같은 유형의 검증 통과 기록으로 고릅니다. 실패하면 한 단계 올려 다시 실행하고, 그래도 실패하면 다른 워커가 인수인계로 이어받습니다. 자동 재실행은 작업당 2회까지입니다. 강점표는 <span id="strengthsFile" class="mono" style="overflow-wrap:anywhere"></span>에서 고칩니다.</p></div>
-    <div id="fastOption"><label class="fast-option" for="taskFast"><input id="taskFast" type="checkbox">Fast 모드 요청</label><p class="note">지원 모델과 계정에서 적용됩니다. 플랜에 따라 사용량이 더 빨리 소진될 수 있습니다.</p></div>
-    <label for="project">프로젝트 폴더 <small>Git 저장소의 절대 경로</small></label><input id="project" name="project" required placeholder="C:\projects\my-app" autocomplete="off">
-    <label class="fast-option" for="taskIsolate"><input id="taskIsolate" type="checkbox">별도 Git 워크트리에서 실행</label>
-    <p class="note">저장소의 최신 커밋으로 작업 폴더를 만듭니다. 별도 폴더 작업은 최대 2개를 동시에 실행합니다.</p>
-    <label for="notionUrl">노션 작업 링크 <small>선택 · 요구사항과 결과를 기록할 페이지</small></label><input id="notionUrl" name="notionUrl" type="url" maxlength="2000" placeholder="https://www.notion.so/…">
-    <label for="request">요청 내용</label><textarea id="request" name="request" required maxlength="12000" placeholder="예: 검색 결과가 0건이면 ‘검색 결과가 없습니다’를 표시한다."></textarea>
-    <label for="criteria">완료 조건</label><textarea id="criteria" name="criteria" required maxlength="12000" style="min-height:68px" placeholder="예: 검색 결과가 없을 때 안내 문구가 보이고 기존 검색은 동작한다."></textarea>
+    <div id="autoOptions"><div class="label-row"><label for="judge">판단 AI <small>모든 자동 작업에 적용</small></label><details class="hint"><summary aria-label="설명 보기">?</summary><p>판단 AI는 작업 요청을 읽고 유형과 난이도만 정합니다. 워커는 강점표와 같은 유형의 검증 통과 기록으로 고릅니다. 실패하면 한 단계 올려 다시 실행하고, 그래도 실패하면 다른 워커가 인수인계로 이어받습니다. 자동 재실행은 작업당 2회까지입니다. 강점표는 <span id="strengthsFile" class="mono" style="overflow-wrap:anywhere"></span>에서 고칩니다.</p></details></div><select id="judge"><option value="claude">Claude Haiku</option><option value="codex">Codex · Low</option><option value="antigravity">Antigravity</option><option value="rules">AI 없이 키워드 규칙</option></select></div>
+    <div id="fastOption" class="label-row"><label class="fast-option" for="taskFast"><input id="taskFast" type="checkbox">Fast 모드 요청</label><details class="hint"><summary aria-label="설명 보기">?</summary><p>지원 모델과 계정에서 적용됩니다. 플랜에 따라 사용량이 더 빨리 소진될 수 있습니다.</p></details></div>
+    <div class="label-row"><label class="fast-option" for="taskIsolate"><input id="taskIsolate" type="checkbox">별도 Git 워크트리에서 실행</label><details class="hint"><summary aria-label="설명 보기">?</summary><p>저장소의 최신 커밋으로 작업 폴더를 만듭니다. 별도 폴더 작업은 최대 2개를 동시에 실행하고, 끝나면 <b>프로젝트에 반영</b>으로 옮깁니다.</p></details></div>
     <label for="check">실행 후 검증</label><select id="check" name="check"><option value="diff">git diff --check · 변경 파일 형식 확인</option><option value="node">node --test · Node 테스트 실행</option><option value="first_run">첫 작업 예시 · 생성 문서 제목·설명 확인</option><option value="">검증 생략 · 확인 필요로 남김</option></select>
+    <label for="notionUrl">노션 작업 링크 <small>선택 · 요구사항과 결과를 기록할 페이지</small></label><input id="notionUrl" name="notionUrl" type="url" maxlength="2000" placeholder="https://www.notion.so/…">
+    </details>
     <p class="note">실행하면 작업 요청이 선택한 워커의 계정 서비스로 전달됩니다.</p><div id="formError" class="error" style="margin-top:16px" hidden></div>
     <div class="dialog-footer"><button type="button" id="cancel">취소</button><button type="submit" class="primary">작업 등록</button></div>
   </form>
@@ -380,8 +500,9 @@ label small {margin-left:6px}
 <div class="guide" tabindex="0" aria-label="사용 가이드 내용">
 <h3>기본 흐름</h3>
 <ol>
-<li><strong>작업 만들기</strong>: 가장 빠른 방법은 왼쪽 <b>한 줄로 맡기기</b>에 할 일을 한 문장으로 적고 Enter를 누르는 것입니다. 판단 AI가 작업 이름과 완료 조건을 쓰고, 워커와 모델을 골라 바로 실행합니다. 세부 조건을 직접 정하려면 <b>＋ 새 작업</b>에서 작업 이름, Git 저장소 폴더, 요청 내용, 완료 조건을 적습니다. 검증 방법을 고르면 실행이 끝난 뒤 자동으로 확인합니다.</li>
-<li><strong>실행</strong>: 작업을 고르고 <b>▷ 실행</b>을 누릅니다. 다른 작업이 돌고 있으면 대기열에 들어가 순서대로 실행됩니다. 별도 Git 워크트리를 고른 작업은 2개까지 동시에 돕니다.</li>
+<li><strong>작업 만들기</strong>: 가장 빠른 방법은 왼쪽 <b>한 줄로 맡기기</b>에 할 일을 한 문장으로 적고 Enter를 누르는 것입니다. 판단 AI가 작업 이름과 완료 조건을 쓰고, 워커와 모델을 골라 바로 실행합니다. <b>＋ 새 작업</b>도 할 일과 프로젝트 폴더만 적으면 됩니다. 이름·완료 조건·워커·검증을 직접 정하려면 <b>세부 설정</b>을 펼치세요. 검증 방법을 고르면 실행이 끝난 뒤 자동으로 확인합니다.</li>
+<li><strong>실행</strong>: 작업을 고르고 <b>▷ 실행</b>을 누릅니다. 다른 작업이 돌고 있으면 대기열에 들어가 순서대로 실행됩니다. 별도 Git 워크트리에서 도는 작업은 2개까지 동시에 돕니다. 한 줄로 맡긴 작업은 커밋이 있는 Git 저장소면 자동으로 워크트리에서 돕니다.</li>
+<li><strong>프로젝트에 반영</strong>: 워크트리에서 끝난 작업은 결과가 프로젝트 폴더에 바로 들어가지 않습니다. <b>Git 변경 내용 보기</b>로 확인한 뒤 <b>프로젝트에 반영</b>을 누르면 바뀐 파일을 복사합니다. 그사이 프로젝트에서 같은 파일이 바뀌었으면 아무것도 옮기지 않고 파일 이름을 알려줍니다.</li>
 <li><strong>결과 확인</strong>: <b>실행 로그</b>·<b>결과 보고</b> 탭과 <b>Git 변경 내용 보기</b>로 바뀐 코드를 봅니다. 검증 결과는 오른쪽 실행 정보에 나옵니다.</li>
 <li><strong>이어서 진행</strong>: 실패했거나 할 일이 남았으면 <b>↻ 이어서 실행</b>으로 같은 세션을 잇습니다. 세션을 새로 시작하려면 <b>새 세션으로 재개</b>를 눌러 인수인계만 넘깁니다.</li>
 </ol>
@@ -400,13 +521,14 @@ label small {margin-left:6px}
 <ul>
 <li><b>디자인 툴</b>: 랜딩 페이지 첫 화면 시안을 편집하고 AI 제안을 받아 적용합니다. 시안은 디자인 파일로 여러 개 저장합니다.</li>
 <li><b>터미널</b>: 로컬 셸과 SSH 세션을 최대 4개까지 나눠 엽니다.</li>
+<li><b>자원</b>: 오른쪽 아래 표식이 지금 여유·보통·혼잡·보류 중 어디인지 보여 줍니다. 서버가 5초마다 확인해 알아서 처리합니다. 세션이 길어지면 다음 재개를 새 세션으로 넘기고, PC가 바쁘면 새 실행을 들어온 순서대로 대기열에 잡아 두고, 디스크가 모자라면 반영을 마쳤거나 변경이 없는 워크트리부터 지웁니다. 표식을 누르면 실행 진단에서 그래프로 자세히 봅니다.</li>
 <li><b>보관</b>: <span id="guideArchive">7일 동안 변경이 없는 작업은 보관 필터로 옮겨집니다.</span> 기록은 지우지 않습니다.</li>
 </ul>
 <h3>문제가 생기면</h3>
 <p>상단 <b>실행 진단</b>으로 CLI 설치와 로그인 상태를 확인합니다. 로그인이 풀렸다면 터미널에서 해당 CLI에 다시 로그인하세요. 작업실은 자격 증명을 저장하지 않습니다.</p>
 </div>
 <form method="dialog" class="dialog-footer"><button>닫기</button></form></dialog>
-<dialog id="diagnosticDialog" aria-labelledby="diagnosticTitle"><h2 id="diagnosticTitle">실행 진단</h2><p class="muted" style="font-size:12px;margin-bottom:18px">CLI 설치 상태와 Codex 로그인을 확인합니다.</p><pre id="diagnosticOutput" tabindex="0" style="max-height:50vh"></pre><div class="dialog-footer"><button id="closeDiagnostic">닫기</button><button id="copyDiagnostic" class="primary" disabled>진단 결과 복사</button></div></dialog>
+<dialog id="diagnosticDialog" aria-labelledby="diagnosticTitle"><h2 id="diagnosticTitle">실행 진단</h2><p class="muted" style="font-size:12px;margin-bottom:14px">자원 상태와 CLI 설치·로그인을 확인합니다.</p><section class="system-panel" id="systemPanel" aria-label="자원"></section><pre id="diagnosticOutput" tabindex="0" style="max-height:50vh"></pre><div class="dialog-footer"><button id="closeDiagnostic">닫기</button><button id="copyDiagnostic" class="primary" disabled>진단 결과 복사</button></div></dialog>
 <script src="/xterm.js"></script>
 <script src="/xterm-fit.js"></script>
 <script src="/terminal-ui.js"></script>
@@ -416,13 +538,59 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;',
 const workerNames = { codex:'Codex CLI', claude:'Claude Code', antigravity:'Antigravity CLI' };
 const workerName = t => workerNames[t.worker] || workerNames.codex;
 const labels = {queued:'미실행',scheduled:'실행 대기',running:'실행 중',verifying:'검증 중',completed:'완료',failed:'실패',stopped:'중단',stopping:'중단 중',interrupted:'확인 필요',review:'검증 필요'};
+// 워커가 쓴 마크다운을 읽기 좋게 그린다. 모든 글자를 먼저 이스케이프하므로 HTML·링크는 글자 그대로 남는다.
+// ponytail: 제목·목록·코드·굵게·인용·구분선만 다룬다. 표가 자주 나오면 그때 추가한다.
+// 로그는 줄 모양만 보고 색을 입힌다. 글자는 그대로라 복사하면 원문 그대로다.
+// +/- 는 diff 안에서만 칠한다. 보고서의 "- 목록" 줄이 빨갛게 되지 않게.
+function logHtml(text){
+  let diff=false;
+  return String(text).split('\n').map(line=>{
+    if(/^diff --git /.test(line))diff=true;
+    else if(diff&&!/^([+\- ]|@@|index |\\ No newline)/.test(line))diff=false;
+    const kind=diff?(/^(\+\+\+|---|diff |index |@@)/.test(line)?'log-dim':line[0]==='+'?'log-add':line[0]==='-'?'log-del':'')
+      :/^── 실행 \d+/.test(line)?'log-run'
+      :/^(error|fatal|npm ERR!|실행 오류)|^\{"type":"(error|turn\.failed)"|^(Claude Code|Antigravity): |^\d{4}-\d\d-\d\dT\S+\s+ERROR\b/i.test(line)?'log-bad'
+      :/^warn(ing)?\b|^\d{4}-\d\d-\d\dT\S+\s+WARN\b/i.test(line)?'log-warn'
+      :/^검증: |^프로젝트 폴더에 파일 /.test(line)?'log-key':'';
+    return kind?`<span class="${kind}">${esc(line)}</span>`:esc(line);
+  }).join('\n');
+}
+function md(text){
+  // 굵게 쓴 상태 낱말은 뜻에 맞는 색을 입힌다. 글자는 그대로 두므로 색만으로 뜻을 전하지 않는다.
+  const tone=text=>/^(완료|통과|성공|pass(ed)?)$/i.test(text)?' class="tone-ok"':/^(실패|오류|fail(ed)?|error)$/i.test(text)?' class="tone-bad"':/(확인 필요|검증 필요|중단|미실행|실행 안 함|주의|남은 일)/.test(text)?' class="tone-warn"':'';
+  const inline=line=>esc(line).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,(_,text)=>`<strong${tone(text)}>${text}</strong>`);
+  const out=[];let para=[],list=null,code=null;
+  const endPara=()=>{if(para.length)out.push(`<p>${para.map(inline).join('<br>')}</p>`);para=[]};
+  const endList=()=>{if(list)out.push(`</${list}>`);list=null};
+  for(const line of String(text).split(/\r?\n/)){
+    if(code){if(/^\s*```/.test(line)){out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);code=null}else code.push(line);continue}
+    if(/^\s*```/.test(line)){endPara();endList();code=[];continue}
+    let m;
+    if((m=line.match(/^(#{1,6})\s+(.*)/))){endPara();endList();const level=Math.min(m[1].length+2,6);out.push(`<h${level}>${inline(m[2])}</h${level}>`);continue}
+    if((m=line.match(/^\s*(?:[-*+]|(\d+)[.)])\s+(.*)/))){endPara();const tag=m[1]?'ol':'ul';if(list!==tag){endList();out.push(`<${tag}>`);list=tag}out.push(`<li>${inline(m[2])}</li>`);continue}
+    if(/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)){endPara();endList();out.push('<hr>');continue}
+    if((m=line.match(/^\s*>\s?(.*)/))){endPara();endList();out.push(`<blockquote>${inline(m[1])}</blockquote>`);continue}
+    if(!line.trim()){endPara();endList();continue}
+    endList();para.push(line);
+  }
+  if(code)out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);
+  endPara();endList();
+  return out.join('');
+}
 const active = t => ['running','verifying','stopping'].includes(t.status);
 const attention = t => ['failed','stopped','interrupted','review'].includes(t.status);
 let settingsDraft = null, archiveDays = 7;
+// 접힘 상태는 data-fold 이름별로 저장해 다시 열어도 그대로 둔다.
+let foldState={};try{foldState=JSON.parse(localStorage.getItem('agent-desk.folds'))||{}}catch{}
+const isOpen=(name,initial=false)=>foldState[name]??initial;
+const foldAttr=(name,initial=false)=>`data-fold="${name}"${isOpen(name,initial)?' open':''}`;
+document.addEventListener('toggle',e=>{const name=e.target.dataset?.fold;if(!name||foldState[name]===e.target.open)return;foldState[name]=e.target.open;try{localStorage.setItem('agent-desk.folds',JSON.stringify(foldState))}catch{}},true);
+document.querySelectorAll('[data-fold]').forEach(d=>d.open=isOpen(d.dataset.fold,d.open));
+document.addEventListener('click',e=>document.querySelectorAll('details.hint[open]').forEach(d=>d.contains(e.target)||d.removeAttribute('open')));
 let tasks = [], selected = '', filter = 'all', tab = 'logs', busy = false, loading = false, toastTimer;
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4000)}
 async function api(path, data, method='POST'){const response=await fetch('/api/'+path,data===undefined?{}:{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw Error(result.error||'요청을 처리하지 못했습니다.');return result}
-const badge = t => `<span class="badge ${esc(t.status)}">${active(t)?'◌':'·'} ${esc(labels[t.status]||t.status)}</span>`;
+const badge = t => `<span class="badge status ${esc(t.status)}">${esc(labels[t.status]||t.status)}</span>`;
 const folder = path => path.split(/[\\/]/).filter(Boolean).pop() || path;
 const numberFormat=new Intl.NumberFormat('ko-KR');
 const usdFormat=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:4});
@@ -562,22 +730,59 @@ function returnToManualUsage(provider,panel,state){
   link.target='_blank';link.rel='noopener noreferrer';link.textContent=state==='api_billing'?'Claude Console 사용량 열기 ↗':'Claude 계정 사용량 열기 ↗';
   panel.append(link);
 }
+let usageLoading=false;
 async function refreshUsage(){
-  const button=$('refreshUsage');
-  if(button.disabled)return;
-  button.disabled=true;
+  if(usageLoading)return;
+  usageLoading=true;
   try{
     const {providers}=await api('limits');
     renderQuota(providers||{});
-  }catch{renderQuota({});}finally{button.disabled=false}
+  }catch{renderQuota({});}finally{usageLoading=false}
 }
-$('refreshUsage').onclick=refreshUsage;
+// 오른쪽 아래 자원 상태. 서버가 같은 기준으로 실행을 보류하거나 새 세션으로 넘긴다.
+let system=null;
+const gb=bytes=>new Intl.NumberFormat('ko-KR',{maximumFractionDigits:bytes<10*1024**3?1:0}).format(bytes/1024**3)+'GB';
+const sessionRuns=runs=>{let n=0;for(let i=runs.length-1;i>=0;i--){n++;if(runs[i].resume!=='session')break}return n};
+function contextState(t){
+  const last=t?.runs.at(-1);
+  if(!last||!system)return null;
+  const runs=sessionRuns(t.runs);
+  const window=last.contextWindow||system.limits.contextTokens;
+  return {percent:last.context?Math.round(100*last.context/window):null,window,runs,full:(last.context||0)>=window*system.limits.contextRatio||runs>=system.limits.sessionRuns};
+}
+// 가장 바쁜 자원 하나로 여유를 정한다. 기준을 넘어 서버가 새 실행을 잡아 두면 '보류'.
+const loadLevel=percent=>percent>=85?'bad':percent>=60?'warn':'ok';
+const loadName={ok:'여유',warn:'보통',bad:'혼잡'};
+function renderSystem(){
+  if(!system)return;
+  const t=tasks.find(x=>x.id===selected),c=contextState(t),l=system.limits;
+  const disk=system.disk?Math.round(100*(1-system.disk.free/system.disk.total)):null;
+  const context=c?(c.percent??Math.round(100*c.runs/l.sessionRuns)):null;
+  const free=system.disk?.free/1024**3,diskLevel=free<l.minFreeGb?'bad':free<l.minFreeGb*5?'warn':'ok';
+  // 디스크는 사용률보다 남은 공간이 중요해 따로 판단한다. 여유 %는 CPU·메모리·컨텍스트 중 가장 바쁜 값으로 낸다.
+  const busy=Math.max(system.cpu,system.memory,context??0),rank={ok:0,warn:1,bad:2},worst=[loadLevel(busy),system.disk?diskLevel:'ok'].sort((a,b)=>rank[b]-rank[a])[0],level=system.hold?'hold':worst;
+  $('systemMark').dataset.level=level;
+  $('systemPreview').textContent=system.hold?'보류 · 대기열에서 기다리는 중':level!==loadLevel(busy)?`디스크 ${gb(system.disk.free)} 남음`:`${loadName[level]} · 사용 ${busy}%`;
+  $('systemMeterFill').style.width=busy+'%';
+  $('systemMark').setAttribute('aria-label',`자원 ${$('systemPreview').textContent}. 실행 진단에서 자세히 보기`);
+  if($('holdStatus').textContent!==system.hold)$('holdStatus').textContent=system.hold;
+  const last=t?.runs.at(-1);
+  const row=(name,percent,detail,tone=loadLevel(percent))=>percent===null?'':`<div class="meter-row" data-level="${tone}"><span>${name}</span><span class="bar" aria-hidden="true"><i style="width:${percent}%"></i></span><span class="num">${percent}%</span><small class="muted">${detail}</small></div>`;
+  $('systemPanel').innerHTML=`${system.hold?`<p class="system-hold">${esc(system.hold)}</p>`:''}
+    ${row('컨텍스트',context,c?(c.percent!==null?`${workerName(t)} · ${new Intl.NumberFormat('ko-KR').format(t.runs.at(-1).context)} / ${new Intl.NumberFormat('ko-KR').format(c.window)} 토큰 · 같은 세션 ${c.runs}회째`:`세션 ${c.runs}/${l.sessionRuns}회 · 이 워커는 사용률을 알려 주지 않아 같은 세션 실행 횟수로 봅니다`)+(c.full?' · 다음 재개는 새 세션':''):'')}
+    ${row('CPU',system.cpu,`실행 ${system.running} · 대기 ${system.waiting}`)}
+    ${row('메모리',system.memory,'')}
+    ${row('디스크',disk,system.disk?`${gb(system.disk.free)} 남음 · 워크트리 ${system.worktrees}개`:'',diskLevel)}
+    ${system.cleaned?`<p class="muted">디스크가 모자라 워크트리 ${system.cleaned.count}개를 정리했습니다 · ${new Intl.DateTimeFormat('ko-KR',{timeStyle:'short'}).format(new Date(system.cleaned.at))}</p>`:''}
+    <div class="label-row"><small class="muted">서버가 5초마다 확인하고 알아서 처리합니다.</small>${hint(`실행 중인 작업이 있을 때 CPU ${l.cpu}%·메모리 ${l.memory}% 이상이면 새 실행을 들어온 순서대로 대기열에 잡아 두고, 여유가 생기면 시작합니다. 디스크가 ${l.minFreeGb}GB 미만이면 반영을 마쳤거나 변경이 없는 워크트리부터 지우고, 그래도 모자라면 보류합니다. 컨텍스트가 ${Math.round(l.contextRatio*100)}%를 넘거나 같은 세션을 ${l.sessionRuns}번 이어 쓰면 다음 재개는 인수인계로 새 세션에서 시작합니다.${last?.usage?` 마지막 실행 토큰: ${tokens(last.usage)}.`:''}`)}</div>`;
+}
+const hint=text=>`<details class="hint"><summary aria-label="설명 보기">?</summary><p>${text}</p></details>`;
+$('systemMark').onclick=()=>$('diagnoseButton').click();
+async function refreshSystem(){try{system=await api('system');renderSystem()}catch{}}
 function render(){
   $('total').textContent=tasks.length;
   const selectedTask=tasks.find(t=>t.id===selected);
-  const taskWithUsage=selectedTask||tasks.find(t=>t.runs.some(r=>r.usage));
-  const lastRun=taskWithUsage?.runs.at(-1);
-  $('runUsage').textContent=lastRun?.usage?`${workerName(taskWithUsage)} #${lastRun.number} 토큰 · ${tokens(lastRun.usage)}`:'실행 토큰 · 기록 없음';
+  renderSystem();
   const running = tasks.filter(active);
   const waiting = tasks.filter(t=>t.status==='scheduled').length;
   $('workerState').textContent=running.length||waiting?`실행 ${running.length} · 대기 ${waiting}`:'대기';
@@ -587,10 +792,11 @@ function render(){
   const shown=tasks.filter(t=>(filter==='archived'?t.archived:!t.archived&&(filter==='all'||filter==='active'&&(active(t)||t.status==='scheduled')||filter==='attention'&&attention(t)))&&`${t.title} ${t.project} ${workerName(t)}`.toLowerCase().includes(query));
   const projects = new Map();
   for (const task of shown) {
-    if (!projects.has(task.project)) projects.set(task.project,[]);
-    projects.get(task.project).push(task);
+    const key=task.project.replaceAll('\\','/').toLowerCase();
+    if (!projects.has(key)) projects.set(key,[task.project,[]]);
+    projects.get(key)[1].push(task);
   }
-  $('tasks').innerHTML=shown.length?[...projects].map(([project,group])=>`<section aria-label="${esc(project)}"><h3 class="project-heading" title="${esc(project)}">${esc(folder(project))}</h3>${group.map(t=>`<button class="task" data-id="${esc(t.id)}" aria-current="${t.id===selected}"><span class="task-title">${esc(t.title)}</span><span class="task-meta"><span>${workerName(t)}</span>${t.fast?'<span class="badge">Fast 요청</span>':''}${badge(t)}</span></button>`).join('')}</section>`).join(''):`<p class="list-empty">${filter==='archived'?'보관된 작업 0건':tasks.length?'검색·필터 결과 0건':'등록된 작업 0건'}</p>`;
+  $('tasks').innerHTML=shown.length?[...projects.values()].map(([project,group])=>`<section aria-label="${esc(folder(project))}"><h3 class="project-heading" title="${esc(project)}">${esc(folder(project))}</h3>${group.map(t=>`<button class="task" data-id="${esc(t.id)}" aria-current="${t.id===selected}"><span class="task-title">${esc(t.title)}</span><span class="task-meta"><span>${workerName(t)}</span>${t.fast?'<span class="badge">Fast 요청</span>':''}${badge(t)}</span></button>`).join('')}</section>`).join(''):`<p class="list-empty">${filter==='archived'?'보관된 작업 0건':tasks.length?'검색·필터 결과 0건':'등록된 작업 0건'}</p>`;
   if(filter==='archived')$('tasks').insertAdjacentHTML('beforeend',`<p class="list-empty">${archiveDays>0?`${archiveDays}일 동안 변경이 없는 작업은 자동으로 보관됩니다. 기록은 지우지 않습니다.`:'자동 보관이 꺼져 있습니다.'}</p>`);
   const t=tasks.find(t=>t.id===selected);
   if(!t){
@@ -601,9 +807,9 @@ function render(){
   }
   const canResume=attention(t);const canReuse=canResume&&t.threadId&&!t.design;
   const oldLog=$('output');const scroll=oldLog?.scrollTop||0;const nearBottom=!oldLog||oldLog.scrollHeight-oldLog.clientHeight-scroll<40;
-  $('detail').innerHTML=`<div class="detail-head"><div><div style="display:flex;align-items:center;gap:10px"><span class="mono muted" style="font-size:10px">${workerName(t)}</span>${t.auto?'<span class="badge">자동</span>':''}${t.model?`<span class="badge">${esc(t.model)}${t.effort?' · '+esc(effortLabel[t.effort]||t.effort):''}</span>`: ''}${badge(t)}${t.fast?'<span class="badge">Fast 요청</span>':''}${t.archived?'<span class="badge">보관됨</span>':''}</div><h2>${esc(t.title)}</h2><p class="project-path mono">${esc(t.project)}</p>${t.worktree?`<p class="project-path mono" title="${esc(t.worktree)}">워크트리 ${esc(t.worktree)}</p>`:''}${t.notionUrl?`<a href="${esc(t.notionUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-size:11px">노션 원문 ↗</a>`:''}</div><div class="actions" style="flex-wrap:wrap">${t.archived?'<button id="unarchive" type="button">보관 해제</button>':''}<button id="copyHandoff" style="font-size:11px">인수인계 복사</button>${t.status==='scheduled'?`<button data-action="stop" ${busy?'disabled':''}>대기열에서 빼기</button>`:active(t)?`<button data-action="stop" ${busy||t.status==='stopping'?'disabled':''}>중단</button>`:t.status==='queued'||canResume?`<button class="primary" data-action="${canResume?'resume':'run'}" ${busy?'disabled':''}>${canReuse?'↻ 이어서 실행':canResume?'↻ 인수인계로 재개':'▷ 실행'}</button>`:''}${canReuse?`<button data-action="resumeFresh" ${busy?'disabled':''}>새 세션으로 재개</button>`:''}</div></div>
-  <div class="detail-body"><div class="content">${t.error?`<div class="error">${esc(t.error)}</div>`:''}<p class="section-label">작업 요청</p><p class="request">${esc(t.request)}</p><div class="criteria"><small>완료 조건</small><br>${esc(t.criteria)}</div><div class="tabs" role="tablist" aria-label="작업 기록"><button role="tab" data-tab="logs" aria-selected="${tab==='logs'}">실행 로그</button><button role="tab" data-tab="report" aria-selected="${tab==='report'}">결과 보고</button><button role="tab" data-tab="context" aria-selected="${tab==='context'}">인수인계</button></div><pre id="output" class="${tab==='report'?'report':''}" tabindex="0" aria-label="${tab==='logs'?'실행 로그':tab==='report'?'결과 보고':'인수인계'}">${esc(tab==='logs'?(t.logs||'실행 로그 없음'):tab==='report'?(t.report||'결과 보고서 없음'):(t.context||'인수인계 기록 없음'))}</pre></div>
-  <aside class="context-panel"><div class="context-block"><p class="section-label">실행 정보</p>${active(t)||t.status==='scheduled'?`<p>워커 <span style="float:right">${workerName(t)}</span></p>`:`<form id="taskSettings" class="task-settings"><label for="taskSettingsWorker">워커</label><select id="taskSettingsWorker">${t.design?'':'<option value="auto">자동 · 강점표와 실행 기록으로 선택</option>'}${Object.entries(workerNames).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select><label for="taskSettingsModel">모델 · 추론 강도</label><select id="taskSettingsModel"></select><button type="submit">실행 설정 저장</button><p class="note">워커를 바꾸면 다음 실행은 인수인계로 새 세션에서 시작합니다.</p></form>`}${t.auto?`<p class="note" role="status">${t.auto.tier?`${kindNames[t.auto.kind]?esc(kindNames[t.auto.kind])+' · ':''}난이도 ${tierNames[t.auto.tier]||esc(t.auto.tier)}${t.auto.basis?` · ${workerName(t)} ${esc(t.auto.basis)}`:''}<br>`:''}${esc(t.auto.reason)}${t.auto.note?`<br>${esc(t.auto.note)}`:''}</p>`:''}<p>실행 횟수 <span style="float:right">${t.runs.length}회</span></p><p>검증 <span style="float:right;color:var(--${t.checkResult==='passed'?'green':t.checkResult==='failed'?'red':'muted'})">${{passed:'통과',failed:'실패',not_run:'미실행'}[t.checkResult]}</span></p><p class="muted mono" style="font-size:9px">${esc(t.check==='diff'?'git diff --check':t.check==='node'?'node --test':t.check==='first_run'?'FIRST_RUN.md 확인':'검증 생략')}</p></div><div class="context-block"><p class="section-label">마지막 실행 후 변경 파일 <span>${t.files.length}</span></p>${fileTree(t)}${t.runs.length?'<p class="note">마지막 실행이 끝난 시점의 Git 작업 트리입니다. 실행 전부터 있던 변경도 포함합니다.</p>':''}</div><div class="context-block"><p class="section-label">실행 이력</p>${t.runs.length?t.runs.slice().reverse().map(r=>`<p class="muted">#${r.number} · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}${r.worker?` · ${workerNames[r.worker]||esc(r.worker)}`:''}<br>워커 ${r.workerExit===null?'진행 중':r.workerExit===0?'종료':'실패'} · 검증 ${r.checkExit===null?'미실행':r.checkExit===0?'통과':'실패'}${r.resume?`<br>${r.resume==='session'?'이전 세션 재개':'새 세션 · 인수인계'}`:''}${r.usage?`<br>토큰 · ${tokens(r.usage)}`:''}</p>`).join(''):'<p class="muted">실행 이력 없음</p>'}</div></aside></div>`;
+  $('detail').innerHTML=`<div class="detail-head"><div><div style="display:flex;align-items:center;gap:10px"><span class="mono muted" style="font-size:10px">${workerName(t)}</span>${t.auto?'<span class="badge">자동</span>':''}${t.model?`<span class="badge">${esc(t.model)}${t.effort?' · '+esc(effortLabel[t.effort]||t.effort):''}</span>`: ''}${badge(t)}${t.fast?'<span class="badge">Fast 요청</span>':''}${t.archived?'<span class="badge">보관됨</span>':''}</div><h2>${esc(t.title)}</h2><p class="project-path" title="${esc(t.project)}">${esc(folder(t.project))}${t.worktree?`<span title="${esc(t.worktree)}"> · 별도 사본에서 작업</span>`:''}</p>${t.notionUrl?`<a href="${esc(t.notionUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-size:11px">노션 원문 ↗</a>`:''}</div><div class="actions" style="flex-wrap:wrap">${t.archived?'<button id="unarchive" type="button">보관 해제</button>':''}<button id="copyHandoff" style="font-size:11px">인수인계 복사</button>${t.status==='scheduled'?`<button data-action="stop" ${busy?'disabled':''}>대기열에서 빼기</button>`:active(t)?`<button data-action="stop" ${busy||t.status==='stopping'?'disabled':''}>중단</button>`:t.status==='queued'||canResume?`<button class="primary" data-action="${canResume?'resume':'run'}" ${busy?'disabled':''}>${canReuse?'↻ 이어서 실행':canResume?'↻ 인수인계로 재개':'▷ 실행'}</button>`:''}${canReuse?`<button data-action="resumeFresh" ${busy?'disabled':''}>새 세션으로 재개</button>`:''}</div></div>
+  <div class="detail-body"><div class="content">${t.error?`<div class="error">${esc(t.error)}</div>`:''}<details class="fold request-fold" ${foldAttr('request',true)}><summary><span class="section-label">작업 요청</span><span class="request-peek">${esc(t.request.split('\n',1)[0])}</span></summary><p class="request">${esc(t.request)}</p><div class="criteria"><small>완료 조건</small><br>${esc(t.criteria)}</div></details><div class="tabs" role="tablist" aria-label="작업 기록"><button role="tab" data-tab="logs" aria-selected="${tab==='logs'}">실행 로그</button><button role="tab" data-tab="report" aria-selected="${tab==='report'}">결과 보고</button><button role="tab" data-tab="context" aria-selected="${tab==='context'}">인수인계</button></div>${tab==='logs'?`<pre id="output" class="log" tabindex="0" aria-label="실행 로그">${logHtml(t.logs||'실행 로그 없음')}</pre>`:`<div id="output" class="md" tabindex="0" aria-label="${tab==='report'?'결과 보고':'인수인계'}">${md(tab==='report'?(t.report||'결과 보고서 없음'):(t.context||'인수인계 기록 없음'))}</div>`}</div>
+  <aside class="context-panel"><div class="context-block"><details class="fold" ${foldAttr('info',true)}><summary class="section-label">실행 정보 <span class="muted">${workerName(t)}</span></summary><p>워커 <span style="float:right">${workerName(t)}</span></p>${active(t)||t.status==='scheduled'?'':`<details class="fold" ${foldAttr('settings')}><summary>실행 설정 바꾸기</summary><form id="taskSettings" class="task-settings"><label for="taskSettingsWorker">워커</label><select id="taskSettingsWorker">${t.design?'':'<option value="auto">자동 · 강점표와 실행 기록으로 선택</option>'}${Object.entries(workerNames).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select><label for="taskSettingsModel">모델 · 추론 강도</label><select id="taskSettingsModel"></select><div class="label-row"><button type="submit">실행 설정 저장</button><details class="hint"><summary aria-label="설명 보기">?</summary><p>워커를 바꾸면 다음 실행은 인수인계로 새 세션에서 시작합니다.</p></details></div></form></details>`}${t.auto?`<p class="note" role="status">${t.auto.tier?`${kindNames[t.auto.kind]?esc(kindNames[t.auto.kind])+' · ':''}난이도 ${tierNames[t.auto.tier]||esc(t.auto.tier)}${t.auto.basis?` · ${workerName(t)} ${esc(t.auto.basis)}`:''}<br>`:''}${esc(t.auto.reason)}${t.auto.note?`<br>${esc(t.auto.note)}`:''}</p>`:''}<p>실행 횟수 <span style="float:right">${t.runs.length}회</span></p><p>검증 <span style="float:right;color:var(--${t.checkResult==='passed'?'green':t.checkResult==='failed'?'red':'muted'})">${{passed:'통과',failed:'실패',not_run:'미실행'}[t.checkResult]}</span></p><p class="muted mono" style="font-size:9px">${esc(t.check==='diff'?'git diff --check':t.check==='node'?'node --test':t.check==='first_run'?'FIRST_RUN.md 확인':'검증 생략')}</p></details></div><div class="context-block"><details class="fold" ${foldAttr('files')}><summary class="section-label">마지막 실행 후 변경 파일 ${t.files.length}개</summary>${fileTree(t)}${t.runs.length?'<details class="hint"><summary aria-label="설명 보기">?</summary><p>마지막 실행이 끝난 시점의 Git 작업 트리입니다. 실행 전부터 있던 변경도 포함합니다.</p></details>':''}</details></div><div class="context-block"><details class="fold" ${foldAttr('history')}><summary class="section-label">실행 이력 ${t.runs.length}회</summary>${t.runs.length?t.runs.slice().reverse().map(r=>`<p class="muted">#${r.number} · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}${r.worker?` · ${workerNames[r.worker]||esc(r.worker)}`:''}<br>워커 ${r.workerExit===null?'진행 중':r.workerExit===0?'종료':'실패'} · 검증 ${r.checkExit===null?'미실행':r.checkExit===0?'통과':'실패'}${r.resume?`<br>${r.resume==='session'?'이전 세션 재개':'새 세션 · 인수인계'}`:''}${r.usage?`<br>토큰 · ${tokens(r.usage)}`:''}</p>`).join(''):'<p class="muted">실행 이력 없음</p>'}</details></div></aside></div>`;
   if(tab==='logs')$('output').scrollTop=nearBottom?$('output').scrollHeight:scroll;
   document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>action(b.dataset.action));
   $('copyHandoff').onclick=async()=>{const button=$('copyHandoff');button.disabled=true;try{const result=await api(`tasks/${t.id}/handoff`);await navigator.clipboard.writeText(result.markdown);toast('인수인계 복사 완료')}catch(e){toast('인수인계 복사 실패. 브라우저의 클립보드 권한을 확인하세요.')}finally{button.disabled=false}};
@@ -617,6 +823,17 @@ function render(){
     if(folder.open)closedFolders.add(folder.dataset.folder);else closedFolders.delete(folder.dataset.folder);
   });
   if (!t.design && (!t.isolate || t.worktree)) $('detail').querySelector('.actions').prepend(diffButton);
+  if (t.worktree && !active(t) && t.status!=='scheduled') {
+    const applied=t.applied===t.runs.length,applyButton=document.createElement('button');
+    applyButton.type='button';applyButton.className=applied?'quiet':'primary';
+    applyButton.textContent=applied?'프로젝트에 반영됨':'프로젝트에 반영';applyButton.disabled=applied;
+    applyButton.onclick=async()=>{
+      applyButton.disabled=true;
+      try{const result=await api(`tasks/${t.id}/apply`,{});await refresh();toast(`프로젝트에 반영됨 · 파일 ${result.appliedFiles}개`)}
+      catch(e){toast(e.message);applyButton.disabled=false}
+    };
+    $('detail').querySelector('.actions').prepend(applyButton);
+  }
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
   if($('unarchive'))$('unarchive').onclick=async()=>{try{await api(`tasks/${t.id}`,{archived:false},'PATCH');await refresh();toast('보관 해제됨')}catch(e){toast(e.message)}};
   if($('taskSettings'))setupTaskSettings(t);
@@ -664,7 +881,7 @@ function syncFastOption(){
   if(!supported)$('taskFast').checked=false;
 }
 $('worker').onchange=()=>{syncFastOption();modelOptions('worker','taskModel',true);};
-function openCreate(){ $('formError').hidden=true;$('worker').value='auto';syncFastOption();modelOptions('worker','taskModel',true);$('taskModel').value=autoChoice;syncAutoOptions();loadOrchestrator();try{$('project').value=localStorage.getItem('agent-desk.project')||''}catch{}$('createDialog').showModal();$('title').focus() }
+function openCreate(){ $('formError').hidden=true;$('worker').value='auto';syncFastOption();modelOptions('worker','taskModel',true);$('taskModel').value=autoChoice;syncAutoOptions();loadOrchestrator();try{$('project').value=localStorage.getItem('agent-desk.project')||''}catch{}const typed=$('quickRequest').value.trim();if(typed)$('request').value=typed;if($('quickProject').value)$('project').value=$('quickProject').value;$('createMore').open=false;$('createDialog').showModal();$('request').focus() }
 async function openExample(){
   try{
     const health=await api('health');
@@ -672,20 +889,20 @@ async function openExample(){
     openCreate();if(health.defaultProject)$('project').value=health.defaultProject;$('title').value='첫 작업 · 실행 확인 문서 만들기';
     $('request').value='선택한 프로젝트 폴더의 FIRST_RUN.md만 작성하세요. 첫 줄은 # 작업실 첫 실행, 다음 줄은 워커 실행과 결과 확인 흐름을 한국어 한 문장으로 설명하세요. 파일이 이미 있으면 덮어쓰지 말고 내용을 확인해 보고하세요. 다른 파일 수정, 커밋, push, 배포는 하지 마세요.';
     $('criteria').value='FIRST_RUN.md에 지정한 제목과 설명이 있으며 다른 파일은 수정하지 않는다. 실제 수행한 변경·검증 결과·남은 일을 보고한다.';
-    $('check').value='first_run';
+    $('check').value='first_run';$('createMore').open=true;
     if(!$('project').value)$('project').focus();
   }catch(e){toast(e.message||'예시를 불러오지 못했습니다. 서버 연결을 확인하세요.')}
 }
 $('newTask').onclick=openCreate;
 let diagnosticText='';
 $('guideButton').onclick=()=>{$('guideArchive').textContent=archiveDays>0?`${archiveDays}일 동안 변경이 없는 작업은 보관 필터로 옮겨집니다.`:'자동 보관은 꺼져 있습니다. 보관 필터에서 보관된 작업을 봅니다.';$('guideDialog').showModal();$('guideDialog').querySelector('.guide').scrollTop=0};
-$('diagnoseButton').onclick=async()=>{const button=$('diagnoseButton');button.disabled=true;diagnosticText='';$('copyDiagnostic').disabled=true;$('diagnosticOutput').textContent='CLI 설치와 Codex 로그인 확인 중…';$('diagnosticDialog').showModal();try{const data=await api('diagnostics',{});diagnosticText=data.markdown;$('diagnosticOutput').textContent=diagnosticText;$('copyDiagnostic').disabled=false}catch(e){$('diagnosticOutput').textContent=e.message+'\n서버에 접속할 수 없다면 agent-desk/check.bat을 실행하세요.'}finally{button.disabled=false}};
+$('diagnoseButton').onclick=async()=>{const button=$('diagnoseButton');button.disabled=true;diagnosticText='';$('copyDiagnostic').disabled=true;$('diagnosticOutput').textContent='CLI 설치와 Codex 로그인 확인 중…';$('diagnosticDialog').showModal();renderSystem();try{const data=await api('diagnostics',{});diagnosticText=data.markdown;$('diagnosticOutput').textContent=diagnosticText;$('copyDiagnostic').disabled=false}catch(e){$('diagnosticOutput').textContent=e.message+'\n서버에 접속할 수 없다면 agent-desk/check.bat을 실행하세요.'}finally{button.disabled=false}};
 $('closeDiagnostic').onclick=()=>$('diagnosticDialog').close();
 $('copyDiagnostic').onclick=async()=>{try{await navigator.clipboard.writeText(diagnosticText);toast('진단 결과 복사 완료')}catch{toast('자동 복사 실패. 진단 텍스트를 선택해 복사하세요.')}};
 function dirty(){return ['title','request','criteria','notionUrl'].some(id=>$(id).value.trim())}
 function cancel(){if(dirty()&&!confirm('입력한 작업을 저장하지 않고 닫을까요?'))return;$('createDialog').close();$('createForm').reset()}
 $('cancel').onclick=cancel;$('createDialog').addEventListener('cancel',e=>{e.preventDefault();if(!busy)cancel()});
-$('createForm').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const data=Object.fromEntries(new FormData(e.target));Object.assign(data,chosenModel('taskModel'));data.fast=$('taskFast').checked;data.isolate=$('taskIsolate').checked;const controls=[...e.target.elements];controls.forEach(c=>c.disabled=true);try{const t=await api('tasks',data);try{localStorage.setItem('agent-desk.project',data.project)}catch{}selected=t.id;filter='all';$('search').value='';document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.filter==='all'));$('createDialog').close();e.target.reset();await refresh();toast('작업 등록 완료 · 실행 대기')}catch(err){$('formError').textContent=err.message;$('formError').hidden=false}finally{busy=false;controls.forEach(c=>c.disabled=false);syncFastOption();render()}};
+$('createForm').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const data=Object.fromEntries(new FormData(e.target));Object.assign(data,chosenModel('taskModel'));data.fast=$('taskFast').checked;data.isolate=$('taskIsolate').checked;if(data.auto&&!data.title.trim()&&!data.criteria.trim())data.quick=true;const controls=[...e.target.elements];controls.forEach(c=>c.disabled=true);try{const t=await api('tasks',data);try{localStorage.setItem('agent-desk.project',data.project)}catch{}selected=t.id;filter='all';$('search').value='';document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.filter==='all'));$('createDialog').close();e.target.reset();await refresh();toast('작업 등록 완료 · 실행 대기')}catch(err){$('formError').textContent=err.message;$('formError').hidden=false}finally{busy=false;controls.forEach(c=>c.disabled=false);syncFastOption();render()}};
 $('tasks').onclick=e=>{const b=e.target.closest('[data-id]');if(b){selected=b.dataset.id;tab='logs';render()}};
 $('search').oninput=render;document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.setAttribute('aria-pressed',x===b));render()});
 let theme;
@@ -695,7 +912,38 @@ $('theme').onclick=()=>{
   const next=document.documentElement.dataset.theme==='light'?'dark':'light';
   document.documentElement.dataset.theme=next;
   try{localStorage.setItem('agent-desk.theme',next)}catch{}
+  applyWinter(winterOn);
 };
+// 겨울 테마의 눈. 동작 줄이기 설정이면 멈춘 눈만 한 번 그린다. 탭이 숨으면 requestAnimationFrame이 알아서 멈춘다.
+const snow=$('snow'),snowCtx=snow.getContext('2d'),stillMotion=matchMedia('(prefers-reduced-motion: reduce)');
+let flakes=[],snowFrame=0,snowColor='#fff',winterOn=true;
+try{winterOn=localStorage.getItem('agent-desk.winter')!=='off'}catch{}
+function sizeSnow(){
+  const r=devicePixelRatio||1;snow.width=innerWidth*r;snow.height=innerHeight*r;snowCtx.setTransform(r,0,0,r,0,0);
+  flakes=Array.from({length:Math.round(innerWidth*innerHeight/22000)},()=>({x:Math.random()*innerWidth,y:Math.random()*innerHeight,r:.6+Math.random()*1.7,v:.2+Math.random()*.6,a:.12+Math.random()*.3,d:Math.random()*6.3}));
+}
+function drawSnow(){
+  const move=!stillMotion.matches;
+  snowCtx.clearRect(0,0,innerWidth,innerHeight);snowCtx.fillStyle=snowColor;
+  for(const f of flakes){
+    if(move){f.y+=f.v;f.d+=.01;f.x+=Math.sin(f.d)*.25;if(f.y>innerHeight+4){f.y=-4;f.x=Math.random()*innerWidth}}
+    snowCtx.globalAlpha=f.a;snowCtx.beginPath();snowCtx.arc(f.x,f.y,f.r,0,6.3);snowCtx.fill();
+  }
+  snowFrame=move?requestAnimationFrame(drawSnow):0;
+}
+function applyWinter(on){
+  winterOn=on;cancelAnimationFrame(snowFrame);snowFrame=0;
+  if(on)document.documentElement.dataset.season='winter';else delete document.documentElement.dataset.season;
+  $('winter').setAttribute('aria-pressed',on);snow.hidden=!on;
+  if(!on)return;
+  snowColor=getComputedStyle(document.documentElement).getPropertyValue('--snow').trim();
+  if(!flakes.length)sizeSnow();
+  drawSnow();
+}
+$('winter').onclick=()=>{applyWinter(!winterOn);try{localStorage.setItem('agent-desk.winter',winterOn?'on':'off')}catch{}};
+addEventListener('resize',()=>{if(winterOn){sizeSnow();applyWinter(true)}});
+stillMotion.onchange=()=>applyWinter(winterOn);
+applyWinter(winterOn);
 const designDefaults = {
   eyebrow:'작업실', heading:'Git 변경 검토',
   description:'수정된 파일 목록과 Git diff를 확인합니다.', cta:'변경 파일 보기',
@@ -899,7 +1147,10 @@ function syncQuickProjects(){
   select.dataset.list=JSON.stringify(list);
   select.replaceChildren(...(list.length?list.map(p=>{const o=new Option(folder(p),p);o.title=p;return o}):[new Option('새 작업 창에서 프로젝트를 먼저 정하세요','')]));
   if(list.includes(current))select.value=current;
+  showQuickProject();
 }
+const showQuickProject=()=>{const o=$('quickProject').selectedOptions[0];$('quickProjectName').textContent=o?o.textContent:''};
+$('quickProject').onchange=showQuickProject;
 $('quickForm').onsubmit=async e=>{
   e.preventDefault();
   const request=$('quickRequest').value.trim(),project=$('quickProject').value;
@@ -916,6 +1167,6 @@ $('quickForm').onsubmit=async e=>{
   }catch(error){toast(error.message)}finally{button.disabled=false}
 };
 loadOrchestrator();
-render();refresh();refreshUsage();setInterval(refresh,2000);setInterval(refreshUsage,120000);
+render();refresh();refreshUsage();refreshSystem();setInterval(refresh,2000);setInterval(refreshUsage,120000);setInterval(refreshSystem,5000);
 </script>
 </html>

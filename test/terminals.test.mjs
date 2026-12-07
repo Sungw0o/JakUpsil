@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { once } from 'node:events';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDesk } from '../server.mjs';
@@ -16,6 +17,14 @@ test('SSH 정보는 로컬 OpenSSH 인자로 분리하고 옵션으로 해석될
   for(const data of [{host:'-oProxyCommand=x'},{host:'dev; cmd'},{host:'host',user:'dev@other'},{host:'host',port:0}]){
     assert.throws(()=>terminalCommand({kind:'ssh',...data}),{status:400});
   }
+});
+
+test('Windows 로컬 터미널은 기본 프롬프트를 zsh 모양으로 바꾼다',{skip:process.platform!=='win32'},()=>{
+  const {args}=terminalCommand({kind:'local'},'win32');
+  const script=Buffer.from(args.at(-1),'base64').toString('utf16le');
+  const run=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(script+'\nprompt','utf16le').toString('base64')],{encoding:'utf8',windowsHide:true});
+  assert.equal(run.status,0,run.stderr);
+  assert.match(run.stdout,/\x1b\[36magent-desk \x1b\[1;34mgit:\(\x1b\[31m.+\x1b\[1;34m\)/);
 });
 
 test('터미널 새로 연결 시 같은 PTY에 입력과 최근 출력이 이어진다',{timeout:20_000},async t=>{

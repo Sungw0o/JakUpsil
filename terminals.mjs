@@ -10,9 +10,31 @@ const maxSessions = 4;
 const error = (status, message) => Object.assign(Error(message), {status});
 const validPort = port => Number.isInteger(port) && port >= 1 && port <= 65_535;
 
+// zsh(robbyrussell) 모양 프롬프트: ➜ 폴더 git:(브랜치) ✗. 직전 명령이 실패하면 화살표가 빨개진다.
+// 사용자가 프로필에서 프롬프트를 이미 바꿨다면(oh-my-posh 등) 건드리지 않는다.
+const zshPrompt = `
+if ((Get-Content function:prompt) -match 'PS \\$\\(\\$executionContext') {
+  $script:hasGit = [bool](Get-Command git -ErrorAction SilentlyContinue)
+  function global:prompt {
+    $ok = $?; $e = [char]27; $here = (Get-Location).Path
+    $dir = if ($here -eq $HOME) { '~' } else { Split-Path -Leaf $here }
+    if (-not $dir) { $dir = $here }
+    $git = ''
+    if ($script:hasGit) {
+      $branch = git rev-parse --abbrev-ref HEAD 2>$null
+      if ($branch) {
+        $dirty = if (git status --porcelain 2>$null) { " $e[33m✗" } else { '' }
+        $git = " $e[1;34mgit:($e[31m$branch$e[1;34m)$dirty"
+      }
+    }
+    $arrow = if ($ok) { "$e[1;32m" } else { "$e[1;31m" }
+    "$arrow➜  $e[36m$dir$git$e[0m "
+  }
+}`;
+
 export function terminalCommand(input, platform = process.platform) {
   if (input.kind === 'local') {
-    if (platform === 'win32') return {command:'powershell.exe',args:['-NoLogo'],name:'PowerShell'};
+    if (platform === 'win32') return {command:'powershell.exe',args:['-NoLogo','-NoExit','-EncodedCommand',Buffer.from(zshPrompt,'utf16le').toString('base64')],name:'PowerShell'};
     const command = process.env.SHELL && isAbsolute(process.env.SHELL) && existsSync(process.env.SHELL) ? process.env.SHELL : '/bin/bash';
     return {command,args:['-l'],name:'로컬 셸'};
   }

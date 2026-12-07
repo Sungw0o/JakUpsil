@@ -36,8 +36,10 @@
     close.setAttribute('aria-label',info.name+' 세션 종료');
     const viewport=document.createElement('div');viewport.className='terminal-viewport';
     bar.append(name,connection,close);pane.append(bar,viewport);grid.append(pane);
-    const terminal=new window.Terminal({fontFamily:'JetBrains Mono, Consolas, monospace',fontSize:13,cursorBlink:true,
-      scrollback:5000,theme:{background:'#101116',foreground:'#e5e7ed',cursor:'#f5f5f7'}});
+    const terminal=new window.Terminal({fontFamily:'JetBrains Mono, Cascadia Mono, Consolas, monospace',fontSize:13,lineHeight:1.2,cursorBlink:true,
+      scrollback:5000,theme:{background:'#0c0d12',foreground:'#e8eaed',cursor:'#8ab4f8',cursorAccent:'#0c0d12',selectionBackground:'#8ab4f84d',
+        black:'#2a2c33',red:'#f28b82',green:'#81c995',yellow:'#fdd663',blue:'#8ab4f8',magenta:'#c58af9',cyan:'#78d9ec',white:'#dadce0',
+        brightBlack:'#80868b',brightRed:'#f6aea9',brightGreen:'#a8dab5',brightYellow:'#fde293',brightBlue:'#aecbfa',brightMagenta:'#d7aefb',brightCyan:'#a1e4f2',brightWhite:'#ffffff'}});
     const fit=new window.FitAddon.FitAddon();
     terminal.loadAddon(fit);
     terminal.open(viewport);
