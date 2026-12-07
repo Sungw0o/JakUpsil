@@ -58,6 +58,13 @@ textarea {resize:vertical;min-height:96px}
 .list-toolbar {padding:16px 12px 12px;border-bottom:1px solid var(--line)}
 .list-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 .list-heading h2 {font-size:13px}
+.quick {margin-bottom:12px}
+.quick label {display:block;font-size:11px;color:var(--muted);margin:0 0 4px}
+.quick label[for=quickProject] {margin-top:8px}
+.quick-row {display:flex;gap:6px}
+.quick-row input {flex:1;min-width:0;font-size:12px}
+.quick-row button {min-height:40px;font-size:12px;white-space:nowrap}
+.quick select {font-size:12px;padding:6px 8px}
 .list-heading button,.search {font-size:12px}
 .filters {display:flex;gap:3px;padding-top:9px}
 .filters button {font-size:11px;border:0;padding:4px 8px;background:transparent;color:var(--muted)}
@@ -103,6 +110,16 @@ pre {font-size:12px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhe
 .note {margin-top:12px}
 .error {padding:9px 12px;color:var(--red);border:1px solid var(--red);border-radius:7px;margin:12px;font-size:12px;white-space:pre-wrap}
 .content .error {margin:0 0 16px}
+#guideDialog {width:min(640px,calc(100% - 24px))}
+.guide {overflow:auto;max-height:calc(100dvh - 190px);font-size:16px;line-height:1.5;text-wrap:pretty}
+.guide h3 {font-size:17px;margin:22px 0 8px;text-wrap:balance}
+.guide h3:first-child {margin-top:4px}
+.guide p,.guide li,.guide dd {color:var(--text);max-width:70ch}
+.guide ol,.guide ul {padding-left:22px;display:grid;gap:8px}
+.guide dl {display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0}
+.guide dt {font-weight:600}
+.guide dd {margin:0}
+.guide dl + p {margin-top:12px}
 dialog {background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:20px;width:min(540px,calc(100% - 24px));max-height:calc(100dvh - 24px);box-shadow:0 25px 80px var(--shadow)}
 dialog::backdrop {background:var(--backdrop)}
 label {display:block;font-size:12px;margin:12px 0 4px}
@@ -229,7 +246,7 @@ label small {margin-left:6px}
 </style>
 <header class="top">
   <div class="brand"><img class="brand-mark" id="brandMark" src="/favicon.svg?v=4" alt="" width="28" height="28"><h1>작업실</h1><span class="workspace-name" id="workspaceName">에이전트</span></div>
-  <div class="top-right"><span id="connection">연결 확인 중</span><button class="quiet" id="diagnoseButton">실행 진단</button><button class="quiet" id="theme" aria-label="화면 테마 변경">◐</button></div>
+  <div class="top-right"><span id="connection">연결 확인 중</span><button class="quiet" id="guideButton" type="button">사용 가이드</button><button class="quiet" id="diagnoseButton">실행 진단</button><button class="quiet" id="theme" aria-label="화면 테마 변경">◐</button></div>
 </header>
 <main>
   <div id="error" class="error" role="alert" hidden></div>
@@ -244,6 +261,10 @@ label small {margin-left:6px}
       </nav>
       <div class="list-toolbar" id="taskToolbar">
         <div class="list-heading" id="agents"><h2>작업 <span id="total" class="muted">0</span></h2><button class="primary" id="newTask">＋ 새 작업</button></div>
+        <form id="quickForm" class="quick"><label for="quickRequest">한 줄로 맡기기</label>
+          <div class="quick-row"><input id="quickRequest" maxlength="12000" autocomplete="off" placeholder="예: 검색 결과가 0건이면 안내 문구 보여줘"><button class="primary" type="submit">맡기기</button></div>
+          <label for="quickProject">프로젝트</label><select id="quickProject"></select>
+          <p class="note">이름·완료 조건은 판단 AI가 쓰고, 워커와 모델을 골라 바로 실행합니다.</p></form>
         <input id="search" class="search" aria-label="작업 검색" placeholder="작업 검색…">
         <div class="filters" aria-label="작업 필터"><button data-filter="all" aria-pressed="true">전체</button><button data-filter="active" aria-pressed="false">진행</button><button data-filter="attention" aria-pressed="false">확인 필요</button><button data-filter="archived" aria-pressed="false">보관 <span id="archivedCount">0</span></button></div>
       </div>
@@ -355,6 +376,36 @@ label small {margin-left:6px}
   <p id="terminalFormError" class="muted" role="alert"></p>
   <div class="dialog-footer"><button type="button" id="terminalDialogCancel">취소</button><button type="submit" class="primary">열기</button></div>
 </form></dialog>
+<dialog id="guideDialog" aria-labelledby="guideTitle"><h2 id="guideTitle">사용 가이드</h2><p class="muted" style="font-size:12px;margin-bottom:14px">작업을 맡기고, 결과를 확인하고, 이어서 진행하는 순서입니다.</p>
+<div class="guide" tabindex="0" aria-label="사용 가이드 내용">
+<h3>기본 흐름</h3>
+<ol>
+<li><strong>작업 만들기</strong>: 가장 빠른 방법은 왼쪽 <b>한 줄로 맡기기</b>에 할 일을 한 문장으로 적고 Enter를 누르는 것입니다. 판단 AI가 작업 이름과 완료 조건을 쓰고, 워커와 모델을 골라 바로 실행합니다. 세부 조건을 직접 정하려면 <b>＋ 새 작업</b>에서 작업 이름, Git 저장소 폴더, 요청 내용, 완료 조건을 적습니다. 검증 방법을 고르면 실행이 끝난 뒤 자동으로 확인합니다.</li>
+<li><strong>실행</strong>: 작업을 고르고 <b>▷ 실행</b>을 누릅니다. 다른 작업이 돌고 있으면 대기열에 들어가 순서대로 실행됩니다. 별도 Git 워크트리를 고른 작업은 2개까지 동시에 돕니다.</li>
+<li><strong>결과 확인</strong>: <b>실행 로그</b>·<b>결과 보고</b> 탭과 <b>Git 변경 내용 보기</b>로 바뀐 코드를 봅니다. 검증 결과는 오른쪽 실행 정보에 나옵니다.</li>
+<li><strong>이어서 진행</strong>: 실패했거나 할 일이 남았으면 <b>↻ 이어서 실행</b>으로 같은 세션을 잇습니다. 세션을 새로 시작하려면 <b>새 세션으로 재개</b>를 눌러 인수인계만 넘깁니다.</li>
+</ol>
+<h3>워커와 모델 자동 배정</h3>
+<p>새 작업의 워커와 모델은 기본이 <b>자동</b>입니다. 판단 AI가 작업 유형과 난이도를 정하면, 강점표와 같은 유형의 검증 통과 기록으로 Codex CLI·Claude Code·Antigravity CLI 중 하나를 고릅니다. 실패하면 한 단계 강한 설정으로 다시 실행하고, 그래도 실패하면 다른 워커가 이어받습니다. 자동 재실행은 작업당 2회까지입니다. 직접 정하려면 새 작업 창이나 실행 정보에서 워커와 모델을 고르세요.</p>
+<h3>상태 읽기</h3>
+<dl>
+<dt>완료</dt><dd>검증까지 통과했습니다.</dd>
+<dt>검증 필요</dt><dd>검증을 생략한 작업입니다. 결과를 직접 확인하세요.</dd>
+<dt>실패</dt><dd>워커 실행이나 검증이 실패했습니다. 오류 내용과 실행 로그를 확인하세요.</dd>
+<dt>중단</dt><dd>직접 중단한 작업입니다. 이어서 실행할 수 있습니다.</dd>
+<dt>확인 필요</dt><dd>작업실이 다시 시작되어 실행이 끊겼습니다. 결과를 보고 재개하세요.</dd>
+</dl>
+<p>목록의 <b>확인 필요</b> 필터에는 검증 필요·실패·중단·확인 필요 작업이 모입니다.</p>
+<h3>그 밖의 도구</h3>
+<ul>
+<li><b>디자인 툴</b>: 랜딩 페이지 첫 화면 시안을 편집하고 AI 제안을 받아 적용합니다. 시안은 디자인 파일로 여러 개 저장합니다.</li>
+<li><b>터미널</b>: 로컬 셸과 SSH 세션을 최대 4개까지 나눠 엽니다.</li>
+<li><b>보관</b>: <span id="guideArchive">7일 동안 변경이 없는 작업은 보관 필터로 옮겨집니다.</span> 기록은 지우지 않습니다.</li>
+</ul>
+<h3>문제가 생기면</h3>
+<p>상단 <b>실행 진단</b>으로 CLI 설치와 로그인 상태를 확인합니다. 로그인이 풀렸다면 터미널에서 해당 CLI에 다시 로그인하세요. 작업실은 자격 증명을 저장하지 않습니다.</p>
+</div>
+<form method="dialog" class="dialog-footer"><button>닫기</button></form></dialog>
 <dialog id="diagnosticDialog" aria-labelledby="diagnosticTitle"><h2 id="diagnosticTitle">실행 진단</h2><p class="muted" style="font-size:12px;margin-bottom:18px">CLI 설치 상태와 Codex 로그인을 확인합니다.</p><pre id="diagnosticOutput" tabindex="0" style="max-height:50vh"></pre><div class="dialog-footer"><button id="closeDiagnostic">닫기</button><button id="copyDiagnostic" class="primary" disabled>진단 결과 복사</button></div></dialog>
 <script src="/xterm.js"></script>
 <script src="/xterm-fit.js"></script>
@@ -532,7 +583,7 @@ function render(){
   $('workerState').textContent=running.length||waiting?`실행 ${running.length} · 대기 ${waiting}`:'대기';
   renderDesignResult();
   const query=$('search').value.toLowerCase();
-  $('archivedCount').textContent=tasks.filter(t=>t.archived).length;
+  $('archivedCount').textContent=tasks.filter(t=>t.archived).length;syncQuickProjects();
   const shown=tasks.filter(t=>(filter==='archived'?t.archived:!t.archived&&(filter==='all'||filter==='active'&&(active(t)||t.status==='scheduled')||filter==='attention'&&attention(t)))&&`${t.title} ${t.project} ${workerName(t)}`.toLowerCase().includes(query));
   const projects = new Map();
   for (const task of shown) {
@@ -627,6 +678,7 @@ async function openExample(){
 }
 $('newTask').onclick=openCreate;
 let diagnosticText='';
+$('guideButton').onclick=()=>{$('guideArchive').textContent=archiveDays>0?`${archiveDays}일 동안 변경이 없는 작업은 보관 필터로 옮겨집니다.`:'자동 보관은 꺼져 있습니다. 보관 필터에서 보관된 작업을 봅니다.';$('guideDialog').showModal();$('guideDialog').querySelector('.guide').scrollTop=0};
 $('diagnoseButton').onclick=async()=>{const button=$('diagnoseButton');button.disabled=true;diagnosticText='';$('copyDiagnostic').disabled=true;$('diagnosticOutput').textContent='CLI 설치와 Codex 로그인 확인 중…';$('diagnosticDialog').showModal();try{const data=await api('diagnostics',{});diagnosticText=data.markdown;$('diagnosticOutput').textContent=diagnosticText;$('copyDiagnostic').disabled=false}catch(e){$('diagnosticOutput').textContent=e.message+'\n서버에 접속할 수 없다면 agent-desk/check.bat을 실행하세요.'}finally{button.disabled=false}};
 $('closeDiagnostic').onclick=()=>$('diagnosticDialog').close();
 $('copyDiagnostic').onclick=async()=>{try{await navigator.clipboard.writeText(diagnosticText);toast('진단 결과 복사 완료')}catch{toast('자동 복사 실패. 진단 텍스트를 선택해 복사하세요.')}};
@@ -835,7 +887,34 @@ try{if(!location.hash&&localStorage.getItem('agent-desk.last-route')==='#termina
 routeStudio();
 window.addEventListener('hashchange',routeStudio);
 document.addEventListener('keydown',e=>{if(['#design','#terminal'].includes(location.hash)||document.querySelector('dialog[open]')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))return;if(e.key==='n'){e.preventDefault();openCreate()}if(e.key==='/'){e.preventDefault();$('search').focus()}});
-api('health').then(h=>{if(Number.isFinite(h.archiveDays))archiveDays=h.archiveDays}).catch(()=>{});
+let defaultProject='';
+api('health').then(h=>{if(Number.isFinite(h.archiveDays))archiveDays=h.archiveDays;defaultProject=h.defaultProject||'';syncQuickProjects()}).catch(()=>{});
+// 한 줄 지시의 프로젝트 후보: 마지막으로 쓴 폴더, 등록된 작업의 폴더, 기본 폴더.
+function syncQuickProjects(){
+  let last='';try{last=localStorage.getItem('agent-desk.project')||''}catch{}
+  const seen=new Set(),list=[last,...tasks.filter(t=>!t.design).map(t=>t.project),defaultProject].filter(p=>{const key=p&&p.replaceAll('\\','/').toLowerCase();return p&&!seen.has(key)&&seen.add(key)});
+  const select=$('quickProject');
+  if(select.dataset.list===JSON.stringify(list))return;
+  const current=select.value||last;
+  select.dataset.list=JSON.stringify(list);
+  select.replaceChildren(...(list.length?list.map(p=>{const o=new Option(folder(p),p);o.title=p;return o}):[new Option('새 작업 창에서 프로젝트를 먼저 정하세요','')]));
+  if(list.includes(current))select.value=current;
+}
+$('quickForm').onsubmit=async e=>{
+  e.preventDefault();
+  const request=$('quickRequest').value.trim(),project=$('quickProject').value;
+  if(!request){$('quickRequest').focus();return}
+  if(!project){openCreate();$('request').value=request;return}
+  const button=e.target.querySelector('button');button.disabled=true;
+  try{
+    const t=await api('tasks',{quick:true,auto:true,worker:'auto',request,project,check:'diff'});
+    await api(`tasks/${t.id}/enqueue`,{});
+    try{localStorage.setItem('agent-desk.project',project)}catch{}
+    $('quickRequest').value='';selected=t.id;filter='all';$('search').value='';
+    document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.filter==='all'));
+    await refresh();toast('작업 맡김 · 판단이 끝나면 실행합니다');
+  }catch(error){toast(error.message)}finally{button.disabled=false}
+};
 loadOrchestrator();
 render();refresh();refreshUsage();setInterval(refresh,2000);setInterval(refreshUsage,120000);
 </script>

@@ -435,6 +435,7 @@ test('판단 결과를 검사하고 강점표와 실행 기록으로 워커를, 
   assert.deepEqual(nextAttempt({pick:'worker',tier:'standard',tried:['codex']},'unknown',ranking),{tier:'heavy'});
   assert.equal(nextAttempt({pick:'worker',tier:'standard',tried:['codex'],raised:true},undefined,ranking).worker,'claude');
   assert.equal(nextAttempt({pick:'worker',tier:'light',tried:['codex']},'auth',ranking).worker,'claude','쓸 수 없는 워커는 바로 넘긴다');
+  assert.equal(nextAttempt({pick:'worker',tier:'light',tried:['codex']},'permission',ranking).worker,'claude','다른 CLI는 권한 정책이 다르다');
   assert.equal(nextAttempt({pick:'worker',tier:'light',tried:['codex']},'connection',ranking),null);
   assert.equal(nextAttempt({pick:'worker',tier:'light',tried:['codex'],retries:2},undefined,ranking),null);
   assert.deepEqual(pickModel('claude',[], 'heavy'),{model:'opus',effort:'high'});
@@ -474,4 +475,20 @@ test('자동 작업은 단계를 올려 재개하고 그래도 실패하면 다�
   assert.equal((await f.api('orchestrator',{judge:'gpt'},{},'PATCH')).status,400);
   assert.equal((await f.api('orchestrator',{judge:'antigravity'},{},'PATCH')).data.judge,'antigravity');
   assert.equal(JSON.parse(readFileSync(join(f.dataDir,'orchestrator.json'),'utf8')).judge,'antigravity');
+});
+
+test('한 줄 지시는 판단 AI가 이름·완료 조건을 채우고, 판단이 실패하면 요청 첫 줄과 기본 조건을 쓴다',async t=>{
+  const f=await fixture(t,'success',{difficulty:async task=>task.request.includes('실패')?null:{kind:'docs',tier:'light',reason:'문서 수정',...(task.quick?{title:'README 오타 수정',criteria:'README의 오타만 고쳐진다.'}:{})}});
+  const settled=async id=>{for(let i=0;i<500;i++){const task=(await f.api('tasks')).data.find(x=>x.id===id);if(task.auto?.tier)return task;await delay(20)}throw Error('판단이 끝나지 않았습니다.')};
+  assert.equal((await f.api('tasks',{quick:true,request:'오타 고쳐줘',project:f.project})).status,400,'한 줄 지시는 자동 배정에서만');
+  const quick=(request)=>f.api('tasks',{quick:true,auto:true,worker:'auto',request,project:f.project,check:'diff'});
+  const created=(await quick('README 오타 고쳐줘')).data;
+  assert.equal(created.title,'README 오타 고쳐줘');
+  assert.equal((await f.api(`tasks/${created.id}/enqueue`,{})).status,202,'판단 중에도 바로 대기열에 넣는다');
+  let done;for(let i=0;i<500&&!(done?.runs.length===1&&['completed','failed','review'].includes(done.status));i++){await delay(20);done=(await f.api('tasks')).data.find(x=>x.id===created.id)}
+  assert.equal(done.status,'completed');
+  assert.equal(done.title,'README 오타 수정');assert.equal(done.criteria,'README의 오타만 고쳐진다.');assert.equal(done.quick,undefined);
+  assert.match(readFileSync(join(f.project,'received.txt'),'utf8'),/README의 오타만 고쳐진다/,'워커는 다듬은 완료 조건을 받는다');
+  const fallback=await settled((await quick('첫 줄은 이름이 된다 실패\n둘째 줄')).data.id);
+  assert.equal(fallback.title,'첫 줄은 이름이 된다 실패');assert.match(fallback.criteria,/기존 기능이 그대로 동작/);
 });

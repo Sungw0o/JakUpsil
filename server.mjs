@@ -303,6 +303,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       const result = run ? await run(task).catch(() => null) : null;
       if (task.auto !== pending) return; // 그사이 사용자가 직접 설정을 바꿨다.
       const rules = ruleJudgment(task);
+      if (task.quick) { if (result?.title) task.title = result.title; if (result?.criteria) task.criteria = result.criteria; delete task.quick; }
       pending.kind = result?.kind || rules.kind;
       pending.reason = result ? result.reason : run ? '판단 AI가 답하지 않아 규칙으로 판단했습니다.' : rules.reason;
       if (pick === 'worker') { const [top] = rankWorkers(pending.kind, config, tasks); setWorker(task, top.worker); pending.basis = basis(top); }
@@ -326,11 +327,11 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     auto.retries = (auto.retries || 0) + 1;
     try {
       if (next.worker) {
-        auto.note = `실행 ${run.number}이 실패해 ${workerNames[task.worker]}에서 ${workerNames[next.worker]}로 넘겨 인수인계로 자동 재개합니다.`;
+        auto.note = `${run.number}번째 실행이 실패해 ${workerNames[task.worker]}에서 ${workerNames[next.worker]}로 넘겨 인수인계로 자동 재개합니다.`;
         setWorker(task, next.worker); auto.tried = [...(auto.tried || []), next.worker]; auto.basis = basis(next.choice);
         await applyTier(task, auto.tier);
       } else {
-        auto.note = `실행 ${run.number}이 실패해 ${tierNames[auto.tier]}에서 ${tierNames[next.tier]} 단계로 올려 자동 재개합니다.`;
+        auto.note = `${run.number}번째 실행이 실패해 ${tierNames[auto.tier]}에서 ${tierNames[next.tier]} 단계로 올려 자동 재개합니다.`;
         auto.raised = true;
         await applyTier(task, next.tier);
       }
@@ -749,6 +750,14 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       }
       if (req.method === 'POST' && url.pathname === '/api/tasks') {
         const data = await body(req);
+        // 한 줄 지시: 이름과 완료 조건을 비워 두면 판단 AI가 채운다. 판단이 실패하면 아래 기본값이 남는다.
+        const quick = data.quick === true;
+        if (data.quick !== undefined && (!quick || data.auto !== true)) throw fail(400, '한 줄 지시는 자동 배정에서만 쓸 수 있습니다.');
+        if (quick && typeof data.request === 'string') {
+          const line = data.request.trim().split('\n', 1)[0].trim();
+          data.title ||= line.length > 60 ? line.slice(0, 59) + '…' : line;
+          data.criteria ||= '요청한 내용이 반영되고 기존 기능이 그대로 동작한다.';
+        }
         for (const key of ['title', 'request', 'criteria']) if (typeof data[key] !== 'string' || !data[key].trim() || data[key].length > (key === 'title' ? 160 : 12_000)) throw fail(400, `${key}: 값을 확인하세요.`);
         if (data.check && !Object.hasOwn(checks, data.check)) throw fail(400, '지원하지 않는 검증입니다.');
         const autoWorker = data.worker === 'auto';
@@ -767,6 +776,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           if(effort)task.effort=effort;
         }
         if (!design && data.isolate === true) task.isolate = true;
+        if (quick) task.quick = true;
         tasks.unshift(task);
         if (data.auto === true) judge(task, autoWorker ? 'worker' : 'model');
         save(); return json(res, 201, task);
