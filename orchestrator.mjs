@@ -65,17 +65,47 @@ export function ruleJudgment(task) {
 
 // 강점표 순위를 사전값으로 두고 이 유형의 검증 결과로 갱신한다. 사전값은 실행 두 번 분량의 무게를 가진다.
 const prior = [0.7, 0.5, 0.3];
-export function rankWorkers(kind, settings, tasks) {
+export function rankWorkers(kind, settings, tasks, task) {
   return settings.strengths[kind].map((worker, index) => {
     let passes = 0, runs = 0;
-    for (const task of tasks) for (const run of task.runs || []) {
+    for (const previous of tasks) for (const run of previous.runs || []) {
       if (run.kind !== kind || run.worker !== worker || !run.outcome) continue;
+      if (task && (previous.project !== task.project || run.check !== task.check || (run.health || '') !== (task.health || '') || !run.verifiedOutcome)) continue;
       runs++; if (run.outcome === 'pass') passes++;
     }
     return { worker, rank: index + 1, passes, runs, score: (passes + 2 * prior[index]) / (runs + 2) };
   }).sort((a, b) => b.score - a.score || a.rank - b.rank);
 }
 export const basis = choice => choice.runs ? `이 유형 검증 ${choice.passes}/${choice.runs} 통과` : `강점표 ${choice.rank}순위`;
+
+export function chooseVerifiedModel(task, tier, preferred, groups, tasks) {
+  const options = new Map([[preferred.model, { choice: preferred, passes: 0, runs: 0 }]]);
+  for (const group of groups) for (const choice of group.choices) {
+    if (choice.effort !== preferred.effort || /\borchestrator\b/i.test(`${group.name} ${choice.model}`)) continue;
+    if (!options.has(choice.model)) options.set(choice.model, { choice, passes: 0, runs: 0 });
+  }
+  for (const previous of tasks) {
+    if (previous.id === task.id || previous.project !== task.project) continue;
+    const [run] = previous.runs || [];
+    if (!run?.modelOutcome || run.worker !== task.worker || run.kind !== task.auto.kind || run.tier !== tier ||
+        run.effort !== preferred.effort || run.check !== 'node') continue;
+    const option = options.get(run.model);
+    if (!option) continue;
+    option.runs++;
+    if (run.modelOutcome === 'pass') option.passes++;
+  }
+  let best = options.get(preferred.model);
+  if (best.runs < 2) return null;
+  const score = option => (option.passes + 1) / (option.runs + 2);
+  for (const option of options.values()) {
+    if (option.runs >= 2 && score(option) > score(best)) best = option;
+  }
+  if (best.passes * 2 < best.runs) {
+    const trial = [...options.values()].find(option => option.runs < 2);
+    if (trial) return { choice: trial.choice, reason: `기존 모델 테스트 ${best.passes}/${best.runs} 통과 · 같은 추론 강도의 다른 모델 평가` };
+  }
+  return { choice: best.choice, reason: `이 프로젝트의 같은 유형·난이도 테스트 ${best.passes}/${best.runs} 통과` };
+}
 
 export const maxRetries = 2;
 // 실패한 자동 작업의 다음 시도. 같은 워커에서 한 단계 올리고, 그래도 실패하면 다른 워커에게 넘긴다.

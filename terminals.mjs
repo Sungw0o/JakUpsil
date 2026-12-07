@@ -138,6 +138,7 @@ export function createTerminals({key='', json, body, loadPty=()=>import('node-pt
       }else throw error(405,'지원하지 않는 터미널 요청입니다.');
       return json(res,200,{ok:true});
     },
+    count(){return sessions.size;},
     close(){closed=true;for(const session of sessions.values())stop(session);}
   };
 }

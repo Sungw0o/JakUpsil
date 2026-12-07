@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -65,20 +65,35 @@ async function startBackend() {
   const env={...process.env,PATH:path,AGENT_DESK_PORT:'8769',AGENT_DESK_DATA_DIR:dataDir,AGENT_DESK_DESKTOP:'1',AGENT_DESK_TERMINAL:'1'};
   if(smoke)return startSmokeBackend(env);
   const url='http://127.0.0.1:8769/';
+  const { buildId } = await import(new URL('./build-id.mjs', pathToFileURL(join(root, 'server.mjs'))));
   const probe=async()=>{
-    try{return (await fetch(url+'api/terminals',{headers:{'x-workbench-terminal':terminalKey},signal:AbortSignal.timeout(600),redirect:'error'})).status;}
-    catch{return 0;}
+    let response;
+    try{response=await fetch(url+'api/health',{signal:AbortSignal.timeout(600),redirect:'error'});}
+    catch{return null;}
+    try{return await response.json();}catch{return {};}
   };
   const existing=await probe();
-  if(existing===200)return url;
-  if(existing)throw Error('8769 포트를 쓰는 기존 서버를 종료한 뒤 작업실을 여세요.');
+  if(existing?.buildId===buildId){
+    const terminal=await fetch(url+'api/terminals',{headers:{'x-workbench-terminal':terminalKey},signal:AbortSignal.timeout(1000),redirect:'error'});
+    if(terminal.ok)return url;
+    throw Error('기존 서버의 작업실 데이터 폴더가 다릅니다. 기존 서버를 종료한 뒤 다시 여세요.');
+  }
+  if(existing?.service==='agent-desk' && existing.buildId){
+    const stopped=await fetch(url+'api/desktop/restart',{
+      method:'POST', headers:{'x-workbench-terminal':terminalKey,'content-type':'application/json'},
+      body:JSON.stringify({buildId}),signal:AbortSignal.timeout(2000),redirect:'error',
+    });
+    if(!stopped.ok)throw Error('기존 작업실의 실행·대기 작업과 터미널을 정리한 뒤 다시 여세요.');
+    for(let attempt=0;attempt<20 && await probe();attempt++)await delay(150);
+    if(await probe())throw Error('이전 작업실 서버 종료를 확인할 수 없습니다.');
+  }else if(existing)throw Error('8769 포트를 쓰는 이전 작업실 또는 다른 서버를 종료한 뒤 다시 여세요.');
   let startupError;
   backend=spawn('node',[join(root,'server.mjs')],{cwd:root,windowsHide:true,detached:true,stdio:'ignore',env});
   backend.once('error',error=>{startupError=error;});
   backend.unref();
   for(let attempt=0;attempt<32;attempt++){
     if(startupError)throw startupError;
-    if(await probe()===200)return url;
+    if((await probe())?.buildId===buildId)return url;
     if(backend.exitCode!==null)break;
     await delay(250);
   }

@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, renameSync, realpathSync, statSync, statfsSync, rmSync, rmdirSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, renameSync, realpathSync, statSync, statfsSync, rmSync, rmdirSync } from 'node:fs';
 import { tmpdir, cpus, freemem, totalmem, homedir } from 'node:os';
 import { resolve, dirname, join, isAbsolute, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,13 +9,15 @@ import { createInterface } from 'node:readline';
 import { diagnose, diagnosticMarkdown, classifyFailure } from './diagnostics.mjs';
 import { validateDesign, createDesignFiles } from './design-mcp.mjs';
 import { createTerminals } from './terminals.mjs';
-import { kinds, normalizeSettings, judgePrompt, parseJudgment, ruleJudgment, rankWorkers, basis, nextAttempt, judges as judgeNames } from './orchestrator.mjs';
+import { buildId } from './build-id.mjs';
+import { checkSpringHealth, springCheck, springCommand, validHealthPath } from './verification.mjs';
+import { kinds, normalizeSettings, judgePrompt, parseJudgment, ruleJudgment, rankWorkers, basis, chooseVerifiedModel, nextAttempt, judges as judgeNames } from './orchestrator.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const activeStates = new Set(['running', 'verifying', 'stopping']);
 const workerNames = { codex: 'Codex CLI', antigravity: 'Antigravity CLI', claude: 'Claude Code' };
 const checks = {
-  diff: ['git', ['diff', '--check']], node: [process.execPath, ['--test']],
+  diff: ['git', ['diff', '--check']], node: [process.execPath, ['--test', '--test-reporter=tap']],
   first_run: [process.execPath, ['-e', "const fs=require('node:fs'),a=require('node:assert/strict');const t=fs.readFileSync('FIRST_RUN.md','utf8');a.match(t,/^# (?:작업실|Agent Desk) 첫 실행\\r?\\n/);a.match(t.split(/\\r?\\n/).slice(1).join('\\n'),/[가-힣]/);console.log('FIRST_RUN.md 확인 통과');"]]
 };
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -155,7 +157,7 @@ function askJudge(command, args, input, read) {
 }
 const jsonLines = text => text.split('\n').flatMap(line => { try { return [JSON.parse(line)]; } catch { return []; } });
 
-export function createJudges({ workerCommand = codexCommand, agyCommand = antigravityCommand, clCommand = claudeCommand, codexModel = async () => null } = {}) {
+export function createJudges({ workerCommand = codexCommand, agyCommand = antigravityCommand, clCommand = claudeCommand, codexModel = async () => null, agyModel = async () => null } = {}) {
   return {
     claude: task => askJudge(clCommand()[0], ['--print','--output-format','json','--model','haiku','--no-session-persistence','--tools','','--strict-mcp-config','--setting-sources','','--max-turns','1'],
       judgePrompt(task), out => { const {result,is_error} = JSON.parse(out); return is_error ? null : parseJudgment(result); }),
@@ -163,25 +165,63 @@ export function createJudges({ workerCommand = codexCommand, agyCommand = antigr
       const [command, args] = workerCommand('{cwd}', '');
       const call = args.map(arg => arg === 'workspace-write' ? 'read-only' : arg);
       // 사용자 config의 기본 모델은 계정에서 못 쓸 수 있어 CLI가 알려준 모델을 쓴다. 판단에는 MCP 서버가 필요 없다.
-      const model = (await codexModel())?.model;
-      if (model) { const index = call.indexOf('--model'); if (index >= 0) call[index + 1] = model; else call.splice(-1, 0, '--model', model); }
-      call.splice(-1, 0, '--skip-git-repo-check', '-c', 'model_reasoning_effort="low"', '-c', 'mcp_servers={}');
+      const choice = await codexModel();
+      if (!choice) return null;
+      const index = call.indexOf('--model');
+      if (index >= 0) call[index + 1] = choice.model;
+      else call.splice(-1, 0, '--model', choice.model);
+      call.splice(-1, 0, '--skip-git-repo-check', '-c', 'mcp_servers={}');
+      if (choice.effort) call.splice(-1, 0, '-c', `model_reasoning_effort="${choice.effort}"`);
       return askJudge(command, call, judgePrompt(task), out => parseJudgment(jsonLines(out).filter(e => e.type === 'item.completed' && e.item?.type === 'agent_message').at(-1)?.item.text));
     },
-    antigravity: task => {
+    antigravity: async task => {
       const [command, args] = agyCommand();
-      return askJudge(command, args, JSON.stringify({event:'user', message:{content:judgePrompt(task)}}) + '\n',
+      const call = [...args];
+      const model = (await agyModel())?.model;
+      if (model) call.push('--model', model);
+      return askJudge(command, call, JSON.stringify({event:'user', message:{content:judgePrompt(task)}}) + '\n',
         out => { const result = jsonLines(out).find(e => e.event === 'result')?.result; return result?.status === 'SUCCESS' ? parseJudgment(result.response) : null; });
     }
   };
 }
 
+// 난이도별 선호 순서. 실제 CLI 목록에 있는 모델과 추론 강도만 선택한다.
+const codexTiers = {
+  light: { effort: 'low', models: ['gpt-6-luna', 'gpt-5.6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-6-astra', 'gpt-6.2-astra'] },
+  standard: { effort: 'medium', models: ['gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-6.1-terra', 'gpt-6-astra', 'gpt-6.2-astra', 'gpt-6-luna', 'gpt-5.6-luna'] },
+  heavy: { effort: 'high', models: ['gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-5.6-luna'] },
+};
+const codexTierGroup = (groups = [], tier) => {
+  for (const model of codexTiers[tier].models) {
+    const group = groups.find(g => g.choices.some(choice => choice.model.toLowerCase() === model));
+    if (group) return group;
+  }
+  return groups.find(group => group.choices.length);
+};
+
+const antigravityTiers = {
+  light: { patterns: [/\bhydrogen\b/i, /\bflash-lite\b/i, /\bflash\b/i], effort: 'low' },
+  standard: { patterns: [/\bneon\b/i], effort: 'medium' },
+  heavy: { patterns: [/\bcarbon\b/i], effort: 'high' }
+};
+const antigravityTierGroup = (groups, tier) => {
+  const patterns = antigravityTiers[tier]?.patterns || [];
+  const candidates = (groups || []).filter(group => !/\borchestrator\b/i.test(group.name || '') && !group.choices?.some(c => /\borchestrator\b/i.test(c.model || '')));
+  for (const pattern of patterns) {
+    const found = candidates.find(group => pattern.test(group.name || '') || group.choices?.some(choice => pattern.test(choice.model || '')));
+    if (found) return found;
+  }
+  return groups?.[0];
+};
 export function pickModel(worker, groups, tier) {
   if (worker === 'claude') return {light:{model:'haiku',effort:''}, standard:{model:'sonnet',effort:'medium'}, heavy:{model:'opus',effort:'high'}}[tier];
-  // Codex·Antigravity는 CLI가 맨 앞에 둔 모델을 쓰고 추론 강도만 난이도에 맞춘다.
-  const group = groups?.[0];
+  const policy = worker === 'codex' ? codexTiers[tier] : antigravityTiers[tier];
+  if (!policy) return null;
+  const group = worker === 'codex' ? codexTierGroup(groups, tier) : antigravityTierGroup(groups, tier);
   if (!group?.choices?.length) return null;
-  const target = effortRank.indexOf({light:'low', standard:'medium', heavy:'high'}[tier]);
+  const exact = group.choices.find(choice => choice.effort === policy.effort);
+  if (exact) return exact;
+  const target = effortRank.indexOf(policy.effort);
   const rank = choice => effortRank.indexOf(choice.effort || 'medium');
   return [...group.choices].sort((a, b) => Math.abs(rank(a) - target) - Math.abs(rank(b) - target))[0];
 }
@@ -245,7 +285,7 @@ export function handoff(task) {
     const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map(m => m[0].length + 1)));
     return `${fence}text\n${text}\n${fence}`;
   };
-  const check = task.check === 'diff' ? 'git diff --check (변경 형식만 확인, 기능 검증 아님)' : task.check === 'node' ? 'node --test' : task.check === 'first_run' ? 'FIRST_RUN.md 제목·설명 확인' : '검증 생략';
+  const check = task.check === 'diff' ? 'git diff --check (변경 형식만 확인, 기능 검증 아님)' : task.check === 'node' ? 'node --test' : task.check === springCheck ? `Spring 테스트${task.health ? ` 및 헬스체크 ${task.health}` : ''}` : task.check === 'first_run' ? 'FIRST_RUN.md 제목·설명 확인' : '검증 생략';
   return [
     '# 작업실 인수인계',
     `작업 ID: ${task.id}\n갱신 시각: ${task.updatedAt}\n워커: ${workerNames[task.worker || 'codex']}\n상태: ${task.status}\n검증 결과: ${task.checkResult}\n검증 방법: ${check}`,
@@ -287,11 +327,13 @@ export function claudeCommand() {
 
 export function createDesk({ dataDir = join(root, 'data'), workerCommand = codexCommand, agyCommand = antigravityCommand, clCommand = claudeCommand, timeoutMs = 30 * 60_000, terminalKey = '', archiveDays = Number(process.env.AGENT_DESK_ARCHIVE_DAYS ?? 7), difficulty = null, limits = {}, codexHome = process.env.CODEX_HOME || join(homedir(), '.codex') } = {}) {
   // 자원 자동 관리 기준. CPU·메모리는 이미 실행 중인 작업이 있을 때만 새 실행을 잡아 둔다(혼자 도는 작업은 막지 않는다).
-  // ponytail: Claude 컨텍스트 창은 20만 토큰으로 가정한다. Codex·Antigravity는 실행별 컨텍스트를 알려주지 않아 같은 세션 실행 횟수로 대신한다.
+  // ponytail: Claude·Antigravity는 CLI가 크기를 알려주지 않으면 컨텍스트 창을 20만 토큰으로 가정한다.
   // 넘겨받은 limits 객체에 기본값을 채워 그대로 쓴다. 실행 중에 기준을 바꾸면 다음 표본부터 반영된다.
   const limit = Object.assign(limits, { cpu: 90, memory: 92, minFreeGb: 2, contextTokens: 200_000, contextRatio: 0.7, sessionRuns: 4, ...limits });
   mkdirSync(dataDir, { recursive: true });
   const file = join(dataDir, 'tasks.json');
+  const profilesFile = join(dataDir, 'verification.json');
+  const profiles = new Map(existsSync(profilesFile) ? Object.entries(JSON.parse(readFileSync(profilesFile, 'utf8'))) : []);
   // 손상된 저장 파일은 덮어쓰지 않고 시작을 중단한다.
   const tasks = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : [];
   if (!Array.isArray(tasks)) throw Error('작업 저장 파일 형식이 올바르지 않습니다.');
@@ -355,7 +397,11 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     if (!groups.some(group => group.choices.some(choice => choice.model === model && choice.effort === effort))) throw fail(400, '워커에서 조회한 모델·추론 강도를 선택하세요.');
   };
   const tierNames = {light:'가벼움', standard:'보통', heavy:'어려움'};
-  const judgeRunners = createJudges({workerCommand, agyCommand, clCommand, codexModel: async () => pickModel('codex', (await modelCatalog()).codex, 'light')});
+  const judgeRunners = createJudges({
+    workerCommand, agyCommand, clCommand,
+    codexModel: async () => pickModel('codex', (await modelCatalog()).codex, 'light'),
+    agyModel: async () => pickModel('antigravity', (await modelCatalog()).antigravity, 'light')
+  });
   // 강점표는 사용자가 직접 고치는 파일이라 판단할 때마다 다시 읽는다. 읽지 못하면 기본값으로 판단하고 파일은 건드리지 않는다.
   const settingsFile = join(dataDir, 'orchestrator.json');
   const readSettings = () => { try { return normalizeSettings(JSON.parse(readFileSync(settingsFile, 'utf8'))); } catch { return null; } };
@@ -369,7 +415,11 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   };
   const applyTier = async (task, tier) => {
     const groups = task.worker === 'claude' ? claudeModels : (await modelCatalog())[task.worker];
-    const choice = pickModel(task.worker, groups, tier);
+    const preferred = pickModel(task.worker, groups, tier);
+    const result = preferred && task.check === 'node' && !task.fast
+      ? chooseVerifiedModel(task, tier, preferred, groups, tasks) : null;
+    const choice = result?.choice || preferred;
+    task.auto.modelBasis = result?.reason || '';
     if (choice?.model) task.model = choice.model; else delete task.model;
     if (choice?.effort) task.effort = choice.effort; else delete task.effort;
     task.auto.tier = tier;
@@ -388,7 +438,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       if (task.quick) { if (result?.title) task.title = result.title; if (result?.criteria) task.criteria = result.criteria; delete task.quick; }
       pending.kind = result?.kind || rules.kind;
       pending.reason = result ? result.reason : run ? '판단 AI가 답하지 않아 규칙으로 판단했습니다.' : rules.reason;
-      if (pick === 'worker') { const [top] = rankWorkers(pending.kind, config, tasks); setWorker(task, top.worker); pending.basis = basis(top); }
+      if (pick === 'worker') { const [top] = rankWorkers(pending.kind, config, tasks, task); setWorker(task, top.worker); pending.basis = basis(top); }
       pending.tried = [task.worker];
       await applyTier(task, result?.tier || rules.tier);
       touch(task);
@@ -399,7 +449,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   const retry = async (task, run) => {
     const auto = task.auto;
     if (!auto?.tier || task.status !== 'failed') return false;
-    const next = nextAttempt(auto, run.failureCode, auto.pick === 'worker' && auto.kind ? rankWorkers(auto.kind, settings(), tasks) : []);
+    const next = nextAttempt(auto, run.failureCode, auto.pick === 'worker' && auto.kind ? rankWorkers(auto.kind, settings(), tasks, task) : []);
     if (!next) {
       auto.note = (auto.retries || 0) >= 2 ? '자동 재시도 2회를 모두 썼습니다. 로그를 확인하고 직접 재개하세요.'
         : !run.failureCode || run.failureCode === 'unknown' ? '더 올릴 단계나 넘길 워커가 없어 멈췄습니다. 로그를 확인하고 직접 재개하세요.'
@@ -421,7 +471,6 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     return true;
   };
   const nextOrder = () => tasks.reduce((max,item)=>Math.max(max,item.dispatch?.order || 0),0)+1;
-  for (const task of tasks) if (task.auto && !task.auto.tier) judge(task, task.auto.pick || 'model');
   let limitRequest, limitCache, modelRequest, modelsAt=0;
   const modelCatalog=()=>{
     if(!modelRequest||Date.now()-modelsAt>300_000){modelsAt=Date.now();modelRequest=readModelCatalog();}
@@ -478,10 +527,9 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     const top = git(['rev-parse','--show-toplevel']);
     return top.status === 0 && realpathSync(top.stdout.trim()) === project && git(['rev-parse','--verify','HEAD']).status === 0;
   };
-  // 워크트리의 변경(커밋하지 않은 것 포함)을 프로젝트 폴더로 복사한다. 프로젝트 쪽 같은 파일이 워크트리를 만든 뒤 바뀌었으면 아무것도 옮기지 않는다.
-  // ponytail: 파일 단위 복사다. 양쪽에서 같은 파일을 고쳤으면 병합하지 않고 거절한다. 줄 단위 병합이 필요해지면 git merge-file로 바꾼다.
+  // 같은 파일이 양쪽에서 달라졌으면 반영을 멈추고, 나머지는 단일 패치로 검사·반영한다.
   function applyWorktree(task) {
-    const git = (cwd, args, input) => spawnSync('git', ['-c','core.fsmonitor=false','-c','core.quotepath=false',...args], { cwd, input, encoding:'utf8', windowsHide:true, timeout:30_000, maxBuffer:16_000_000 });
+    const git = (cwd, args, input) => spawnSync('git', ['--literal-pathspecs','-c','core.fsmonitor=false','-c','core.quotepath=false',...args], { cwd, input, encoding:'utf8', windowsHide:true, timeout:30_000, maxBuffer:16_000_000 });
     const tree = projectPath(task.worktree), project = projectPath(task.project), base = task.base || 'HEAD';
     if (git(tree, ['add','-A']).status !== 0) throw fail(500, '워크트리의 변경을 모으지 못했습니다.');
     const listed = git(tree, ['diff','--cached','--name-status','--no-renames','-z',base]);
@@ -490,7 +538,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     for (let index = 0; index < parts.length; index += 2) {
       const target = resolve(project, parts[index + 1]);
       if (!target.startsWith(project + sep)) throw fail(400, '프로젝트 밖을 가리키는 변경 파일이 있습니다.');
-      files.push({ deleted: parts[index] === 'D', path: parts[index + 1], target });
+      files.push({ path: parts[index + 1], target });
     }
     if (!files.length) throw fail(409, '반영할 변경이 없습니다.');
     const blobs = specs => { const out = git(tree, ['cat-file','--batch-check=%(objectname)'], specs.join('\n') + '\n').stdout.split('\n'); return specs.map((_, index) => /^[0-9a-f]{40,64}$/.test(out[index]) ? out[index] : null); };
@@ -500,10 +548,12 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     const current = new Map(present.map((file, index) => [file, hashed[index]]));
     const conflicts = files.filter((file, index) => { const now = current.get(file) ?? null; return now !== before[index] && now !== after[index]; });
     if (conflicts.length) throw fail(409, `프로젝트 폴더에서 같은 파일이 바뀌어 반영하지 않았습니다: ${conflicts.slice(0, 5).map(file => file.path).join(', ')}${conflicts.length > 5 ? ' 외' : ''}. Git 변경 내용을 보고 직접 옮기세요.`);
-    for (const file of files) {
-      if (file.deleted) rmSync(file.target, { force: true });
-      else { mkdirSync(dirname(file.target), { recursive: true }); copyFileSync(join(tree, file.path), file.target); }
-    }
+    const paths = files.filter((file, index) => (current.get(file) ?? null) !== after[index]).map(file => file.path);
+    if (!paths.length) return files.length;
+    const patch = git(tree, ['diff','--cached','--binary','--full-index','--no-renames','--no-ext-diff','--no-textconv',base,'--',...paths]);
+    if (patch.status !== 0 || !patch.stdout) throw fail(500, '반영할 Git 패치를 만들지 못했습니다.');
+    if (git(project, ['apply','--check','--whitespace=nowarn','-'], patch.stdout).status !== 0) throw fail(409, '원본 폴더에 안전하게 반영할 수 없습니다. Git 변경 내용을 확인하세요.');
+    if (git(project, ['apply','--whitespace=nowarn','-'], patch.stdout).status !== 0) throw fail(500, 'Git 패치 반영이 실패했습니다. 원본 변경 상태를 확인하세요.');
     return files.length;
   }
   const changes = task => {
@@ -521,9 +571,12 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     }
     else { try { process.kill(-child.pid, 'SIGTERM'); } catch { child.kill(); } }
   };
-  const runProcess = (task, command, args, input, onLine, onErrorOutput, cwd = taskPath(task)) => new Promise(resolveRun => {
+  const runProcess = (task, command, args, input, onLine, onErrorOutput, cwd = taskPath(task), overrides = {}) => new Promise(resolveRun => {
     const active = running.get(task.id);
-    const child = spawn(command, args, { cwd, windowsHide: true, shell: false, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
+    // A parent node:test run must not stop the project's own test discovery.
+    const env = { ...process.env, ...overrides };
+    delete env.NODE_TEST_CONTEXT;
+    const child = spawn(command, args, { cwd, env, windowsHide: true, shell: false, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
     active.child = child;
     let buffer = '';
     const timer = setTimeout(() => { active.timedOut = true; terminate(child); }, timeoutMs);
@@ -546,6 +599,10 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     if (judging.has(task.id)) await judging.get(task.id);
     const active = running.get(task.id);
     const run = { number: task.runs.length + 1, worker: task.worker || 'codex', startedAt: now(), finishedAt: null, workerExit: null, checkExit: null };
+    if (task.model) Object.assign(run, { model: task.model, effort: task.effort || '' });
+    if (task.auto?.kind && task.auto.tier) Object.assign(run, { kind: task.auto.kind, tier: task.auto.tier });
+    if (task.check) run.check = task.check;
+    if (task.health) run.health = task.health;
     task.runs.push(run);
     task.status = 'running';
     task.checkResult = 'not_run';
@@ -638,6 +695,10 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
               }
             } else if (event.event === 'step_update' && event.step_update?.step_type !== 'user_input') {
               const step = event.step_update;
+              if (step?.usage) {
+                const context = tokenCount(step.usage.input_tokens) + tokenCount(step.usage.cache_read_tokens);
+                if (context) run.context = context;
+              }
               if (typeof step?.text_delta === 'string') log(task, step.text_delta);
               else if (step?.state === 'DONE' && typeof step.step_type === 'string') log(task, `\n${step.step_type}\n`);
             }
@@ -709,12 +770,29 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       else if (!task.check) task.status = 'review';
       else {
         task.status = 'verifying'; touch(task);
-        const [checkCommand, checkArgs] = checks[task.check];
-        log(task, `\n검증: ${checkCommand} ${checkArgs.join(' ')}\n`);
+        const cwd = taskPath(task);
+        const [checkCommand, checkArgs] = task.check === springCheck ? springCommand(cwd) : checks[task.check];
+        const checkHeader = `\n검증: ${checkCommand} ${checkArgs.join(' ')}\n`;
+        log(task, checkHeader);
         run.checkExit = await runProcess(task, checkCommand, checkArgs);
+        const nodeTestsRan = task.check === 'node' && /^# (?:pass|fail) [1-9]\d*\r?$/m.test(task.logs.slice(task.logs.lastIndexOf(checkHeader) + 1));
+        if (task.check === springCheck && task.health && run.checkExit === 0 && !active.cancelled && !active.timedOut) {
+          const [command, args] = springCommand(cwd, true);
+          log(task, `\nSpring 서버 임시 기동 · 127.0.0.1 · ${task.health}\n`);
+          run.healthResult = await checkSpringHealth(task.health, {
+            run: onLine => runProcess(task, command, args, '', onLine, undefined, cwd, { SERVER_ADDRESS: '127.0.0.1', SERVER_PORT: '0', MANAGEMENT_SERVER_ADDRESS: '127.0.0.1' }),
+            stop: () => terminate(active.child), log: line => log(task, line), cancelled: () => active.cancelled || active.timedOut,
+          }) ? 'passed' : 'failed';
+          if (run.healthResult === 'failed') run.checkExit = 1;
+        }
         task.checkResult = run.checkExit === 0 ? 'passed' : 'failed';
         task.status = active.cancelled ? 'stopped' : run.checkExit === 0 && !active.timedOut ? 'completed' : 'failed';
-        if (task.status === 'failed') task.error = '검증이 실패했거나 제한 시간을 초과했습니다.';
+        if (task.status === 'failed') task.error = run.healthResult === 'failed' ? 'Spring 기동 또는 헬스체크에 실패했습니다.' : '검증이 실패했거나 제한 시간을 초과했습니다.';
+        if (run.number === 1 && !active.cancelled && !active.timedOut && (nodeTestsRan || task.check === springCheck || task.check === 'first_run')) run.verifiedOutcome = true;
+        if (run.number === 1 && run.model && run.tier && run.check === 'node' && !task.fast &&
+            !active.cancelled && !active.timedOut && nodeTestsRan) {
+          run.modelOutcome = run.checkExit === 0 ? 'pass' : 'fail';
+        }
       }
     } catch (error) { task.status = 'failed'; task.error = error.message; }
     finally {
@@ -804,8 +882,40 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         return res.end(asset);
       }
       if (req.method === 'GET' && url.pathname === '/api/tasks') return json(res, 200, tasks.map(({ logs, ...task }) => ({ ...task, logs: logs.slice(-40_000) })));
-      if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true, service: 'agent-desk', worker: 'Codex CLI', workers: workerNames, busy: running.size>0, defaultProject, archiveDays });
-      if (req.method === 'GET' && url.pathname === '/api/models') return json(res,200,await modelCatalog());
+      if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true, service: 'agent-desk', buildId, worker: 'Codex CLI', workers: workerNames, busy: running.size>0, defaultProject, archiveDays });
+      if (url.pathname === '/api/verification') {
+        if (req.method === 'GET') return json(res, 200, profiles.get(projectPath(url.searchParams.get('project'))) || { check: 'diff', health: '' });
+        if (req.method === 'PUT') {
+          const data = await body(req);
+          const project = projectPath(data.project);
+          const health = data.health ?? '';
+          if (!['diff','node',springCheck,''].includes(data.check) || health !== '' && (data.check !== springCheck || !validHealthPath(health))) throw fail(400, '프로젝트 검증 방식과 헬스 경로를 확인하세요.');
+          if (data.check === springCheck) try { springCommand(project); } catch (error) { throw fail(400, error.message); }
+          const profile = { check: data.check, health };
+          const saved = new Map(profiles).set(project, profile);
+          writeFileSync(profilesFile + '.tmp', JSON.stringify(Object.fromEntries(saved), null, 2), 'utf8');
+          renameSync(profilesFile + '.tmp', profilesFile);
+          profiles.set(project, profile);
+          return json(res, 200, profile);
+        }
+      }
+      if (req.method === 'POST' && url.pathname === '/api/desktop/restart') {
+        if (!terminalKey || req.headers['x-workbench-terminal'] !== terminalKey) throw fail(403, '작업실 데스크톱만 서버를 재시작할 수 있습니다.');
+        const data = await body(req);
+        if (typeof data.buildId !== 'string' || !/^[0-9a-f]{16}$/.test(data.buildId) || data.buildId === buildId) throw fail(400, '다른 작업실 빌드에서 재시작할 수 있습니다.');
+        if (running.size || judging.size || terminals.count() || tasks.some(task => task.status === 'scheduled')) throw fail(409, '진행 중인 작업이나 터미널이 있습니다.');
+        json(res, 200, { ok: true });
+        server.close();
+        server.closeIdleConnections();
+        return;
+      }
+      if (req.method === 'GET' && url.pathname === '/api/models') {
+        const catalog = await modelCatalog();
+        const codexPolicy = Object.fromEntries(Object.entries(codexTiers).map(([tier, rule]) => [
+          tier, { preferred: rule.models[0], effort: rule.effort, selected: pickModel('codex', catalog.codex, tier) }
+        ]));
+        return json(res, 200, { ...catalog, codexPolicy });
+      }
       if (req.method === 'GET' && url.pathname === '/api/limits') {
         if (!limitCache || Date.now()-limitCache.checkedAt>120_000) {
           limitRequest ||= Promise.all([codexLimits(),claudeLimits(),antigravityLimits()]).then(([windows,claude,antigravity])=>{
@@ -884,7 +994,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           if (typeof data.criteria !== 'string' || !data.criteria.trim()) data.criteria = '요청한 내용이 반영되고 기존 기능이 그대로 동작한다.';
         }
         for (const key of ['request', 'title', 'criteria']) if (typeof data[key] !== 'string' || !data[key].trim() || data[key].length > (key === 'title' ? 160 : 12_000)) throw fail(400, `${key}: 값을 확인하세요.`);
-        if (data.check && !Object.hasOwn(checks, data.check)) throw fail(400, '지원하지 않는 검증입니다.');
+        if (data.check !== undefined && !['','project',...Object.keys(checks)].includes(data.check)) throw fail(400, '지원하지 않는 검증입니다.');
         const autoWorker = data.worker === 'auto';
         if (autoWorker && data.auto !== true) throw fail(400, '워커 자동 선택은 모델도 자동일 때 쓸 수 있습니다.');
         const worker = autoWorker ? 'codex' : data.worker ?? 'codex';
@@ -892,7 +1002,9 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         if (data.fast !== undefined && (typeof data.fast !== 'boolean' || data.fast && (worker!=='codex' || autoWorker))) throw fail(400,'Fast 모드는 Codex를 직접 고른 작업에서 선택할 수 있습니다.');
         const design = data.design === undefined ? undefined : validateDesign(data.design,true);
         if (design === null || design && data.check) throw fail(400, '디자인 시안 또는 검증 설정을 확인하세요.');
-        const task = { id: randomUUID(), title: data.title.trim(), request: data.request.trim(), criteria: data.criteria.trim(), project: design ? root : projectPath(data.project), notionUrl: notionUrl(data.notionUrl), worker, check: data.check || '', ...(design ? {design} : {}), ...(data.fast ? {fast:true} : {}), status: 'queued', createdAt: now(), updatedAt: now(), logs: '', report: '', context: '', error: '', files: [], runs: [], checkResult: 'not_run' };
+        const project = design ? root : projectPath(data.project);
+        const profile = data.check === 'project' ? profiles.get(project) || {check:'diff'} : {check:data.check || ''};
+        const task = { id: randomUUID(), title: data.title.trim(), request: data.request.trim(), criteria: data.criteria.trim(), project, notionUrl: notionUrl(data.notionUrl), worker, ...profile, ...(design ? {design} : {}), ...(data.fast ? {fast:true} : {}), status: 'queued', createdAt: now(), updatedAt: now(), logs: '', report: '', context: '', error: '', files: [], runs: [], checkResult: 'not_run' };
         if (data.auto !== undefined && (data.auto !== true || data.model !== undefined || data.effort !== undefined || design)) throw fail(400, '자동 모델 선택은 모델을 지정하지 않은 일반 작업에서만 쓸 수 있습니다.');
         if(data.model!==undefined || data.effort!==undefined){
           const effort=data.effort??'';
@@ -950,7 +1062,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       if (req.method === 'POST' && applyMatch) {
         await body(req);
         const task = get(applyMatch[1]);
-        if (!task.worktree || running.has(task.id) || activeStates.has(task.status) || task.status === 'scheduled') throw fail(409, '실행이 끝난 워크트리 작업만 프로젝트에 반영할 수 있습니다.');
+        if (!task.worktree || !['completed','review'].includes(task.status) || [...running.keys()].some(id => get(id).project === task.project && !get(id).worktree)) throw fail(409, '검증이 완료됐거나 검토 대기인 워크트리 작업만 원본 작업이 끝난 뒤 반영할 수 있습니다.');
         const count = applyWorktree(task);
         task.applied = task.runs.length;
         log(task, `\n프로젝트 폴더에 파일 ${count}개를 반영했습니다 · ${now()}\n`);
@@ -995,7 +1107,12 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   server.once('close', () => { clearInterval(archiveTimer); clearInterval(systemTimer); terminals.close(); for(const active of running.values()){ active.cancelled = true; terminate(active.child); } });
   server.closeDesk=()=>{terminals.close();server.close();};
   // 포트 충돌로 시작하지 못한 두 번째 서버가 실행 중 작업의 저장 파일을 바꾸지 않게 한다.
-  server.once('listening', () => { try { sampleSystem(); archiveIdle(); save(); drain(); } catch (error) { server.close(); server.emit('error', error); } });
+  server.once('listening', () => {
+    try {
+      for (const task of tasks) if (task.auto && !task.auto.tier) judge(task, task.auto.pick || 'model');
+      sampleSystem(); archiveIdle(); save(); drain();
+    } catch (error) { server.close(); server.emit('error', error); }
+  });
   return server;
 }
 

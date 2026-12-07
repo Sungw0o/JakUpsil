@@ -7,13 +7,14 @@ import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createDesk, codexCommand, antigravityCommand, claudeCommand, handoff, pickModel, parseAntigravityQuota, parseClaudeQuota, parseAntigravityModels, claudeAuthState } from '../server.mjs';
-import { parseJudgment, ruleJudgment, normalizeSettings, rankWorkers, basis, nextAttempt } from '../orchestrator.mjs';
+import { createDesk, codexCommand, antigravityCommand, claudeCommand, createJudges, handoff, pickModel, parseAntigravityQuota, parseClaudeQuota, parseAntigravityModels, claudeAuthState } from '../server.mjs';
+import { parseJudgment, ruleJudgment, normalizeSettings, rankWorkers, basis, chooseVerifiedModel, nextAttempt } from '../orchestrator.mjs';
 
 async function fixture(t, mode = 'success', options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'agent-desk-test-'));
   const project = join(root, 'project'); mkdirSync(project);
   assert.equal(spawnSync('git', ['init', project], { windowsHide: true }).status, 0);
+  assert.equal(spawnSync('git', ['-C', project, 'config', 'core.autocrlf', 'false'], { windowsHide: true }).status, 0);
   writeFileSync(join(project, 'sample.txt'), 'before\n');
   assert.equal(spawnSync('git', ['-C', project, 'add', 'sample.txt'], { windowsHide: true }).status, 0);
   const worker = join(root, 'worker.cjs');
@@ -54,6 +55,13 @@ async function fixture(t, mode = 'success', options = {}) {
     const message = JSON.parse(input);
     if (message.event !== 'user') process.exit(2);
     fs.writeFileSync('received.txt', message.message.content);
+    if (${JSON.stringify(mode)} === 'agy-context') {
+      emit({event:'init',conversation_id:'01234567-89ab-cdef-0123-456789abcdef'});
+      emit({event:'step_update',step_update:{step_type:'agent_response',state:'DONE',usage:{input_tokens:12000,cache_read_tokens:0}}});
+      emit({event:'step_update',step_update:{step_type:'agent_response',state:'DONE',text_delta:'working',usage:{input_tokens:50000,cache_read_tokens:100000}}});
+      emit({event:'result',result:{status:'SUCCESS',response:'Antigravity report',usage:{input_tokens:200000,output_tokens:200}}});
+      return;
+    }
     emit({event:'step_update',step_update:{step_type:'agent_response',text_delta:'working'}});
     if (${JSON.stringify(mode)} === 'agy-fail') emit({event:'result',result:{status:'WAITING',error:'approval required'}});
     else emit({event:'result',result:{status:'SUCCESS',response:'Antigravity report'}});
@@ -430,7 +438,7 @@ test('오래 변경 없는 작업은 지우지 않고 보관하며 보관 해제
   assert.ok(Date.parse(restored.updatedAt)>Date.parse(old),'보관 해제하면 바로 다시 보관되지 않는다');
 });
 
-test('판단 결과를 검사하고 강점표와 실행 기록으로 워커를, 단계로 모델을 고른다',()=>{
+test('판단 결과를 검사하고 강점표와 실행 기록으로 워커를, 단계로 모델을 고른다',async()=>{
   assert.deepEqual(parseJudgment('판단: {"kind":"ui","tier":"light","reason":"문구"}'),{tier:'light',reason:'문구',kind:'ui'});
   assert.deepEqual(parseJudgment('{"kind":"poetry","tier":"heavy","reason":"x"}'),{tier:'heavy',reason:'x'},'모르는 유형은 버린다');
   assert.equal(parseJudgment('{"tier":"extreme","reason":"x"}'),null);
@@ -459,9 +467,82 @@ test('판단 결과를 검사하고 강점표와 실행 기록으로 워커를, 
   assert.deepEqual(pickModel('codex',codex,'light'),{model:'gpt',effort:'low'});
   assert.deepEqual(pickModel('codex',codex,'heavy'),{model:'gpt',effort:'high'});
   assert.equal(pickModel('codex',[],'heavy'),null);
+  const gpt = (model, ...efforts) => ({name:model,choices:efforts.map(effort=>({model,effort}))});
+  const fullCodex = [
+    gpt('gpt-6.2-astra','high'), gpt('gpt-6.2-sol','medium'), gpt('gpt-6.1-terra','medium'),
+    gpt('gpt-6.1-sol','medium'), gpt('gpt-6-astra','','medium','high'), gpt('gpt-6-sol','medium'),
+    gpt('gpt-6-luna','low'), gpt('gpt-5.6-luna','low')
+  ];
+  assert.deepEqual(pickModel('codex',fullCodex,'light'),{model:'gpt-6-luna',effort:'low'});
+  assert.deepEqual(pickModel('codex',fullCodex,'standard'),{model:'gpt-6.2-sol',effort:'medium'});
+  assert.deepEqual(pickModel('codex',fullCodex,'heavy'),{model:'gpt-6.2-astra',effort:'high'});
+  const accountCodex = fullCodex.filter(group=>['gpt-6-astra','gpt-5.6-luna'].includes(group.name));
+  assert.deepEqual(pickModel('codex',accountCodex,'light'),{model:'gpt-5.6-luna',effort:'low'});
+  assert.deepEqual(pickModel('codex',accountCodex,'standard'),{model:'gpt-6-astra',effort:'medium'});
+  assert.deepEqual(pickModel('codex',accountCodex,'heavy'),{model:'gpt-6-astra',effort:'high'});
+  assert.deepEqual(pickModel('codex',[gpt('gpt-6-luna','medium')],'light'),{model:'gpt-6-luna',effort:'medium'});
+  const agyGroups=parseAntigravityModels([
+    'gemini-pro-orchestrator-neon\tOrchestrator (Neon)',
+    'gemini-pro-orchestrator\tOrchestrator (Carbon)',
+    'gemini-4-neon-high\tGemini 4 Neon (High)',
+    'gemini-4-neon-medium\tGemini 4 Neon (Medium)',
+    'gemini-4-carbon-high\tGemini 4 Carbon (High)',
+    'gemini-4-carbon-low\tGemini 4 Carbon (Low)',
+    'gemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)',
+    'gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)'
+  ].join('\n'));
+  assert.deepEqual(pickModel('antigravity',agyGroups,'light'),{model:'gemini-4-hydrogen-low',effort:'low'});
+  assert.deepEqual(pickModel('antigravity',agyGroups,'standard'),{model:'gemini-4-neon-medium',effort:'medium'});
+  assert.deepEqual(pickModel('antigravity',agyGroups,'heavy'),{model:'gemini-4-carbon-high',effort:'high'});
+  assert.deepEqual(pickModel('antigravity',[{name:'Nova',choices:[{model:'nova-low',effort:'low'}]}],'heavy'),{model:'nova-low',effort:'low'});
+  assert.equal(pickModel('antigravity',[],'light'),null);
+  const judge=createJudges({
+    agyCommand:()=>[process.execPath,['-e',"const fs=require('node:fs');fs.readFileSync(0,'utf8');console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify({kind:'fix',tier:'light',reason:process.argv.slice(1).join(' ')})}}))",'--']],
+    agyModel:async()=>({model:'gemini-4-hydrogen-low',effort:'low'})
+  });
+  const judged=await judge.antigravity({request:'오타 수정',criteria:'x'});
+  assert.deepEqual(judged,{kind:'fix',tier:'light',reason:'--model gemini-4-hydrogen-low'});
 });
 
-test('자동 작업은 단계를 올려 재개하고 그래도 실패하면 다른 워커에게 넘기며 결과를 다음 선택에 반영한다',async t=>{
+test('모델은 같은 프로젝트와 유형·난이도·추론 강도의 첫 테스트 결과로 비교한다', async t => {
+  const f = await fixture(t, 'success', { difficulty: async () => ({ kind: 'fix', tier: 'standard', reason: '버그 수정' }) });
+  const create = () => f.create({ worker: 'claude', auto: true, check: 'node' });
+  const run = async task => {
+    assert.equal((await f.api(`tasks/${task.id}/run`, {})).status, 202);
+    for (let i = 0; i < 500; i++) {
+      const result = (await f.api('tasks')).data.find(item => item.id === task.id);
+      if (['completed', 'failed'].includes(result.status)) return result;
+      await delay(20);
+    }
+    throw Error('테스트 작업이 끝나지 않았습니다.');
+  };
+  assert.equal((await run(await create())).runs[0].modelOutcome, undefined, '테스트 0개는 성과에 반영하지 않는다');
+  writeFileSync(join(f.project, 'sample.test.cjs'), 'throw Error("fixture failure");\n');
+  for (let i = 0; i < 2; i++) {
+    const failed = await run(await create());
+    const [first, retry] = failed.runs;
+    assert.deepEqual([first.model, first.effort, first.tier, first.check, first.modelOutcome], ['sonnet', 'medium', 'standard', 'node', 'fail']);
+    assert.equal(retry.modelOutcome, undefined);
+  }
+  writeFileSync(join(f.project, 'sample.test.cjs'), 'require("node:test")("pass", () => {});\n');
+  const trial = await run(await create());
+  assert.equal(trial.model, 'opus');
+  assert.equal(trial.effort, 'medium');
+  assert.match(trial.auto.modelBasis, /다른 모델 평가/);
+  assert.equal(trial.runs[0].modelOutcome, 'pass');
+  await run(await create());
+  const result = await run(await create());
+  assert.equal(result.model, 'opus');
+  assert.match(result.auto.modelBasis, /2\/2 통과/);
+
+  const preferred = { model: 'sonnet', effort: 'medium' };
+  const groups = [{ name: 'Opus', choices: [{ model: 'opus', effort: 'medium' }] }];
+  const records = (await f.api('tasks')).data;
+  assert.equal(chooseVerifiedModel({ ...result, project: `${result.project}-other` }, 'standard', preferred, groups, records), null);
+  assert.equal(chooseVerifiedModel(result, 'heavy', preferred, groups, records), null);
+});
+
+test('자동 작업은 단계를 올리고 다른 워커에게 넘기며 변경 형식 검사로 워커 순위를 올리지 않는다',async t=>{
   const f=await fixture(t,'success',{difficulty:async task=>task.request.includes('판단 실패')?null:{kind:'refactor',tier:'standard',reason:'구조 변경'}});
   const settled=async id=>{for(let i=0;i<500;i++){const task=(await f.api('tasks')).data.find(x=>x.id===id);if(task.auto?.tier)return task;await delay(20)}throw Error('판단이 끝나지 않았습니다.')};
   const base={title:'x',project:f.project,request:'r',criteria:'c'};
@@ -482,7 +563,7 @@ test('자동 작업은 단계를 올려 재개하고 그래도 실패하면 다�
   assert.match(done.auto.note,/Claude Code에서 Codex CLI로/);
   assert.deepEqual(JSON.parse(readFileSync(join(f.project,'claude-args.json'),'utf8')).slice(-4),['--model','opus','--effort','high'],'두 번째 실행은 한 단계 올린 모델로 돌았다');
   const next=await settled((await f.create({worker:'auto',auto:true})).id);
-  assert.equal(next.worker,'codex');assert.equal(next.auto.basis,'이 유형 검증 1/1 통과');
+  assert.equal(next.worker,'claude');assert.equal(next.auto.basis,'강점표 1순위');
   const manual=await f.api(`tasks/${next.id}`,{worker:'claude',model:'haiku',effort:''},{},'PATCH');
   assert.equal(manual.data.auto,undefined,'직접 고르면 자동을 끈다');
   const fallback=await settled((await f.create({worker:'auto',auto:true,request:'README 오타 판단 실패',criteria:'오타만 고친다',check:''})).id);
@@ -491,6 +572,76 @@ test('자동 작업은 단계를 올려 재개하고 그래도 실패하면 다�
   assert.equal((await f.api('orchestrator',{judge:'gpt'},{},'PATCH')).status,400);
   assert.equal((await f.api('orchestrator',{judge:'antigravity'},{},'PATCH')).data.judge,'antigravity');
   assert.equal(JSON.parse(readFileSync(join(f.dataDir,'orchestrator.json'),'utf8')).judge,'antigravity');
+});
+
+test('워커 점수에는 같은 프로젝트와 검증 방식의 첫 검증 기록이 들어간다', () => {
+  const scope={project:'project-a',check:'node'};
+  const record=(project, worker, check, outcome, verifiedOutcome=true)=>({project,runs:[{kind:'fix',worker,check,outcome,verifiedOutcome}]});
+  const history=[record('project-a','claude','node','pass'),record('project-a','codex','node','fail'),
+    record('project-b','codex','node','pass'),record('project-a','codex','diff','pass'),record('project-a','codex','node','pass',false)];
+  const [claude,codex]=rankWorkers('fix',normalizeSettings(),history,scope);
+  assert.deepEqual([claude.worker,claude.passes,claude.runs],['claude',1,1]);
+  assert.deepEqual([codex.worker,codex.passes,codex.runs],['codex',0,1]);
+});
+
+test('Spring 프로필은 저장 시점에 검사하고 작업 생성 시 스냅샷하며 루프백 헬스 응답을 기록한다', async t => {
+  const f=await fixture(t,'success',{timeoutMs:15000,difficulty:async()=>({kind:'fix',tier:'standard',reason:'test'})});
+  const profile={project:f.project,check:'spring',health:'/actuator/health'};
+  assert.equal((await f.api('verification',profile,{},'PUT')).status,400,'래퍼가 없는 프로젝트');
+  writeFileSync(join(f.project,'gradlew.bat'),'@echo off\nnode spring-fixture.cjs %1\n');
+  writeFileSync(join(f.project,'gradlew'),'node spring-fixture.cjs "$1"\n');
+  writeFileSync(join(f.project,'spring-fixture.cjs'), `
+    if (process.argv[2] === 'test') process.exit(0);
+    const assert=require('node:assert/strict');
+    assert.equal(process.env.SERVER_ADDRESS,'127.0.0.1');assert.equal(process.env.SERVER_PORT,'0');
+    const app=require('node:http').createServer((req,res)=>{res.statusCode=req.url==='/actuator/health'?200:404;res.end('{}');});
+    app.listen(0,'127.0.0.1',()=>console.log('Tomcat started on port '+app.address().port+' (http)'));
+  `);
+  assert.equal((await f.api('verification',{...profile,health:'//example.com'}, {},'PUT')).status,400);
+  assert.deepEqual((await f.api('verification',profile,{},'PUT')).data,{check:'spring',health:'/actuator/health'});
+  const task=await f.create({check:'project',auto:true});
+  assert.equal(task.check,'spring');assert.equal(task.health,'/actuator/health');
+  assert.equal((await f.api('verification',{...profile,check:'node',health:''},{},'PUT')).status,200);
+  assert.equal((await f.api(`tasks/${task.id}/run`,{})).status,202);
+  let done;
+  for(let i=0;i<500;i++){
+    done=(await f.api('tasks')).data.find(item=>item.id===task.id);
+    if(['completed','failed'].includes(done.status))break;
+    await delay(25);
+  }
+  assert.equal(done.status,'completed',done.logs);
+  assert.equal(done.runs[0].healthResult,'passed');
+  assert.equal(done.runs[0].verifiedOutcome,true);
+  assert.match(done.logs,/헬스체크 통과.*HTTP 200/);
+  assert.equal((await f.create({check:'project'})).check,'node');
+});
+
+test('검증 실패한 워크트리는 원본으로 반영할 수 없다', async t => {
+  const f=await fixture(t,'bad-diff');
+  assert.equal(spawnSync('git',['-C',f.project,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-m','base'],{windowsHide:true}).status,0);
+  const task=await f.create({isolate:true});
+  assert.equal((await f.api(`tasks/${task.id}/run`,{})).status,202);
+  assert.equal((await f.wait(task.id)).status,'failed');
+  assert.equal((await f.api(`tasks/${task.id}/apply`,{})).status,409);
+  assert.equal(readFileSync(join(f.project,'sample.txt'),'utf8'),'before\n');
+});
+
+test('정상 종료를 요청할 때 현재 서버 빌드와 데스크톱 인증을 확인한다', async t => {
+  const dataDir=mkdtempSync(join(tmpdir(),'agent-desk-upgrade-'));
+  const key='desktop-test-key';
+  const desk=createDesk({dataDir,terminalKey:key});
+  desk.listen(0,'127.0.0.1');await once(desk,'listening');
+  t.after(async()=>{if(desk.listening)await new Promise(resolve=>desk.close(resolve));});
+  const url=`http://127.0.0.1:${desk.address().port}/api`;
+  const health=await (await fetch(`${url}/health`)).json();
+  assert.match(health.buildId,/^[a-f0-9]{16}$/);
+  const restart=(buildId, token)=>fetch(`${url}/desktop/restart`,{method:'POST',headers:{'content-type':'application/json','x-workbench-terminal':token},body:JSON.stringify({buildId})});
+  const next=health.buildId==='0000000000000000'?'0000000000000001':'0000000000000000';
+  assert.equal((await restart(next,'wrong')).status,403);
+  assert.equal((await restart(health.buildId,key)).status,400);
+  const closed=once(desk,'close');
+  assert.equal((await restart(next,key)).status,200);
+  await closed;
 });
 
 test('한 줄 지시는 판단 AI가 이름·완료 조건을 채우고, 판단이 실패하면 요청 첫 줄과 기본 조건을 쓴다',async t=>{
@@ -547,6 +698,10 @@ test('컨텍스트가 70%를 넘거나 같은 세션을 오래 이으면 다음 
   const roomy=await fixture(t,'claude-context',{limits:{contextTokens:1_000_000,sessionRuns:2}});
   const long=await runAll(roomy,await roomy.create({worker:'claude',check:''}),3);
   assert.deepEqual(long.runs.map(r=>r.resume),[undefined,'session','handoff'],'같은 세션 두 번째 실행 뒤에는 새 세션');
+  const agy=await fixture(t,'agy-context');
+  const agyCrowded=await runAll(agy,await agy.create({worker:'antigravity',check:''}),2);
+  assert.equal(agyCrowded.runs[0].context,150000,'Antigravity는 마지막 step_update의 입력·캐시 토큰을 컨텍스트로 읽는다');
+  assert.equal(agyCrowded.runs[1].resume,'handoff');
 });
 
 test('디스크 공간이 모자라면 새 실행을 대기열에 잡아 두고 이유를 알려준다',async t=>{

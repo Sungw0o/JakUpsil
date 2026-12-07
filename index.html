@@ -69,12 +69,18 @@ textarea {resize:vertical;min-height:96px}
 .list-toolbar {padding:16px 12px 12px;border-bottom:1px solid var(--line)}
 .list-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 .list-heading h2 {font-size:13px}
-.quick {margin-bottom:12px}
+.agent-workspace {display:flex;flex-direction:column;min-width:0}
+.agent-workspace > .detail {flex:1}
+.quick {margin:20px clamp(14px,3vw,40px) 12px}
 .quick label {display:block;font-size:11px;color:var(--muted);margin:0 0 4px}
-.quick label[for=quickProject] {margin-top:8px}
 .quick-row {display:flex;gap:6px}
 .quick-row input {flex:1;min-width:0;font-size:12px}
 .quick-row button {min-height:40px;font-size:12px;white-space:nowrap}
+.quick-options {display:flex;align-items:center;gap:8px;margin-top:8px}
+.quick-options label {margin:0;flex:none}
+.quick-options select {width:auto;min-width:0;max-width:100%}
+.quick-options button {margin-inline-start:auto;font-size:12px;white-space:nowrap}
+.verification-summary {font-size:12px;color:var(--muted);margin-top:5px}
 .quick select {font-size:12px;padding:6px 8px}
 .list-heading button,.search {font-size:12px}
 .filters {display:flex;gap:3px;padding-top:9px}
@@ -152,6 +158,11 @@ label small {margin-left:6px}
 }
 @media (max-width:640px) {
   .layout {grid-template-columns:minmax(0,1fr)}
+  .agent-workspace {display:contents}
+  .agent-workspace > .quick {grid-column:1;grid-row:1}
+  .layout:has(.agent-workspace:not([hidden])) > .task-list {grid-row:2}
+  .agent-workspace > .detail {grid-column:1;grid-row:3}
+  .quick-options {flex-wrap:wrap}
   .detail-head {flex-wrap:wrap}
   .actions {justify-content:flex-start;max-width:100%}
   .task-list {border-right:0;border-bottom:1px solid var(--line)}
@@ -243,10 +254,6 @@ label small {margin-left:6px}
 .side-fold .tools {border-bottom:0;padding-top:0}
 .search-fold > summary {padding:0;min-height:36px}
 .search-fold > summary::after {content:'▸'}.search-fold[open] > summary::after {content:'▾'}
-.quick-project {margin-top:8px}
-.quick-project > summary {font-size:12px;min-height:36px;gap:6px;justify-content:flex-start}
-.quick-project > summary::after {margin-inline-start:auto}
-#quickProjectName {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .request-fold > summary {gap:10px;justify-content:flex-start;min-height:40px;margin-bottom:4px}
 .request-fold > summary .section-label {margin:0;flex:none}
 .request-fold > summary::after {margin-inline-start:auto}
@@ -336,8 +343,9 @@ dialog::backdrop {backdrop-filter:blur(3px)}
 .quick {position:relative;padding:12px;border:1px solid transparent;border-radius:22px;background:linear-gradient(var(--glass),var(--glass)) padding-box,var(--rim) border-box;box-shadow:0 18px 48px var(--shadow)}
 .quick::before {content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(120% 80% at 100% 0,rgb(255 255 255 / .07),transparent 55%)}
 .quick label {color:var(--text);font-weight:500}
+.quick .label-row label {font-size:16px;font-weight:650}
 .quick-row {align-items:center}
-.quick-row input {border-color:transparent;background:transparent;border-radius:10px;padding-inline:4px;font-size:13px}
+.quick-row input {border-radius:10px;min-height:40px;font-size:14px}
 .quick-row button {padding-inline:16px}
 .quick select {border-radius:10px}
 /* 겨울 테마: 차가운 빛과 눈. 눈은 모든 화면 뒤에 깔리고 유리 표면이 흐리게 비친다. */
@@ -382,16 +390,19 @@ dialog::backdrop {backdrop-filter:blur(3px)}
       </nav></details>
       <div class="list-toolbar" id="taskToolbar">
         <div class="list-heading" id="agents"><h2>작업 <span id="total" class="muted">0</span></h2><button class="primary" id="newTask">＋ 새 작업</button></div>
-        <form id="quickForm" class="quick"><div class="label-row"><label for="quickRequest">한 줄로 맡기기</label><details class="hint"><summary aria-label="설명 보기">?</summary><p>판단 AI가 이름·완료 조건·워커·모델을 정해 바로 실행합니다. Git 저장소면 별도 사본에서 돌아 다른 작업과 함께 실행되고, 끝나면 <b>프로젝트에 반영</b>으로 옮깁니다.</p></details></div>
-          <div class="quick-row"><input id="quickRequest" maxlength="12000" autocomplete="off" placeholder="예: 검색 결과가 0건이면 안내 문구 보여줘"><button class="primary" type="submit">맡기기</button></div>
-          <details class="fold quick-project" data-fold="quick-project"><summary>프로젝트 <span id="quickProjectName" class="muted"></span></summary><label for="quickProject" class="sr-only">프로젝트</label><select id="quickProject"></select></details></form>
         <details class="fold search-fold" data-fold="search"><summary>검색</summary><input id="search" class="search" aria-label="작업 검색" placeholder="작업 검색…"></details>
         <div class="filters" aria-label="작업 필터"><button data-filter="all" aria-pressed="true">전체</button><button data-filter="active" aria-pressed="false">진행</button><button data-filter="attention" aria-pressed="false">확인 필요</button><button data-filter="archived" aria-pressed="false">보관 <span id="archivedCount">0</span></button></div>
       </div>
       <div id="tasks"></div>
       <div class="worker-foot"><img src="/mascot.png" alt="" width="28" height="28">워커 <span id="workerState" class="badge">확인 중</span></div>
     </section>
-    <section id="detail" class="detail" aria-label="작업 상세"></section>
+    <div id="agentWorkspace" class="agent-workspace">
+      <form id="quickForm" class="quick"><div class="label-row"><label for="quickRequest">무엇을 할까요?</label></div>
+        <div class="quick-row"><input id="quickRequest" maxlength="12000" autocomplete="off" placeholder="예: 검색 결과가 없을 때 안내 문구를 보여줘"><button class="primary" type="submit">작업 시작</button></div>
+        <div class="quick-options"><label for="quickProject">프로젝트</label><select id="quickProject"></select><button class="quiet" id="quickSettings" type="button">세부 설정</button></div>
+      </form>
+      <section id="detail" class="detail" aria-label="작업 상세"></section>
+    </div>
     <section id="terminalStudio" class="terminal-studio" aria-label="터미널" hidden>
       <header class="terminal-toolbar"><h2>터미널</h2><button type="button" id="newLocalTerminal" disabled>＋ 로컬 터미널</button><button type="button" id="newSshTerminal" disabled>＋ SSH</button><button type="button" id="terminalSplit" aria-label="터미널 분할 방향 전환" disabled>좌우 분할</button></header>
       <p id="terminalStatus" class="terminal-status" role="status"></p><div id="terminalGrid" class="terminal-grid"></div>
@@ -473,10 +484,20 @@ dialog::backdrop {backdrop-filter:blur(3px)}
     <label for="criteria">완료 조건 <small>비워 두면 자동으로 채웁니다</small></label><textarea id="criteria" name="criteria" maxlength="12000" style="min-height:68px" placeholder="예: 검색 결과가 없을 때 안내 문구가 보이고 기존 검색은 동작한다."></textarea>
     <label for="worker">워커</label><select id="worker" name="worker"><option value="auto">자동 · 강점표와 실행 기록으로 선택</option><option value="codex">Codex CLI</option><option value="claude">Claude Code</option><option value="antigravity">Antigravity CLI</option></select>
     <label for="taskModel">모델 · 추론 강도</label><select id="taskModel"><option value="">워커 기본값</option></select>
-    <div id="autoOptions"><div class="label-row"><label for="judge">판단 AI <small>모든 자동 작업에 적용</small></label><details class="hint"><summary aria-label="설명 보기">?</summary><p>판단 AI는 작업 요청을 읽고 유형과 난이도만 정합니다. 워커는 강점표와 같은 유형의 검증 통과 기록으로 고릅니다. 실패하면 한 단계 올려 다시 실행하고, 그래도 실패하면 다른 워커가 인수인계로 이어받습니다. 자동 재실행은 작업당 2회까지입니다. 강점표는 <span id="strengthsFile" class="mono" style="overflow-wrap:anywhere"></span>에서 고칩니다.</p></details></div><select id="judge"><option value="claude">Claude Haiku</option><option value="codex">Codex · Low</option><option value="antigravity">Antigravity</option><option value="rules">AI 없이 키워드 규칙</option></select></div>
+    <div id="autoOptions"><div class="label-row"><label for="judge">판단 AI <small>모든 자동 작업에 적용</small></label><details class="hint"><summary aria-label="설명 보기">?</summary><p>판단 AI는 작업 요청을 읽고 유형과 난이도만 정합니다. 워커는 강점표와 같은 유형의 검증 기록으로 고릅니다. 모델은 난이도와 같은 프로젝트의 Node 테스트 결과를 참고합니다. 실패하면 한 단계 올려 다시 실행하고, 그래도 실패하면 다른 워커가 인수인계로 이어받습니다. 자동 재실행은 작업당 2회까지입니다. 강점표는 <span id="strengthsFile" class="mono" style="overflow-wrap:anywhere"></span>에서 고칩니다.</p></details></div><select id="judge"><option value="claude">Claude Haiku</option><option value="codex">Codex · Low</option><option value="antigravity">Antigravity</option><option value="rules">AI 없이 키워드 규칙</option></select></div>
+    <details id="codexCriteria" class="fold" hidden>
+      <summary>Codex 모델 선택 기준</summary>
+      <p class="note">가벼움은 오타·간단 수정, 보통은 기능 추가·원인이 분명한 버그, 어려움은 설계·여러 모듈 수정·원인 조사입니다.</p>
+      <ul id="codexCriteriaList" class="note"></ul>
+    </details>
     <div id="fastOption" class="label-row"><label class="fast-option" for="taskFast"><input id="taskFast" type="checkbox">Fast 모드 요청</label><details class="hint"><summary aria-label="설명 보기">?</summary><p>지원 모델과 계정에서 적용됩니다. 플랜에 따라 사용량이 더 빨리 소진될 수 있습니다.</p></details></div>
     <div class="label-row"><label class="fast-option" for="taskIsolate"><input id="taskIsolate" type="checkbox">별도 Git 워크트리에서 실행</label><details class="hint"><summary aria-label="설명 보기">?</summary><p>저장소의 최신 커밋으로 작업 폴더를 만듭니다. 별도 폴더 작업은 최대 2개를 동시에 실행하고, 끝나면 <b>프로젝트에 반영</b>으로 옮깁니다.</p></details></div>
-    <label for="check">실행 후 검증</label><select id="check" name="check"><option value="diff">git diff --check · 변경 파일 형식 확인</option><option value="node">node --test · Node 테스트 실행</option><option value="first_run">첫 작업 예시 · 생성 문서 제목·설명 확인</option><option value="">검증 생략 · 확인 필요로 남김</option></select>
+    <label for="check">실행 후 검증</label><select id="check" name="check"><option value="project">프로젝트 검증 프로필</option><option value="diff">git diff --check · 변경 파일 형식 확인</option><option value="node">node --test · Node 테스트 실행</option><option value="first_run">첫 작업 예시 · 생성 문서 제목·설명 확인</option><option value="">검증 생략 · 확인 필요로 남김</option></select>
+    <details class="fold" id="projectVerification"><summary>프로젝트 검증 프로필 설정</summary>
+      <label for="profileCheck">프로젝트 기본 검증</label><select id="profileCheck" disabled><option value="diff">Git 변경 형식 검사</option><option value="node">Node 테스트</option><option value="spring">Spring 테스트</option><option value="">검증 생략</option></select>
+      <div id="profileHealthBox" hidden><label for="profileHealth">기동 후 헬스 경로 <small>선택</small></label><input id="profileHealth" placeholder="/actuator/health" autocomplete="off" maxlength="100"></div>
+      <button id="saveProfile" type="button" disabled>프로필 저장</button><p id="profileStatus" class="note" role="status"></p>
+    </details>
     <label for="notionUrl">노션 작업 링크 <small>선택 · 요구사항과 결과를 기록할 페이지</small></label><input id="notionUrl" name="notionUrl" type="url" maxlength="2000" placeholder="https://www.notion.so/…">
     </details>
     <p class="note">실행하면 작업 요청이 선택한 워커의 계정 서비스로 전달됩니다.</p><div id="formError" class="error" style="margin-top:16px" hidden></div>
@@ -500,14 +521,14 @@ dialog::backdrop {backdrop-filter:blur(3px)}
 <div class="guide" tabindex="0" aria-label="사용 가이드 내용">
 <h3>기본 흐름</h3>
 <ol>
-<li><strong>작업 만들기</strong>: 가장 빠른 방법은 왼쪽 <b>한 줄로 맡기기</b>에 할 일을 한 문장으로 적고 Enter를 누르는 것입니다. 판단 AI가 작업 이름과 완료 조건을 쓰고, 워커와 모델을 골라 바로 실행합니다. <b>＋ 새 작업</b>도 할 일과 프로젝트 폴더만 적으면 됩니다. 이름·완료 조건·워커·검증을 직접 정하려면 <b>세부 설정</b>을 펼치세요. 검증 방법을 고르면 실행이 끝난 뒤 자동으로 확인합니다.</li>
+<li><strong>작업 만들기</strong>: 화면 가운데 <b>무엇을 할까요?</b>에 할 일을 적고 프로젝트를 선택한 뒤 <b>작업 시작</b>을 누르세요. 판단 AI가 작업 이름과 완료 조건을 쓰고, 워커와 모델을 골라 실행합니다. 프로젝트 폴더를 추가하거나 이름·완료 조건·워커·검증을 직접 정하려면 <b>세부 설정</b>을 여세요.</li>
 <li><strong>실행</strong>: 작업을 고르고 <b>▷ 실행</b>을 누릅니다. 다른 작업이 돌고 있으면 대기열에 들어가 순서대로 실행됩니다. 별도 Git 워크트리에서 도는 작업은 2개까지 동시에 돕니다. 한 줄로 맡긴 작업은 커밋이 있는 Git 저장소면 자동으로 워크트리에서 돕니다.</li>
 <li><strong>프로젝트에 반영</strong>: 워크트리에서 끝난 작업은 결과가 프로젝트 폴더에 바로 들어가지 않습니다. <b>Git 변경 내용 보기</b>로 확인한 뒤 <b>프로젝트에 반영</b>을 누르면 바뀐 파일을 복사합니다. 그사이 프로젝트에서 같은 파일이 바뀌었으면 아무것도 옮기지 않고 파일 이름을 알려줍니다.</li>
 <li><strong>결과 확인</strong>: <b>실행 로그</b>·<b>결과 보고</b> 탭과 <b>Git 변경 내용 보기</b>로 바뀐 코드를 봅니다. 검증 결과는 오른쪽 실행 정보에 나옵니다.</li>
 <li><strong>이어서 진행</strong>: 실패했거나 할 일이 남았으면 <b>↻ 이어서 실행</b>으로 같은 세션을 잇습니다. 세션을 새로 시작하려면 <b>새 세션으로 재개</b>를 눌러 인수인계만 넘깁니다.</li>
 </ol>
 <h3>워커와 모델 자동 배정</h3>
-<p>새 작업의 워커와 모델은 기본이 <b>자동</b>입니다. 판단 AI가 작업 유형과 난이도를 정하면, 강점표와 같은 유형의 검증 통과 기록으로 Codex CLI·Claude Code·Antigravity CLI 중 하나를 고릅니다. 실패하면 한 단계 강한 설정으로 다시 실행하고, 그래도 실패하면 다른 워커가 이어받습니다. 자동 재실행은 작업당 2회까지입니다. 직접 정하려면 새 작업 창이나 실행 정보에서 워커와 모델을 고르세요.</p>
+<p>새 작업의 워커와 모델은 기본이 <b>자동</b>입니다. 판단 AI가 작업 유형과 난이도를 정하면, 강점표와 같은 유형의 검증 통과 기록으로 Codex CLI·Claude Code·Antigravity CLI 중 하나를 고릅니다. Node 테스트를 쓰면 같은 프로젝트·유형·난이도의 첫 실행 결과도 모델 선택에 반영합니다. 실패하면 한 단계 강한 설정으로 다시 실행하고, 그래도 실패하면 다른 워커가 이어받습니다. 자동 재실행은 작업당 2회까지입니다. 직접 정하려면 새 작업 창이나 실행 정보에서 워커와 모델을 고르세요.</p>
 <h3>상태 읽기</h3>
 <dl>
 <dt>완료</dt><dd>검증까지 통과했습니다.</dd>
@@ -588,6 +609,9 @@ document.addEventListener('toggle',e=>{const name=e.target.dataset?.fold;if(!nam
 document.querySelectorAll('[data-fold]').forEach(d=>d.open=isOpen(d.dataset.fold,d.open));
 document.addEventListener('click',e=>document.querySelectorAll('details.hint[open]').forEach(d=>d.contains(e.target)||d.removeAttribute('open')));
 let tasks = [], selected = '', filter = 'all', tab = 'logs', busy = false, loading = false, toastTimer;
+let tabChoice = '';
+const defaultTab = t => ['completed','review'].includes(t.status) && t.report ? 'report' : 'logs';
+const verificationLabel = t => ({passed:'검증 통과', failed:'검증 실패', not_run:'검증 미실행'})[t.checkResult] || '검증 미실행';
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4000)}
 async function api(path, data, method='POST'){const response=await fetch('/api/'+path,data===undefined?{}:{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw Error(result.error||'요청을 처리하지 못했습니다.');return result}
 const badge = t => `<span class="badge status ${esc(t.status)}">${esc(labels[t.status]||t.status)}</span>`;
@@ -616,7 +640,22 @@ function modelOptions(workerId,selectId,withAuto=false){
   if(selectId==='taskModel')syncAutoOptions();
 }
 let kindNames={};
-function syncAutoOptions(){$('autoOptions').hidden=$('taskModel').value!==autoChoice}
+function syncAutoOptions(){
+  $('autoOptions').hidden=$('taskModel').value!==autoChoice;
+  $('codexCriteria').hidden=!['auto','codex'].includes($('worker').value);
+}
+function fillCodexCriteria(){
+  const list=$('codexCriteriaList');
+  list.replaceChildren();
+  for(const [tier,rule] of Object.entries(models.codexPolicy||{})){
+    const selected=rule.selected;
+    const name=models.codex?.find(group=>group.choices.some(choice=>choice.model===selected?.model))?.name;
+    const item=document.createElement('li');
+    item.textContent=`${tierNames[tier]} · 우선 ${rule.preferred} / ${effortLabel[rule.effort]} · 현재 ${selected?`${name||selected.model} / ${effortLabel[selected.effort]||'기본 강도'}`:'사용 가능한 모델 없음'}`;
+    list.append(item);
+  }
+  if(!list.children.length) list.textContent='Codex CLI에서 모델 목록을 가져오는 중입니다.';
+}
 async function loadOrchestrator(){try{const o=await api('orchestrator');kindNames=o.kinds||{};$('judge').value=o.judge;$('strengthsFile').textContent=o.file;render()}catch{}}
 $('taskModel').onchange=syncAutoOptions;
 $('judge').onchange=async()=>{try{await api('orchestrator',{judge:$('judge').value},'PATCH');toast('판단 AI 저장됨')}catch(error){toast(error.message);loadOrchestrator()}};
@@ -625,7 +664,10 @@ function fillModelOptions(){
   modelOptions('designWorker','designModel');
 }
 const chosenModel=id=>$(id).value?JSON.parse($(id).value):{};
-api('models').then(result=>{models=result;fillModelOptions();}).catch(()=>{});
+fillCodexCriteria();
+api('models').then(result=>{models=result;fillModelOptions();fillCodexCriteria();}).catch(()=>{
+  $('codexCriteriaList').textContent='Codex CLI 모델 목록을 확인하지 못했습니다.';
+});
 $('designWorker').onchange=()=>modelOptions('designWorker','designModel');
 const fileTypes={
   js:['JS','script'],mjs:['JS','script'],cjs:['JS','script'],ts:['TS','typed'],tsx:['TSX','typed'],
@@ -806,10 +848,11 @@ function render(){
     return;
   }
   const canResume=attention(t);const canReuse=canResume&&t.threadId&&!t.design;
+  tab=tabChoice||defaultTab(t);
   const oldLog=$('output');const scroll=oldLog?.scrollTop||0;const nearBottom=!oldLog||oldLog.scrollHeight-oldLog.clientHeight-scroll<40;
-  $('detail').innerHTML=`<div class="detail-head"><div><div style="display:flex;align-items:center;gap:10px"><span class="mono muted" style="font-size:10px">${workerName(t)}</span>${t.auto?'<span class="badge">자동</span>':''}${t.model?`<span class="badge">${esc(t.model)}${t.effort?' · '+esc(effortLabel[t.effort]||t.effort):''}</span>`: ''}${badge(t)}${t.fast?'<span class="badge">Fast 요청</span>':''}${t.archived?'<span class="badge">보관됨</span>':''}</div><h2>${esc(t.title)}</h2><p class="project-path" title="${esc(t.project)}">${esc(folder(t.project))}${t.worktree?`<span title="${esc(t.worktree)}"> · 별도 사본에서 작업</span>`:''}</p>${t.notionUrl?`<a href="${esc(t.notionUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-size:11px">노션 원문 ↗</a>`:''}</div><div class="actions" style="flex-wrap:wrap">${t.archived?'<button id="unarchive" type="button">보관 해제</button>':''}<button id="copyHandoff" style="font-size:11px">인수인계 복사</button>${t.status==='scheduled'?`<button data-action="stop" ${busy?'disabled':''}>대기열에서 빼기</button>`:active(t)?`<button data-action="stop" ${busy||t.status==='stopping'?'disabled':''}>중단</button>`:t.status==='queued'||canResume?`<button class="primary" data-action="${canResume?'resume':'run'}" ${busy?'disabled':''}>${canReuse?'↻ 이어서 실행':canResume?'↻ 인수인계로 재개':'▷ 실행'}</button>`:''}${canReuse?`<button data-action="resumeFresh" ${busy?'disabled':''}>새 세션으로 재개</button>`:''}</div></div>
-  <div class="detail-body"><div class="content">${t.error?`<div class="error">${esc(t.error)}</div>`:''}<details class="fold request-fold" ${foldAttr('request',true)}><summary><span class="section-label">작업 요청</span><span class="request-peek">${esc(t.request.split('\n',1)[0])}</span></summary><p class="request">${esc(t.request)}</p><div class="criteria"><small>완료 조건</small><br>${esc(t.criteria)}</div></details><div class="tabs" role="tablist" aria-label="작업 기록"><button role="tab" data-tab="logs" aria-selected="${tab==='logs'}">실행 로그</button><button role="tab" data-tab="report" aria-selected="${tab==='report'}">결과 보고</button><button role="tab" data-tab="context" aria-selected="${tab==='context'}">인수인계</button></div>${tab==='logs'?`<pre id="output" class="log" tabindex="0" aria-label="실행 로그">${logHtml(t.logs||'실행 로그 없음')}</pre>`:`<div id="output" class="md" tabindex="0" aria-label="${tab==='report'?'결과 보고':'인수인계'}">${md(tab==='report'?(t.report||'결과 보고서 없음'):(t.context||'인수인계 기록 없음'))}</div>`}</div>
-  <aside class="context-panel"><div class="context-block"><details class="fold" ${foldAttr('info',true)}><summary class="section-label">실행 정보 <span class="muted">${workerName(t)}</span></summary><p>워커 <span style="float:right">${workerName(t)}</span></p>${active(t)||t.status==='scheduled'?'':`<details class="fold" ${foldAttr('settings')}><summary>실행 설정 바꾸기</summary><form id="taskSettings" class="task-settings"><label for="taskSettingsWorker">워커</label><select id="taskSettingsWorker">${t.design?'':'<option value="auto">자동 · 강점표와 실행 기록으로 선택</option>'}${Object.entries(workerNames).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select><label for="taskSettingsModel">모델 · 추론 강도</label><select id="taskSettingsModel"></select><div class="label-row"><button type="submit">실행 설정 저장</button><details class="hint"><summary aria-label="설명 보기">?</summary><p>워커를 바꾸면 다음 실행은 인수인계로 새 세션에서 시작합니다.</p></details></div></form></details>`}${t.auto?`<p class="note" role="status">${t.auto.tier?`${kindNames[t.auto.kind]?esc(kindNames[t.auto.kind])+' · ':''}난이도 ${tierNames[t.auto.tier]||esc(t.auto.tier)}${t.auto.basis?` · ${workerName(t)} ${esc(t.auto.basis)}`:''}<br>`:''}${esc(t.auto.reason)}${t.auto.note?`<br>${esc(t.auto.note)}`:''}</p>`:''}<p>실행 횟수 <span style="float:right">${t.runs.length}회</span></p><p>검증 <span style="float:right;color:var(--${t.checkResult==='passed'?'green':t.checkResult==='failed'?'red':'muted'})">${{passed:'통과',failed:'실패',not_run:'미실행'}[t.checkResult]}</span></p><p class="muted mono" style="font-size:9px">${esc(t.check==='diff'?'git diff --check':t.check==='node'?'node --test':t.check==='first_run'?'FIRST_RUN.md 확인':'검증 생략')}</p></details></div><div class="context-block"><details class="fold" ${foldAttr('files')}><summary class="section-label">마지막 실행 후 변경 파일 ${t.files.length}개</summary>${fileTree(t)}${t.runs.length?'<details class="hint"><summary aria-label="설명 보기">?</summary><p>마지막 실행이 끝난 시점의 Git 작업 트리입니다. 실행 전부터 있던 변경도 포함합니다.</p></details>':''}</details></div><div class="context-block"><details class="fold" ${foldAttr('history')}><summary class="section-label">실행 이력 ${t.runs.length}회</summary>${t.runs.length?t.runs.slice().reverse().map(r=>`<p class="muted">#${r.number} · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}${r.worker?` · ${workerNames[r.worker]||esc(r.worker)}`:''}<br>워커 ${r.workerExit===null?'진행 중':r.workerExit===0?'종료':'실패'} · 검증 ${r.checkExit===null?'미실행':r.checkExit===0?'통과':'실패'}${r.resume?`<br>${r.resume==='session'?'이전 세션 재개':'새 세션 · 인수인계'}`:''}${r.usage?`<br>토큰 · ${tokens(r.usage)}`:''}</p>`).join(''):'<p class="muted">실행 이력 없음</p>'}</details></div></aside></div>`;
+  $('detail').innerHTML=`<div class="detail-head"><div><div style="display:flex;align-items:center;gap:10px"><span class="mono muted" style="font-size:10px">${workerName(t)}</span>${t.auto?'<span class="badge">자동</span>':''}${t.model?`<span class="badge">${esc(t.model)}${t.effort?' · '+esc(effortLabel[t.effort]||t.effort):''}</span>`: ''}${badge(t)}${t.fast?'<span class="badge">Fast 요청</span>':''}${t.archived?'<span class="badge">보관됨</span>':''}</div><h2>${esc(t.title)}</h2><p class="project-path" title="${esc(t.project)}">${esc(folder(t.project))}${t.worktree?`<span title="${esc(t.worktree)}"> · 별도 사본에서 작업</span>`:''}</p>${t.runs.length?`<p class="verification-summary">${t.status==='verifying'?'검증 중':verificationLabel(t)}</p>`:''}${t.notionUrl?`<a href="${esc(t.notionUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-size:11px">노션 원문 ↗</a>`:''}</div><div class="actions" style="flex-wrap:wrap">${t.archived?'<button id="unarchive" type="button">보관 해제</button>':''}<button id="copyHandoff" style="font-size:11px">인수인계 복사</button>${t.status==='scheduled'?`<button data-action="stop" ${busy?'disabled':''}>대기열에서 빼기</button>`:active(t)?`<button data-action="stop" ${busy||t.status==='stopping'?'disabled':''}>중단</button>`:t.status==='queued'||canResume?`<button class="primary" data-action="${canResume?'resume':'run'}" ${busy?'disabled':''}>${canReuse?'↻ 이어서 실행':canResume?'↻ 인수인계로 재개':'▷ 실행'}</button>`:''}${canReuse?`<button data-action="resumeFresh" ${busy?'disabled':''}>새 세션으로 재개</button>`:''}</div></div>
+  <div class="detail-body"><div class="content">${t.error?`<div class="error">${esc(t.error)}</div>`:''}<details class="fold request-fold" ${foldAttr(defaultTab(t)==='report'?'finished-request':'request',defaultTab(t)!=='report')}><summary><span class="section-label">작업 요청</span><span class="request-peek">${esc(t.request.split('\n',1)[0])}</span></summary><p class="request">${esc(t.request)}</p><div class="criteria"><small>완료 조건</small><br>${esc(t.criteria)}</div></details><div class="tabs" role="tablist" aria-label="작업 기록"><button role="tab" data-tab="logs" aria-selected="${tab==='logs'}">실행 로그</button><button role="tab" data-tab="report" aria-selected="${tab==='report'}">결과 보고</button><button role="tab" data-tab="context" aria-selected="${tab==='context'}">인수인계</button></div>${tab==='logs'?`<pre id="output" class="log" tabindex="0" aria-label="실행 로그">${logHtml(t.logs||'실행 로그 없음')}</pre>`:`<div id="output" class="md" tabindex="0" aria-label="${tab==='report'?'결과 보고':'인수인계'}">${md(tab==='report'?(t.report||'결과 보고서 없음'):(t.context||'인수인계 기록 없음'))}</div>`}</div>
+  <aside class="context-panel"><div class="context-block"><details class="fold" ${foldAttr('info',true)}><summary class="section-label">실행 정보 <span class="muted">${workerName(t)}</span></summary><p>워커 <span style="float:right">${workerName(t)}</span></p>${active(t)||t.status==='scheduled'?'':`<details class="fold" ${foldAttr('settings')}><summary>실행 설정 바꾸기</summary><form id="taskSettings" class="task-settings"><label for="taskSettingsWorker">워커</label><select id="taskSettingsWorker">${t.design?'':'<option value="auto">자동 · 강점표와 실행 기록으로 선택</option>'}${Object.entries(workerNames).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select><label for="taskSettingsModel">모델 · 추론 강도</label><select id="taskSettingsModel"></select><div class="label-row"><button type="submit">실행 설정 저장</button><details class="hint"><summary aria-label="설명 보기">?</summary><p>워커를 바꾸면 다음 실행은 인수인계로 새 세션에서 시작합니다.</p></details></div></form></details>`}${t.auto?`<p class="note" role="status">${t.auto.tier?`${kindNames[t.auto.kind]?esc(kindNames[t.auto.kind])+' · ':''}난이도 ${tierNames[t.auto.tier]||esc(t.auto.tier)}${t.auto.basis?` · ${workerName(t)} ${esc(t.auto.basis)}`:''}<br>`:''}${esc(t.auto.reason)}${t.auto.modelBasis?`<br>${esc(t.auto.modelBasis)}`:''}${t.auto.note?`<br>${esc(t.auto.note)}`:''}</p>`:''}<p>실행 횟수 <span style="float:right">${t.runs.length}회</span></p><p>검증 <span style="float:right;color:var(--${t.checkResult==='passed'?'green':t.checkResult==='failed'?'red':'muted'})">${{passed:'통과',failed:'실패',not_run:'미실행'}[t.checkResult]}</span></p><p class="muted mono" style="font-size:9px">${esc(t.check==='spring'?`Spring 테스트${t.health?` · ${t.health}`:''}`:t.check==='diff'?'git diff --check':t.check==='node'?'node --test':t.check==='first_run'?'FIRST_RUN.md 확인':'검증 생략')}</p></details></div><div class="context-block"><details class="fold" ${foldAttr('files')}><summary class="section-label">마지막 실행 후 변경 파일 ${t.files.length}개</summary>${fileTree(t)}${t.runs.length?'<details class="hint"><summary aria-label="설명 보기">?</summary><p>마지막 실행이 끝난 시점의 Git 작업 트리입니다. 실행 전부터 있던 변경도 포함합니다.</p></details>':''}</details></div><div class="context-block"><details class="fold" ${foldAttr('history')}><summary class="section-label">실행 이력 ${t.runs.length}회</summary>${t.runs.length?t.runs.slice().reverse().map(r=>`<p class="muted">#${r.number} · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}${r.worker?` · ${workerNames[r.worker]||esc(r.worker)}`:''}<br>워커 ${r.workerExit===null?'진행 중':r.workerExit===0?'종료':'실패'}${r.model?` · ${esc(r.model)}${r.effort?` (${esc(effortLabel[r.effort]||r.effort)})`:''}`:''} · 검증 ${r.checkExit===null?'미실행':r.checkExit===0?'통과':'실패'}${r.healthResult?` · 헬스 ${r.healthResult==='passed'?'통과':'실패'}`:''}${r.resume?`<br>${r.resume==='session'?'이전 세션 재개':'새 세션 · 인수인계'}`:''}${r.usage?`<br>토큰 · ${tokens(r.usage)}`:''}</p>`).join(''):'<p class="muted">실행 이력 없음</p>'}</details></div></aside></div>`;
   if(tab==='logs')$('output').scrollTop=nearBottom?$('output').scrollHeight:scroll;
   document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>action(b.dataset.action));
   $('copyHandoff').onclick=async()=>{const button=$('copyHandoff');button.disabled=true;try{const result=await api(`tasks/${t.id}/handoff`);await navigator.clipboard.writeText(result.markdown);toast('인수인계 복사 완료')}catch(e){toast('인수인계 복사 실패. 브라우저의 클립보드 권한을 확인하세요.')}finally{button.disabled=false}};
@@ -823,18 +866,19 @@ function render(){
     if(folder.open)closedFolders.add(folder.dataset.folder);else closedFolders.delete(folder.dataset.folder);
   });
   if (!t.design && (!t.isolate || t.worktree)) $('detail').querySelector('.actions').prepend(diffButton);
-  if (t.worktree && !active(t) && t.status!=='scheduled') {
+  if (t.worktree && ['completed','review'].includes(t.status)) {
     const applied=t.applied===t.runs.length,applyButton=document.createElement('button');
     applyButton.type='button';applyButton.className=applied?'quiet':'primary';
-    applyButton.textContent=applied?'프로젝트에 반영됨':'프로젝트에 반영';applyButton.disabled=applied;
+    applyButton.textContent=applied?'프로젝트에 반영됨':t.status==='review'?'검토 후 반영':'프로젝트에 반영';applyButton.disabled=applied;
     applyButton.onclick=async()=>{
+      if(t.status==='review'&&!confirm('자동 검증을 거치지 않은 변경입니다. Git 변경 내용을 확인했고 반영할까요?'))return;
       applyButton.disabled=true;
       try{const result=await api(`tasks/${t.id}/apply`,{});await refresh();toast(`프로젝트에 반영됨 · 파일 ${result.appliedFiles}개`)}
       catch(e){toast(e.message);applyButton.disabled=false}
     };
     $('detail').querySelector('.actions').prepend(applyButton);
   }
-  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tabChoice=b.dataset.tab;render();document.querySelector(`[data-tab="${tab}"]`)?.focus()});
   if($('unarchive'))$('unarchive').onclick=async()=>{try{await api(`tasks/${t.id}`,{archived:false},'PATCH');await refresh();toast('보관 해제됨')}catch(e){toast(e.message)}};
   if($('taskSettings'))setupTaskSettings(t);
 }
@@ -862,7 +906,34 @@ function setupTaskSettings(t){
     }catch(error){toast(error.message)}finally{button.disabled=false}
   };
 }
-async function refresh(){if(loading)return;loading=true;try{const next=await api('tasks');const changed=JSON.stringify(next)!==JSON.stringify(tasks);tasks=next;if(!selected&&tasks.length)selected=(tasks.find(t=>!t.archived)||tasks[0]).id;$('connection').textContent='● 로컬 서버 연결됨';$('error').hidden=true;if(changed)render()}catch(e){$('connection').textContent='연결 끊김';$('error').textContent='작업실 서버 응답 없음. 서버가 실행 중인지 확인하세요.';$('error').hidden=false}finally{loading=false}}
+const structure = list => JSON.stringify(list.map(({logs, updatedAt, ...task}) => task));
+async function refresh(){
+  if(loading)return;
+  loading=true;
+  try{
+    const next=await api('tasks');
+    const changed=structure(next)!==structure(tasks);
+    const lastLog=tasks.find(t=>t.id===selected)?.logs;
+    tasks=next;
+    if(!selected&&tasks.length)selected=(tasks.find(t=>!t.archived)||tasks[0]).id;
+    $('connection').textContent='● 로컬 서버 연결됨';$('error').hidden=true;
+    if(changed){
+      const focus=document.activeElement;
+      const key=focus?.dataset.id;
+      render();
+      if(key&&!focus.isConnected)[...document.querySelectorAll('.task')].find(button=>button.dataset.id===key)?.focus({preventScroll:true});
+    }else if(tab==='logs'&&$('output')){
+      const logs=next.find(t=>t.id===selected)?.logs;
+      if(logs!==lastLog){
+        const output=$('output');
+        const scroll=output.scrollTop;
+        const nearBottom=output.scrollHeight-output.clientHeight-scroll<40;
+        output.innerHTML=logHtml(logs||'실행 로그 없음');
+        output.scrollTop=nearBottom?output.scrollHeight:scroll;
+      }
+    }
+  }catch(e){$('connection').textContent='연결 끊김';$('error').textContent='작업실 서버 응답 없음. 서버가 실행 중인지 확인하세요.';$('error').hidden=false}finally{loading=false}
+}
 async function action(name){
   if(busy)return;
   const fresh=name==='resumeFresh';
@@ -881,7 +952,35 @@ function syncFastOption(){
   if(!supported)$('taskFast').checked=false;
 }
 $('worker').onchange=()=>{syncFastOption();modelOptions('worker','taskModel',true);};
-function openCreate(){ $('formError').hidden=true;$('worker').value='auto';syncFastOption();modelOptions('worker','taskModel',true);$('taskModel').value=autoChoice;syncAutoOptions();loadOrchestrator();try{$('project').value=localStorage.getItem('agent-desk.project')||''}catch{}const typed=$('quickRequest').value.trim();if(typed)$('request').value=typed;if($('quickProject').value)$('project').value=$('quickProject').value;$('createMore').open=false;$('createDialog').showModal();$('request').focus() }
+let profileProject='';
+async function loadProfile(){
+  const project=$('project').value.trim();profileProject='';
+  $('profileCheck').disabled=true;$('saveProfile').disabled=true;
+  $('profileStatus').textContent=project?'프로필 확인 중…':'프로젝트 폴더를 먼저 입력하세요.';
+  if(!project)return;
+  try{
+    const profile=await api(`verification?project=${encodeURIComponent(project)}`);
+    if($('project').value.trim()!==project)return;
+    profileProject=project;$('profileCheck').value=profile.check;$('profileHealth').value=profile.health||'';
+    $('profileHealthBox').hidden=profile.check!=='spring';
+    $('profileCheck').disabled=false;$('saveProfile').disabled=false;
+    $('profileStatus').textContent='이 프로젝트의 새 작업에 적용됩니다.';
+  }catch(error){if($('project').value.trim()===project)$('profileStatus').textContent=error.message;}
+}
+$('projectVerification').ontoggle=()=>{if($('projectVerification').open)void loadProfile()};
+$('project').onchange=()=>{if($('projectVerification').open)void loadProfile()};
+$('profileCheck').onchange=()=>{$('profileHealthBox').hidden=$('profileCheck').value!=='spring'};
+$('saveProfile').onclick=async()=>{
+  const project=$('project').value.trim();if(project!==profileProject)return;
+  const check=$('profileCheck').value;
+  $('saveProfile').disabled=true;
+  try{
+    await api('verification',{project,check,health:check==='spring'?$('profileHealth').value.trim():''},'PUT');
+    if(project===profileProject){$('check').value='project';$('profileStatus').textContent='검증 프로필이 저장됐습니다.';}
+  }catch(error){if(project===profileProject)$('profileStatus').textContent=error.message;}
+  finally{if(project===profileProject)$('saveProfile').disabled=false;}
+};
+function openCreate(){ $('formError').hidden=true;$('worker').value='auto';syncFastOption();modelOptions('worker','taskModel',true);$('taskModel').value=autoChoice;syncAutoOptions();loadOrchestrator();try{$('project').value=localStorage.getItem('agent-desk.project')||''}catch{}const typed=$('quickRequest').value.trim();if(typed)$('request').value=typed;if($('quickProject').value)$('project').value=$('quickProject').value;$('createMore').open=false;$('projectVerification').open=false;$('createDialog').showModal();$('request').focus() }
 async function openExample(){
   try{
     const health=await api('health');
@@ -893,7 +992,8 @@ async function openExample(){
     if(!$('project').value)$('project').focus();
   }catch(e){toast(e.message||'예시를 불러오지 못했습니다. 서버 연결을 확인하세요.')}
 }
-$('newTask').onclick=openCreate;
+$('newTask').onclick=()=>$('quickRequest').focus();
+$('quickSettings').onclick=()=>{openCreate();$('createMore').open=true};
 let diagnosticText='';
 $('guideButton').onclick=()=>{$('guideArchive').textContent=archiveDays>0?`${archiveDays}일 동안 변경이 없는 작업은 보관 필터로 옮겨집니다.`:'자동 보관은 꺼져 있습니다. 보관 필터에서 보관된 작업을 봅니다.';$('guideDialog').showModal();$('guideDialog').querySelector('.guide').scrollTop=0};
 $('diagnoseButton').onclick=async()=>{const button=$('diagnoseButton');button.disabled=true;diagnosticText='';$('copyDiagnostic').disabled=true;$('diagnosticOutput').textContent='CLI 설치와 Codex 로그인 확인 중…';$('diagnosticDialog').showModal();renderSystem();try{const data=await api('diagnostics',{});diagnosticText=data.markdown;$('diagnosticOutput').textContent=diagnosticText;$('copyDiagnostic').disabled=false}catch(e){$('diagnosticOutput').textContent=e.message+'\n서버에 접속할 수 없다면 agent-desk/check.bat을 실행하세요.'}finally{button.disabled=false}};
@@ -902,8 +1002,8 @@ $('copyDiagnostic').onclick=async()=>{try{await navigator.clipboard.writeText(di
 function dirty(){return ['title','request','criteria','notionUrl'].some(id=>$(id).value.trim())}
 function cancel(){if(dirty()&&!confirm('입력한 작업을 저장하지 않고 닫을까요?'))return;$('createDialog').close();$('createForm').reset()}
 $('cancel').onclick=cancel;$('createDialog').addEventListener('cancel',e=>{e.preventDefault();if(!busy)cancel()});
-$('createForm').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const data=Object.fromEntries(new FormData(e.target));Object.assign(data,chosenModel('taskModel'));data.fast=$('taskFast').checked;data.isolate=$('taskIsolate').checked;if(data.auto&&!data.title.trim()&&!data.criteria.trim())data.quick=true;const controls=[...e.target.elements];controls.forEach(c=>c.disabled=true);try{const t=await api('tasks',data);try{localStorage.setItem('agent-desk.project',data.project)}catch{}selected=t.id;filter='all';$('search').value='';document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.filter==='all'));$('createDialog').close();e.target.reset();await refresh();toast('작업 등록 완료 · 실행 대기')}catch(err){$('formError').textContent=err.message;$('formError').hidden=false}finally{busy=false;controls.forEach(c=>c.disabled=false);syncFastOption();render()}};
-$('tasks').onclick=e=>{const b=e.target.closest('[data-id]');if(b){selected=b.dataset.id;tab='logs';render()}};
+$('createForm').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const data=Object.fromEntries(new FormData(e.target));Object.assign(data,chosenModel('taskModel'));data.fast=$('taskFast').checked;data.isolate=$('taskIsolate').checked;if(data.auto&&!data.title.trim()&&!data.criteria.trim())data.quick=true;const controls=[...e.target.elements];controls.forEach(c=>c.disabled=true);try{const t=await api('tasks',data);try{localStorage.setItem('agent-desk.project',data.project)}catch{}selected=t.id;tabChoice='';filter='all';$('search').value='';document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.filter==='all'));$('createDialog').close();e.target.reset();await refresh();toast('작업 등록 완료 · 실행 대기')}catch(err){$('formError').textContent=err.message;$('formError').hidden=false}finally{busy=false;controls.forEach(c=>c.disabled=false);syncFastOption();render()}};
+$('tasks').onclick=e=>{const b=e.target.closest('[data-id]');if(b){selected=b.dataset.id;tabChoice='';render();[...$('tasks').querySelectorAll('[data-id]')].find(row=>row.dataset.id===selected)?.focus({preventScroll:true})}};
 $('search').oninput=render;document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.setAttribute('aria-pressed',x===b));render()});
 let theme;
 try{theme=localStorage.getItem('agent-desk.theme')}catch{}
@@ -1034,7 +1134,7 @@ function routeStudio() {
   $('brandMark').src=icon;
   $('taskToolbar').hidden=inDesign||inTerminal;
   $('tasks').hidden=inDesign||inTerminal;
-  $('detail').hidden=inDesign||inTerminal;
+  $('agentWorkspace').hidden=inDesign||inTerminal;
   $('designStudio').hidden=!inDesign;
   $('terminalStudio').hidden=!inTerminal;
   const selectedNav=inDesign?'designLink':inTerminal?'terminalLink':'agentsLink';
@@ -1104,7 +1204,7 @@ $('designAi').onsubmit=async e=>{
   } catch (error) { designError=error.message; }
   finally { designBusy=false; await refresh(); renderDesignResult(); }
 };
-$('designTaskLink').onclick=()=>{selected=designTaskId;tab='logs';render()};
+$('designTaskLink').onclick=()=>{selected=designTaskId;tabChoice='';render()};
 $('previewProposal').onclick=()=>{
   const candidate=designSuggestion(tasks.find(task=>task.id===designTaskId)?.report);
   if (!candidate) return;
@@ -1134,7 +1234,7 @@ showDesignFields();
 try{if(!location.hash&&localStorage.getItem('agent-desk.last-route')==='#terminal')history.replaceState(null,'','#terminal');}catch{}
 routeStudio();
 window.addEventListener('hashchange',routeStudio);
-document.addEventListener('keydown',e=>{if(['#design','#terminal'].includes(location.hash)||document.querySelector('dialog[open]')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))return;if(e.key==='n'){e.preventDefault();openCreate()}if(e.key==='/'){e.preventDefault();$('search').focus()}});
+document.addEventListener('keydown',e=>{if(['#design','#terminal'].includes(location.hash)||document.querySelector('dialog[open]')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))return;if(e.key==='n'){e.preventDefault();$('quickRequest').focus()}if(e.key==='/'){e.preventDefault();$('search').focus()}});
 let defaultProject='';
 api('health').then(h=>{if(Number.isFinite(h.archiveDays))archiveDays=h.archiveDays;defaultProject=h.defaultProject||'';syncQuickProjects()}).catch(()=>{});
 // 한 줄 지시의 프로젝트 후보: 마지막으로 쓴 폴더, 등록된 작업의 폴더, 기본 폴더.
@@ -1145,12 +1245,9 @@ function syncQuickProjects(){
   if(select.dataset.list===JSON.stringify(list))return;
   const current=select.value||last;
   select.dataset.list=JSON.stringify(list);
-  select.replaceChildren(...(list.length?list.map(p=>{const o=new Option(folder(p),p);o.title=p;return o}):[new Option('새 작업 창에서 프로젝트를 먼저 정하세요','')]));
+  select.replaceChildren(...(list.length?list.map(p=>{const o=new Option(folder(p),p);o.title=p;return o}):[new Option('세부 설정에서 폴더를 지정하세요','')]));
   if(list.includes(current))select.value=current;
-  showQuickProject();
 }
-const showQuickProject=()=>{const o=$('quickProject').selectedOptions[0];$('quickProjectName').textContent=o?o.textContent:''};
-$('quickProject').onchange=showQuickProject;
 $('quickForm').onsubmit=async e=>{
   e.preventDefault();
   const request=$('quickRequest').value.trim(),project=$('quickProject').value;
@@ -1158,10 +1255,10 @@ $('quickForm').onsubmit=async e=>{
   if(!project){openCreate();$('request').value=request;return}
   const button=e.target.querySelector('button');button.disabled=true;
   try{
-    const t=await api('tasks',{quick:true,auto:true,worker:'auto',request,project,check:'diff'});
+    const t=await api('tasks',{quick:true,auto:true,worker:'auto',request,project,check:'project'});
     await api(`tasks/${t.id}/enqueue`,{});
     try{localStorage.setItem('agent-desk.project',project)}catch{}
-    $('quickRequest').value='';selected=t.id;filter='all';$('search').value='';
+    $('quickRequest').value='';selected=t.id;tabChoice='';filter='all';$('search').value='';
     document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.filter==='all'));
     await refresh();toast('작업 맡김 · 판단이 끝나면 실행합니다');
   }catch(error){toast(error.message)}finally{button.disabled=false}
