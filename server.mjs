@@ -609,11 +609,15 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   const execute = async (task, resume, fresh = false) => {
     if (judging.has(task.id)) await judging.get(task.id);
     const active = running.get(task.id);
+    // 이어 지시: 새 지시가 있으면 그것을, 없으면 재개할 때 직전 실행의 지시를 이어받는다(자동 재시도 포함).
+    const followUp = resume ? task.followUp || task.runs.at(-1)?.followUp || '' : '';
+    delete task.followUp;
     const run = { number: task.runs.length + 1, worker: task.worker || 'codex', startedAt: now(), finishedAt: null, workerExit: null, checkExit: null };
     if (task.model) Object.assign(run, { model: task.model, effort: task.effort || '' });
     if (task.auto?.kind && task.auto.tier) Object.assign(run, { kind: task.auto.kind, tier: task.auto.tier });
     if (task.check) run.check = task.check;
     if (task.health) run.health = task.health;
+    if (followUp) run.followUp = followUp;
     task.runs.push(run);
     task.status = 'running';
     task.checkResult = 'not_run';
@@ -632,12 +636,13 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     let designDir;
     let designCwd;
     log(task, `\n── 실행 ${run.number} · ${now()} ──\n`);
+    if (followUp) log(task, `추가 지시: ${followUp}\n`);
     if (crowded) log(task, '세션 컨텍스트가 많이 찼거나 같은 세션을 오래 이어 와서 인수인계로 새 세션에서 시작합니다.\n');
     try {
       if (task.isolate) prepareWorktree(task);
       else if(!task.design) projectPath(task.project);
       const prompt = task.design ? 'Use only the agent_desk_design MCP tools. Call read_design_brief, follow its requirements, then call submit_design_proposal with all seven fields. Do not use shell, access project files, or delegate. Keep the final reply short.' :
-        `로컬 개발 작업을 수행하세요. 저장소 지침과 승인 정책을 준수하고 커밋·push·배포는 하지 마세요. 다른 에이전트에게 위임하지 마세요. 기존 사용자 변경을 보존하세요.\n요청: ${task.request}\n완료 조건: ${task.criteria}\n노션 원문 링크(본문 자동 조회 없음): ${task.notionUrl || '없음'}\n${context}\n마지막에 변경 내용, 검증 결과, 남은 일을 한국어로 보고하세요.`;
+        `로컬 개발 작업을 수행하세요. 저장소 지침과 승인 정책을 준수하고 커밋·push·배포는 하지 마세요. 다른 에이전트에게 위임하지 마세요. 기존 사용자 변경을 보존하세요.\n요청: ${task.request}\n완료 조건: ${task.criteria}\n노션 원문 링크(본문 자동 조회 없음): ${task.notionUrl || '없음'}\n${context}${followUp ? `\n추가 지시(완료 조건보다 우선): ${followUp}\n` : ''}\n마지막에 변경 내용, 검증 결과, 남은 일을 한국어로 보고하세요.`;
       const [command, args] = useAgy ? agyCommand() : useClaude ? clCommand() : workerCommand(taskPath(task), prompt);
       if (reuse) {
         if (useAgy) args.push('--conversation',reuse);
@@ -998,7 +1003,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         const data = await body(req);
         // 이름과 완료 조건은 비워 둘 수 있다. 요청 첫 줄과 기본 조건으로 채우고, 한 줄 지시(자동 배정)면 판단 AI가 다시 다듬는다.
         const quick = data.quick === true;
-        if (data.quick !== undefined && (!quick || data.auto !== true)) throw fail(400, '한 줄 지시는 자동 배정에서만 쓸 수 있습니다.');
+        if (data.quick !== undefined && !quick) throw fail(400, '한 줄 지시 값을 확인하세요.');
         if (typeof data.request === 'string') {
           const line = data.request.trim().split('\n', 1)[0].trim();
           if (typeof data.title !== 'string' || !data.title.trim()) data.title = line.length > 60 ? line.slice(0, 59) + '…' : line;
@@ -1026,7 +1031,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         if (!design && data.isolate === true) task.isolate = true;
         // 한 줄 지시는 커밋이 있는 Git 저장소면 별도 워크트리에서 돌려 다른 작업과 병렬로 실행한다. 결과는 '프로젝트에 반영'으로 옮긴다.
         if (quick && !design && data.isolate === undefined && canIsolate(task.project)) task.isolate = true;
-        if (quick) task.quick = true;
+        // 이름·완료 조건 다듬기는 판단 AI가 할 때만 한다. 모델을 직접 고른 한 줄 지시는 요청 첫 줄을 이름으로 쓴다.
+        if (quick && data.auto === true) task.quick = true;
         tasks.unshift(task);
         if (data.auto === true) judge(task, autoWorker ? 'worker' : 'model');
         save(); return json(res, 201, task);
@@ -1086,7 +1092,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         if (action === 'stop') {
           if(task.status==='scheduled'){
             task.status=task.dispatch.previous;
-            delete task.dispatch;
+            delete task.dispatch;delete task.followUp;
             touch(task);
             drain();
             return json(res,202,task);
@@ -1095,12 +1101,17 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           if (!active) throw fail(409, '실행 중인 작업이 아닙니다.');
           active.cancelled = true; task.status = 'stopping'; touch(task); terminate(active.child); return json(res, 202, task);
         }
-        const resume = action==='resume' || action==='enqueue' && options.resume===true;
+        // 끝난 작업에 이어서 지시하면 같은 작업을 재개하면서 그 지시를 워커에게 넘긴다.
+        const followUp = typeof options.followUp === 'string' ? options.followUp.trim() : '';
+        if (followUp.length > 12000) throw fail(400, '추가 지시는 12000자 이하로 적어 주세요.');
+        if (followUp && (task.design || action !== 'enqueue')) throw fail(409, '디자인 작업에는 이어서 지시할 수 없습니다.');
+        const resume = action==='resume' || action==='enqueue' && (options.resume===true || Boolean(followUp));
         if (!resume && task.status !== 'queued') throw fail(409, '대기 상태에서 실행할 수 있습니다.');
-        if (resume && !['failed', 'stopped', 'interrupted', 'review'].includes(task.status)) throw fail(409, '재개할 수 없는 작업입니다.');
+        if (resume && !['failed', 'stopped', 'interrupted', 'review', ...(followUp ? ['completed'] : [])].includes(task.status)) throw fail(409, followUp ? '작업이 끝난 뒤에 이어서 지시할 수 있습니다.' : '재개할 수 없는 작업입니다.');
         if (!task.design) projectPath(task.project);
         delete task.archived;
         if (task.auto) task.auto.retries = 0;
+        if (followUp) task.followUp = followUp;
         if (action === 'enqueue') {
           task.dispatch = { order: nextOrder(), resume, fresh:options.fresh===true, previous:task.status };
           task.status = 'scheduled';

@@ -308,6 +308,26 @@ test('검증 실패를 완료와 구분하고 재개 시 기존 맥락을 전달
   assert.equal(done.runs.length,2);assert.equal(done.checkResult,'failed');
   assert.match(readFileSync(join(f.project,'received.txt'),'utf8'),/이전 실행 결과:[\s\S]*변경 완료/);
 });
+test('끝난 작업에 이어서 지시하면 같은 작업을 재개하며 지시를 넘긴다', async t => {
+  const f=await fixture(t);const task=await f.create();
+  await f.api(`tasks/${task.id}/run`,{});assert.equal((await f.wait(task.id)).status,'completed');
+  assert.equal((await f.api(`tasks/${task.id}/enqueue`,{resume:true})).status,409,'지시 없이 완료 작업은 재개하지 않는다');
+  assert.equal((await f.api(`tasks/${task.id}/enqueue`,{followUp:'x'.repeat(12001)})).status,400);
+  assert.equal((await f.api(`tasks/${task.id}/enqueue`,{followUp:'  버튼 문구도 바꿔 줘  '})).status,202);
+  const done=await f.wait(task.id);
+  assert.equal(done.runs.length,2);assert.equal(done.runs[1].followUp,'버튼 문구도 바꿔 줘');assert.equal(done.runs[1].resume,'handoff');
+  assert.match(readFileSync(join(f.project,'received.txt'),'utf8'),/추가 지시\(완료 조건보다 우선\): 버튼 문구도 바꿔 줘/);
+  assert.match(done.logs,/추가 지시: 버튼 문구도 바꿔 줘/);
+  assert.equal(done.followUp,undefined);
+});
+test('이어 지시가 실패한 뒤 재개하면 같은 지시를 다시 넘긴다', async t => {
+  const f=await fixture(t,'bad-diff');const task=await f.create();
+  await f.api(`tasks/${task.id}/run`,{});assert.equal((await f.wait(task.id)).status,'failed');
+  await f.api(`tasks/${task.id}/enqueue`,{followUp:'공백도 지워 줘'});assert.equal((await f.wait(task.id)).status,'failed');
+  await f.api(`tasks/${task.id}/resume`,{});const done=await f.wait(task.id);
+  assert.deepEqual(done.runs.map(r=>r.followUp),[undefined,'공백도 지워 줘','공백도 지워 줘']);
+  assert.match(readFileSync(join(f.project,'received.txt'),'utf8'),/추가 지시\(완료 조건보다 우선\): 공백도 지워 줘/);
+});
 test('워커 실패 및 검증 생략', async t => {
   const f=await fixture(t,'fail');const task=await f.create();await f.api(`tasks/${task.id}/run`,{});
   assert.equal((await f.wait(task.id)).runs[0].workerExit,7);
@@ -647,7 +667,9 @@ test('정상 종료를 요청할 때 현재 서버 빌드와 데스크톱 인증
 test('한 줄 지시는 판단 AI가 이름·완료 조건을 채우고, 판단이 실패하면 요청 첫 줄과 기본 조건을 쓴다',async t=>{
   const f=await fixture(t,'success',{difficulty:async task=>task.request.includes('실패')?null:{kind:'docs',tier:'light',reason:'문서 수정',...(task.quick?{title:'README 오타 수정',criteria:'README의 오타만 고쳐진다.'}:{})}});
   const settled=async id=>{for(let i=0;i<500;i++){const task=(await f.api('tasks')).data.find(x=>x.id===id);if(task.auto?.tier)return task;await delay(20)}throw Error('판단이 끝나지 않았습니다.')};
-  assert.equal((await f.api('tasks',{quick:true,request:'오타 고쳐줘',project:f.project})).status,400,'한 줄 지시는 자동 배정에서만');
+  const manual=await f.api('tasks',{quick:true,worker:'codex',request:'오타 고쳐줘\n둘째 줄',project:f.project});
+  assert.equal(manual.status,201,'모델을 직접 고른 한 줄 지시도 받는다');assert.equal(manual.data.title,'오타 고쳐줘');assert.equal(manual.data.quick,undefined);assert.equal(manual.data.auto,undefined);
+  assert.equal((await f.api('tasks',{quick:'yes',request:'오타',project:f.project})).status,400);
   const quick=(request)=>f.api('tasks',{quick:true,auto:true,worker:'auto',request,project:f.project,check:'diff'});
   const created=(await quick('README 오타 고쳐줘')).data;
   assert.equal(created.title,'README 오타 고쳐줘');

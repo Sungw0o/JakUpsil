@@ -83,6 +83,10 @@ textarea {resize:vertical;min-height:96px}
 .quick-icon,.quick-send {flex:none;width:40px;height:40px;padding:0;display:grid;place-items:center;border-radius:50%}
 .quick-icon {border-color:transparent;background:transparent;color:var(--muted)}
 .quick-send {margin-inline-start:auto}
+.quick-target {display:flex;align-items:center;gap:4px;margin:-4px -4px 0 6px;font-size:13px;color:var(--muted)}
+.quick-target-text {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quick-target b {color:var(--text);font-weight:600}
+#quickRequest:disabled {cursor:not-allowed}
 @media (hover:hover) and (pointer:fine) {.quick-icon:hover,.quick select:hover {background-color:var(--field);color:var(--text)}}
 .verification-summary {font-size:12px;color:var(--muted);margin-top:5px}
 .list-heading button,.search {font-size:12px}
@@ -404,11 +408,14 @@ dialog::backdrop {backdrop-filter:blur(3px)}
       <div class="worker-foot"><img src="/mascot.png" alt="" width="28" height="28">워커 <span id="workerState" class="badge">확인 중</span></div>
     </section>
     <div id="agentWorkspace" class="agent-workspace">
-      <form id="quickForm" class="quick"><label for="quickRequest" class="sr-only">무엇을 할까요?</label>
-        <input id="quickRequest" maxlength="12000" autocomplete="off" placeholder="무엇을 할까요? 예: 검색 결과가 없을 때 안내 문구를 보여줘">
+      <form id="quickForm" class="quick">
+        <div class="quick-target" id="quickTarget" hidden><span class="quick-target-text"><span id="quickTargetLabel">이어서 지시</span> · <b id="quickTargetName"></b></span><button type="button" class="quick-icon" id="quickNew" aria-label="새 작업으로 전환" title="새 작업으로 전환"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <label for="quickRequest" class="sr-only" id="quickLabel">무엇을 할까요?</label>
+        <input id="quickRequest" maxlength="12000" autocomplete="off" placeholder="무엇을 할까요?">
         <div class="quick-options">
           <button class="quick-icon" id="quickSettings" type="button" aria-label="세부 설정" title="세부 설정"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
           <label for="quickProject" class="sr-only">프로젝트</label><select id="quickProject" title="프로젝트"></select>
+          <label for="quickModel" class="sr-only">모델</label><select id="quickModel" title="모델"><option value="">자동 · 오케스트레이터가 선택</option></select>
           <button class="primary quick-send" type="submit" aria-label="작업 시작" title="작업 시작"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
         </div>
       </form>
@@ -619,7 +626,7 @@ const foldAttr=(name,initial=false)=>`data-fold="${name}"${isOpen(name,initial)?
 document.addEventListener('toggle',e=>{const name=e.target.dataset?.fold;if(!name||foldState[name]===e.target.open)return;foldState[name]=e.target.open;try{localStorage.setItem('agent-desk.folds',JSON.stringify(foldState))}catch{}},true);
 document.querySelectorAll('[data-fold]').forEach(d=>d.open=isOpen(d.dataset.fold,d.open));
 document.addEventListener('click',e=>document.querySelectorAll('details.hint[open]').forEach(d=>d.contains(e.target)||d.removeAttribute('open')));
-let tasks = [], selected = '', filter = 'all', tab = 'logs', busy = false, loading = false, toastTimer;
+let tasks = [], selected = '', filter = 'all', tab = 'logs', busy = false, loading = false, toastTimer, composingNew = false, quickSending = false;
 let tabChoice = '';
 const defaultTab = t => ['completed','review'].includes(t.status) && t.report ? 'report' : 'logs';
 const verificationLabel = t => ({passed:'검증 통과', failed:'검증 실패', not_run:'검증 미실행'})[t.checkResult] || '검증 미실행';
@@ -673,7 +680,21 @@ $('judge').onchange=async()=>{try{await api('orchestrator',{judge:$('judge').val
 function fillModelOptions(){
   modelOptions('worker','taskModel',true);
   modelOptions('designWorker','designModel');
+  fillQuickModels();
 }
+// 아래 입력창의 모델 고르기: 기본은 자동(판단 AI가 워커·모델을 고름), 아니면 워커별 모델·추론 강도.
+function fillQuickModels(){
+  const select=$('quickModel');let saved='';try{saved=localStorage.getItem('agent-desk.quickModel')||''}catch{}
+  select.replaceChildren(new Option('자동 · 오케스트레이터가 선택',''));
+  for(const [worker,name] of Object.entries(workerNames))for(const group of models[worker]||[]){
+    const list=document.createElement('optgroup');list.label=`${name} · ${group.name}`;
+    for(const choice of [...group.choices].sort((a,b)=>effortOrder.indexOf(a.effort)-effortOrder.indexOf(b.effort)))
+      list.append(new Option(`${group.name} · ${effortLabel[choice.effort]||'기본 강도'}`,JSON.stringify({worker,...choice})));
+    select.append(list);
+  }
+  if([...select.options].some(o=>o.value===saved))select.value=saved;
+}
+$('quickModel').onchange=()=>{try{localStorage.setItem('agent-desk.quickModel',$('quickModel').value)}catch{}};
 const chosenModel=id=>$(id).value?JSON.parse($(id).value):{};
 fillCodexCriteria();
 api('models').then(result=>{models=result;fillModelOptions();fillCodexCriteria();}).catch(()=>{
@@ -852,6 +873,7 @@ function render(){
   $('tasks').innerHTML=shown.length?[...projects.values()].map(([project,group])=>`<section aria-label="${esc(folder(project))}"><h3 class="project-heading" title="${esc(project)}">${esc(folder(project))}</h3>${group.map(t=>`<button class="task" data-id="${esc(t.id)}" aria-current="${t.id===selected}"><span class="task-title">${esc(t.title)}</span><span class="task-meta"><span>${workerName(t)}</span>${t.fast?'<span class="badge">Fast 요청</span>':''}${badge(t)}</span></button>`).join('')}</section>`).join(''):`<p class="list-empty">${filter==='archived'?'보관된 작업 0건':tasks.length?'검색·필터 결과 0건':'등록된 작업 0건'}</p>`;
   if(filter==='archived')$('tasks').insertAdjacentHTML('beforeend',`<p class="list-empty">${archiveDays>0?`${archiveDays}일 동안 변경이 없는 작업은 자동으로 보관됩니다. 기록은 지우지 않습니다.`:'자동 보관이 꺼져 있습니다.'}</p>`);
   const t=tasks.find(t=>t.id===selected);
+  syncComposer(t);
   if(!t){
     $('detail').replaceChildren();
     return;
@@ -924,7 +946,7 @@ async function refresh(){
     const changed=structure(next)!==structure(tasks);
     const lastLog=tasks.find(t=>t.id===selected)?.logs;
     tasks=next;
-    if(!selected&&tasks.length)selected=(tasks.find(t=>!t.archived)||tasks[0]).id;
+    if(!selected&&!composingNew&&tasks.length)selected=(tasks.find(t=>!t.archived)||tasks[0]).id;
     $('connection').textContent='● 로컬 서버 연결됨';$('error').hidden=true;
     if(changed){
       const focus=document.activeElement;
@@ -990,7 +1012,7 @@ $('saveProfile').onclick=async()=>{
   finally{if(project===profileProject)$('saveProfile').disabled=false;}
 };
 function openCreate(){ $('formError').hidden=true;$('worker').value='auto';syncFastOption();modelOptions('worker','taskModel',true);$('taskModel').value=autoChoice;syncAutoOptions();loadOrchestrator();try{$('project').value=localStorage.getItem('agent-desk.project')||''}catch{}const typed=$('quickRequest').value.trim();if(typed)$('request').value=typed;if($('quickProject').value)$('project').value=$('quickProject').value;$('createMore').open=false;$('projectVerification').open=false;$('createDialog').showModal();$('request').focus() }
-$('newTask').onclick=()=>$('quickRequest').focus();
+$('newTask').onclick=startNewTask;
 $('quickSettings').onclick=()=>{openCreate();$('createMore').open=true};
 let diagnosticText='';
 $('guideButton').onclick=()=>{$('guideArchive').textContent=archiveDays>0?`${archiveDays}일 동안 변경이 없는 작업은 보관 필터로 옮겨집니다.`:'자동 보관은 꺼져 있습니다. 보관 필터에서 보관된 작업을 봅니다.';$('guideDialog').showModal();$('guideDialog').querySelector('.guide').scrollTop=0};
@@ -1001,7 +1023,7 @@ function dirty(){return ['title','request','criteria','notionUrl'].some(id=>$(id
 function cancel(){if(dirty()&&!confirm('입력한 작업을 저장하지 않고 닫을까요?'))return;$('createDialog').close();$('createForm').reset()}
 $('cancel').onclick=cancel;$('createDialog').addEventListener('cancel',e=>{e.preventDefault();if(!busy)cancel()});
 $('createForm').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const data=Object.fromEntries(new FormData(e.target));Object.assign(data,chosenModel('taskModel'));data.fast=$('taskFast').checked;data.isolate=$('taskIsolate').checked;if(data.auto&&!data.title.trim()&&!data.criteria.trim())data.quick=true;const controls=[...e.target.elements];controls.forEach(c=>c.disabled=true);try{const t=await api('tasks',data);try{localStorage.setItem('agent-desk.project',data.project)}catch{}selected=t.id;tabChoice='';filter='all';$('search').value='';document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.filter==='all'));$('createDialog').close();e.target.reset();await refresh();toast('작업 등록 완료 · 실행 대기')}catch(err){$('formError').textContent=err.message;$('formError').hidden=false}finally{busy=false;controls.forEach(c=>c.disabled=false);syncFastOption();render()}};
-$('tasks').onclick=e=>{const b=e.target.closest('[data-id]');if(b){selected=b.dataset.id;tabChoice='';render();[...$('tasks').querySelectorAll('[data-id]')].find(row=>row.dataset.id===selected)?.focus({preventScroll:true})}};
+$('tasks').onclick=e=>{const b=e.target.closest('[data-id]');if(b){selected=b.dataset.id;composingNew=false;tabChoice='';render();[...$('tasks').querySelectorAll('[data-id]')].find(row=>row.dataset.id===selected)?.focus({preventScroll:true})}};
 $('search').oninput=render;document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.setAttribute('aria-pressed',x===b));render()});
 let theme;
 try{theme=localStorage.getItem('agent-desk.theme')}catch{}
@@ -1245,7 +1267,7 @@ showDesignFields();
 try{if(!location.hash&&localStorage.getItem('agent-desk.last-route')==='#terminal')history.replaceState(null,'','#terminal');}catch{}
 routeStudio();
 window.addEventListener('hashchange',routeStudio);
-document.addEventListener('keydown',e=>{if(['#design','#terminal'].includes(location.hash)||document.querySelector('dialog[open]')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))return;if(e.key==='n'){e.preventDefault();$('quickRequest').focus()}if(e.key==='/'){e.preventDefault();$('search').focus()}});
+document.addEventListener('keydown',e=>{if(['#design','#terminal'].includes(location.hash)||document.querySelector('dialog[open]')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))return;if(e.key==='n'){e.preventDefault();startNewTask()}if(e.key==='/'){e.preventDefault();$('search').focus()}});
 let defaultProject='';
 api('health').then(h=>{if(Number.isFinite(h.archiveDays))archiveDays=h.archiveDays;defaultProject=h.defaultProject||'';syncQuickProjects()}).catch(()=>{});
 // 한 줄 지시의 프로젝트 후보: 마지막으로 쓴 폴더, 등록된 작업의 폴더, 기본 폴더.
@@ -1256,23 +1278,51 @@ function syncQuickProjects(){
   if(select.dataset.list===JSON.stringify(list))return;
   const current=select.value||last;
   select.dataset.list=JSON.stringify(list);
-  select.replaceChildren(...(list.length?list.map(p=>{const o=new Option(folder(p),p);o.title=p;return o}):[new Option('＋를 눌러 프로젝트 폴더 지정','')]));
+  select.replaceChildren(...(list.length?list.map(p=>{const o=new Option(folder(p),p);o.title=p;return o}):[new Option('＋로 폴더 지정','')]));
   if(list.includes(current))select.value=current;
 }
+// 아래 입력창: 끝난 작업을 고른 상태면 그 작업에 이어서 지시하고, 아니면 새 작업을 만든다.
+const followable=t=>Boolean(t&&!t.design&&(attention(t)||t.status==='completed'));
+const runningTask=t=>Boolean(t&&!t.design&&(active(t)||t.status==='scheduled'));
+function syncComposer(t){
+  const follow=followable(t),busyTask=runningTask(t),text=busyTask?'작업이 끝나면 이어서 지시할 수 있어요':follow?'이어서 무엇을 할까요?':'무엇을 할까요?';
+  $('quickTarget').hidden=!(follow||busyTask);
+  $('quickTargetLabel').textContent=busyTask?'실행 중':'이어서 지시';
+  $('quickTargetName').textContent=follow||busyTask?t.title:'';
+  $('quickRequest').disabled=busyTask;$('quickRequest').placeholder=text;$('quickLabel').textContent=text;
+  $('quickProject').hidden=$('quickModel').hidden=follow||busyTask;
+  const send=$('quickForm').querySelector('[type=submit]');
+  send.setAttribute('aria-label',follow?'이어서 지시':'작업 시작');send.title=send.getAttribute('aria-label');
+  if(busyTask)send.disabled=true;else if(!quickSending)send.disabled=false;
+}
+function startNewTask(){selected='';composingNew=true;tabChoice='';render();$('quickRequest').focus()}
+$('quickNew').onclick=startNewTask;
 $('quickForm').onsubmit=async e=>{
   e.preventDefault();
-  const request=$('quickRequest').value.trim(),project=$('quickProject').value;
+  const request=$('quickRequest').value.trim(),project=$('quickProject').value,target=tasks.find(t=>t.id===selected);
   if(!request){$('quickRequest').focus();return}
+  if(runningTask(target))return;
+  const button=e.target.querySelector('[type=submit]');
+  if(followable(target)){
+    button.disabled=true;quickSending=true;
+    try{
+      await api(`tasks/${target.id}/enqueue`,{followUp:request});
+      $('quickRequest').value='';tabChoice='logs';
+      await refresh();toast('이어서 지시함 · 차례가 오면 실행합니다');
+    }catch(error){toast(error.message)}finally{quickSending=false;button.disabled=false;render()}
+    return;
+  }
   if(!project){openCreate();$('request').value=request;return}
-  const button=e.target.querySelector('[type=submit]');button.disabled=true;
+  button.disabled=true;quickSending=true;
   try{
-    const t=await api('tasks',{quick:true,auto:true,worker:'auto',request,project,check:'project'});
+    const pick=$('quickModel').value?JSON.parse($('quickModel').value):null;
+    const t=await api('tasks',{quick:true,...(pick||{auto:true,worker:'auto'}),request,project,check:'project'});
     await api(`tasks/${t.id}/enqueue`,{});
     try{localStorage.setItem('agent-desk.project',project)}catch{}
-    $('quickRequest').value='';selected=t.id;tabChoice='';filter='all';$('search').value='';
+    $('quickRequest').value='';selected=t.id;composingNew=false;tabChoice='';filter='all';$('search').value='';
     document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.filter==='all'));
-    await refresh();toast('작업 맡김 · 판단이 끝나면 실행합니다');
-  }catch(error){toast(error.message)}finally{button.disabled=false}
+    await refresh();toast(pick?'작업 맡김 · 차례가 오면 실행합니다':'작업 맡김 · 판단이 끝나면 실행합니다');
+  }catch(error){toast(error.message)}finally{quickSending=false;button.disabled=false}
 };
 loadOrchestrator();
 render();refresh();refreshUsage();refreshSystem();setInterval(refresh,2000);setInterval(refreshUsage,120000);setInterval(refreshSystem,5000);
