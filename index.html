@@ -63,7 +63,6 @@ textarea {resize:vertical;min-height:96px}
 .tools {display:grid;gap:4px;border-bottom:1px solid var(--line);padding:14px 12px}
 .tools > a {display:grid;grid-template-columns:24px minmax(0,1fr) 14px;align-items:center;gap:10px;padding:7px 9px;border-radius:5px;color:var(--text);text-decoration:none;font-size:13px;font-weight:500}
 .tool-mark {display:block;width:24px;height:24px}
-.tool-external {text-align:center}
 .tools a:hover {background:var(--hover);color:var(--text)}
 .tools a[aria-current] {background:var(--accent-bg);color:var(--text);box-shadow:inset 2px 0 var(--accent)}
 .list-toolbar {padding:16px 12px 12px;border-bottom:1px solid var(--line)}
@@ -350,6 +349,7 @@ label small {margin-left:6px}
 .terminal-toolbar h2 {margin-inline-end:auto;font-size:16px}
 .terminal-toolbar button,.terminal-pane-bar button {font-size:12px}
 .terminal-status {padding:0 12px;color:var(--muted)}
+.tool-frame {flex:1;min-height:0;width:100%;border:0}
 .terminal-status:not(:empty) {padding-block:10px}
 .terminal-grid {min-width:0;min-height:0;flex:1;display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(250px,1fr);gap:6px;padding:6px;overflow:auto}
 .terminal-grid[data-layout=columns]:has(.terminal-pane:nth-child(2)) {grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -419,8 +419,8 @@ dialog::backdrop {backdrop-filter:blur(3px)}
     <section class="task-list" aria-label="작업 목록">
       <details class="side-fold" data-fold="tools" open><summary>도구</summary>
       <nav class="tools" aria-label="관리 도구">
-        <a href="http://localhost:8765/"><img class="tool-mark" src="/icon-quack.svg?v=6" alt="" width="24" height="24"><span>꽥</span><span class="tool-external" aria-hidden="true">↗</span></a>
-        <a href="http://localhost:4343/"><img class="tool-mark" src="/icon-resume.svg?v=6" alt="" width="24" height="24"><span>리쥬메</span><span class="tool-external" aria-hidden="true">↗</span></a>
+        <a href="#quack" id="quackLink"><img class="tool-mark" src="/icon-quack.svg?v=6" alt="" width="24" height="24"><span>꽥</span></a>
+        <a href="#resume" id="resumeLink"><img class="tool-mark" src="/icon-resume.svg?v=6" alt="" width="24" height="24"><span>리쥬메</span></a>
         <a href="#design" id="designLink"><img class="tool-mark" src="/icon-design.svg?v=6" alt="" width="24" height="24"><span>디자인 툴</span></a>
         <a href="#agents" id="agentsLink" aria-current="page"><img class="tool-mark" src="/favicon.svg?v=4" alt="" width="24" height="24"><span>에이전트</span></a>
         <a href="#terminal" id="terminalLink"><span class="tool-mark" aria-hidden="true">›_</span><span>터미널</span></a>
@@ -450,6 +450,10 @@ dialog::backdrop {backdrop-filter:blur(3px)}
     <section id="terminalStudio" class="terminal-studio" aria-label="터미널" hidden>
       <header class="terminal-toolbar"><h2>터미널</h2><button type="button" id="newLocalTerminal" disabled>＋ 로컬 터미널</button><button type="button" id="newSshTerminal" disabled>＋ SSH</button><button type="button" id="terminalSplit" aria-label="터미널 분할 방향 전환" disabled>좌우 분할</button></header>
       <p id="terminalStatus" class="terminal-status" role="status"></p><div id="terminalGrid" class="terminal-grid"></div>
+    </section>
+    <section id="toolStudio" class="terminal-studio" aria-labelledby="toolTitle" hidden>
+      <header class="terminal-toolbar"><h2 id="toolTitle"></h2><button type="button" id="toolRetry" hidden>다시 연결</button><a id="toolExternal" href="#" target="_blank" rel="noopener noreferrer">새 창으로 열기</a></header>
+      <p id="toolStatus" class="terminal-status" role="status" aria-live="polite"></p>
     </section>
     <section id="designStudio" class="design-studio" aria-label="디자인 작업실" hidden>
       <div class="design-stage">
@@ -1185,20 +1189,41 @@ function renderDesignFiles(){
   $('designFileList').innerHTML=designFiles.length?designFiles.map(f=>`<li><button type="button" class="design-file" data-load="${esc(f.id)}" aria-current="${sameDesign(f.design,design)}"><span class="design-swatch" style="--sw-bg:${esc(f.design.background)};--sw-accent:${esc(f.design.accent)}" aria-hidden="true"></span><span class="design-file-name">${esc(f.name)}</span></button><button type="button" class="design-file-delete" data-delete="${esc(f.id)}" aria-label="${esc(f.name)} 삭제">삭제</button></li>`).join(''):'<li class="list-empty">저장된 파일이 없습니다. 현재 시안을 파일로 저장하세요.</li>';
 }
 async function loadDesignFiles(){try{designFiles=await api('designs');renderDesignFiles()}catch(e){$('designFileStatus').textContent=e.message}}
+// 꽥·리쥬메는 각자 로컬 서버를 그대로 iframe으로 띄운다. 한 번 연 화면은 다른 화면에 다녀와도 유지한다.
+const toolRoutes={'#quack':{name:'꽥',url:'http://localhost:8765/',icon:'/icon-quack.svg?v=6',link:'quackLink'},'#resume':{name:'리쥬메',url:'http://127.0.0.1:4343/',icon:'/icon-resume.svg?v=6',link:'resumeLink'}};
+const toolFrames={};let toolOpening='';
+async function openTool(route){
+  const {name,url}=toolRoutes[route];
+  $('toolTitle').textContent=name;$('toolExternal').href=url;
+  for(const [r,frame] of Object.entries(toolFrames))frame.hidden=r!==route;
+  $('toolRetry').hidden=true;$('toolStatus').textContent='';
+  if(toolFrames[route]||toolOpening===route)return;
+  toolOpening=route;$('toolStatus').textContent=`${name} 불러오는 중…`;
+  try{await fetch(url,{mode:'no-cors',cache:'no-store'})}
+  catch{toolOpening='';if(location.hash===route){$('toolStatus').textContent=`${name} 서버(${new URL(url).host})가 아직 응답하지 않습니다. 켜지는 중이면 곧 자동으로 연결됩니다.`;$('toolRetry').hidden=false;setTimeout(()=>{if(location.hash===route&&!toolFrames[route])void openTool(route)},3000)}return}
+  toolOpening='';
+  const frame=Object.assign(document.createElement('iframe'),{src:url,title:name,className:'tool-frame'});
+  frame.hidden=location.hash!==route;toolFrames[route]=frame;$('toolStudio').append(frame);
+  if(location.hash===route)$('toolStatus').textContent='';
+}
 function routeStudio() {
   const inDesign = location.hash==='#design';
   const inTerminal = location.hash==='#terminal';
-  $('workspaceName').textContent=inDesign?'디자인 툴':inTerminal?'터미널':'에이전트';
-  const icon=inDesign?'/icon-design.svg?v=6':'/favicon.svg?v=4';
+  const tool = toolRoutes[location.hash];
+  $('workspaceName').textContent=inDesign?'디자인 툴':inTerminal?'터미널':tool?tool.name:'에이전트';
+  const icon=inDesign?'/icon-design.svg?v=6':tool?tool.icon:'/favicon.svg?v=4';
   $('favicon').href=icon;
   $('brandMark').src=icon;
-  $('taskToolbar').hidden=inDesign||inTerminal;
-  $('tasks').hidden=inDesign||inTerminal;
-  $('agentWorkspace').hidden=inDesign||inTerminal;
+  const away=inDesign||inTerminal||!!tool;
+  $('taskToolbar').hidden=away;
+  $('tasks').hidden=away;
+  $('agentWorkspace').hidden=away;
   $('designStudio').hidden=!inDesign;
   $('terminalStudio').hidden=!inTerminal;
-  const selectedNav=inDesign?'designLink':inTerminal?'terminalLink':'agentsLink';
-  for(const id of ['designLink','terminalLink','agentsLink']){
+  $('toolStudio').hidden=!tool;
+  if(tool)void openTool(location.hash);
+  const selectedNav=inDesign?'designLink':inTerminal?'terminalLink':tool?tool.link:'agentsLink';
+  for(const id of ['designLink','terminalLink','quackLink','resumeLink','agentsLink']){
     if(id===selectedNav)$(id).setAttribute('aria-current','page');else $(id).removeAttribute('aria-current');
   }
   try{localStorage.setItem('agent-desk.last-route',inTerminal?'#terminal':'');}catch{}
@@ -1294,7 +1319,8 @@ showDesignFields();
 try{if(!location.hash&&localStorage.getItem('agent-desk.last-route')==='#terminal')history.replaceState(null,'','#terminal');}catch{}
 routeStudio();
 window.addEventListener('hashchange',routeStudio);
-document.addEventListener('keydown',e=>{if(['#design','#terminal'].includes(location.hash)||document.querySelector('dialog[open]')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))return;if(e.key==='n'){e.preventDefault();startNewTask()}if(e.key==='/'){e.preventDefault();$('search').focus()}});
+$('toolRetry').addEventListener('click',()=>{if(toolRoutes[location.hash])void openTool(location.hash)});
+document.addEventListener('keydown',e=>{if(['#design','#terminal','#quack','#resume'].includes(location.hash)||document.querySelector('dialog[open]')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))return;if(e.key==='n'){e.preventDefault();startNewTask()}if(e.key==='/'){e.preventDefault();$('search').focus()}});
 let defaultProject='';
 api('health').then(h=>{if(Number.isFinite(h.archiveDays))archiveDays=h.archiveDays;defaultProject=h.defaultProject||'';syncQuickProjects()}).catch(()=>{});
 // 한 줄 지시의 프로젝트 후보: 마지막으로 쓴 폴더, 등록된 작업의 폴더, 기본 폴더.

@@ -896,7 +896,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         const nonce = randomBytes(18).toString('base64');
         const html = readFileSync(join(root, 'index.html'), 'utf8')
           .replaceAll('<script src=',`<script nonce="${nonce}" src=`).replace('<script>', `<script nonce="${nonce}">`);
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': `default-src 'self'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` });
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': `default-src 'self'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://localhost:8765 http://127.0.0.1:4343; frame-src http://localhost:8765 http://127.0.0.1:4343; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` });
         return res.end(html);
       }
       if (req.method === 'GET' && ['/favicon.svg','/icon-design.svg','/icon-quack.svg','/icon-resume.svg','/mascot.png','/worker-claude.png','/worker-codex.png','/worker-antigravity.png','/fonts/google-sans-flex-latin-wght.woff2'].includes(url.pathname)) {

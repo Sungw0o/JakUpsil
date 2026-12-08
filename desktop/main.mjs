@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, nativeImage, session, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -100,6 +100,31 @@ async function startBackend() {
   throw Error('작업실 서버에 연결하지 못했습니다. Node와 8769 포트를 확인하세요.');
 }
 
+// 꽥·리쥬메를 작업실과 함께 켠다. Resume.exe·Quack.exe 실행기와 같은 방식: 이미 켜져 있으면 두고, 끌 때도 같이 끄지 않는다.
+// ponytail: 경로는 이 PC 배치(다운로드\이력서 & 포트폴리오, 바탕화면\Queck)에 고정. 다른 PC면 이 두 줄만 고친다.
+const answers=url=>fetch(url,{signal:AbortSignal.timeout(1500),redirect:'manual'}).then(()=>true,()=>false);
+const exitCode=(command,args,cwd)=>new Promise(resolve=>{
+  const child=spawn(command,args,{cwd,windowsHide:true,stdio:'ignore'});
+  child.once('error',()=>resolve(-1)); child.once('exit',code=>resolve(code));
+});
+async function startTools(){
+  const resume=join(app.getPath('downloads'),'이력서 & 포트폴리오');
+  if(existsSync(join(resume,'scripts','career-workspace.mjs')) && !await answers('http://127.0.0.1:4343/')){
+    const logDir=join(resume,'.career-workspace','automation'); mkdirSync(logDir,{recursive:true});
+    const log=openSync(join(logDir,'server.log'),'a');
+    spawn('node',['scripts/career-workspace.mjs'],{cwd:resume,windowsHide:true,detached:true,stdio:['ignore',log,log]}).unref();
+  }
+  const queck=join(app.getPath('desktop'),'Queck');
+  if(!existsSync(join(queck,'docker-compose.yml')) || await answers('http://localhost:8765/api/stages'))return;
+  if(await exitCode('docker',['info'],queck)!==0){
+    const docker=join(process.env.ProgramFiles||'C:\\Program Files','Docker','Docker','Docker Desktop.exe');
+    if(process.platform!=='win32' || !existsSync(docker))return;
+    spawn(docker,[],{detached:true,stdio:'ignore'}).unref();
+    for(let i=0;i<120 && await exitCode('docker',['info'],queck)!==0;i++)await delay(2000);
+  }
+  await exitCode('docker',['compose','up','-d'],queck);
+}
+
 if (!smoke && !app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance',()=>{if(window && !window.isDestroyed())window.focus();});
@@ -108,6 +133,7 @@ else {
   app.on('activate',()=>{if(address && windows.size===0)window=openWindow(address,'작업실');});
   app.whenReady().then(async()=>{
     if(process.platform==='darwin') app.dock?.setIcon(nativeImage.createFromPath(join(here,'app-icon.png')));
+    if(!smoke)void startTools().catch(()=>{});
     address=await startBackend();
     session.defaultSession.webRequest.onBeforeSendHeaders({urls:[address+'api/terminals*']},(details,callback)=>{
       if(details.webContentsId===window?.webContents.id)details.requestHeaders['X-Workbench-Terminal']=terminalKey;
@@ -119,7 +145,7 @@ else {
     });
     if (smoke) window.webContents.once('did-finish-load',async()=>{
       try {
-        const result=await window.webContents.executeJavaScript(`Promise.all([fetch('/api/health').then(r=>r.json()),fetch('/mascot.png').then(r=>r.ok),document.title,!!document.querySelector('a[href="http://localhost:4343/"]'),!!document.getElementById('taskFast'),fetch('/api/terminals').then(r=>r.ok)])`);
+        const result=await window.webContents.executeJavaScript(`Promise.all([fetch('/api/health').then(r=>r.json()),fetch('/mascot.png').then(r=>r.ok),document.title,!!document.querySelector('a[href="#resume"]'),!!document.getElementById('taskFast'),fetch('/api/terminals').then(r=>r.ok)])`);
         if(result[0].service!=='agent-desk'||!result[1]||result[2]!=='작업실'||!result[3]||!result[4]||!result[5])throw Error('작업실 화면 또는 터미널 연결 검사 실패');
         console.log('Desktop smoke passed'); app.quit();
       } catch(error){console.error(error);app.exit(1);}
