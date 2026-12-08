@@ -301,6 +301,17 @@ export function handoff(task) {
   ].join('\n\n');
 }
 
+// macOS의 freemem()은 캐시로 쓰는 메모리까지 사용 중으로 세어 늘 95% 이상이 된다. 맥에서는 커널이 알려주는 여유 비율(메모리 압력 기준)을 쓴다.
+export function memoryUsage(platform = process.platform, readLevel = () => spawnSync('/usr/sbin/sysctl', ['-n', 'kern.memorystatus_level'], { encoding: 'utf8', timeout: 1000 }).stdout) {
+  if (platform === 'darwin') {
+    let text = '';
+    try { text = String(readLevel() ?? '').trim(); } catch {}
+    const level = /^\d+$/.test(text) ? Number(text) : NaN;
+    if (level >= 0 && level <= 100) return 100 - level;
+  }
+  return Math.round(100 * (1 - freemem() / totalmem()));
+}
+
 export function codexCommand(project, prompt) {
   const script = join(process.env.APPDATA || '', 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
   const model = process.env.AGENT_DESK_MODEL?.trim();
@@ -369,7 +380,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     now.forEach((core, index) => { const before = cpuBefore[index]?.times; if (!before) return; for (const key in core.times) total += core.times[key] - before[key]; idle += core.times.idle - before.idle; });
     cpuBefore = now;
     system.cpu = total ? Math.round(100 * (1 - idle / total)) : 0;
-    system.memory = Math.round(100 * (1 - freemem() / totalmem()));
+    system.memory = memoryUsage();
     const readDisk = () => { try { const disk = statfsSync(dataDir); system.disk = { free: disk.bavail * disk.bsize, total: disk.blocks * disk.bsize }; } catch { system.disk = null; } };
     readDisk();
     // 디스크가 모자라면 실행 중·대기 중이 아닌 작업의 워크트리 중 지워도 잃을 것이 없는 것(변경 없음, 또는 마지막 실행까지 반영함)부터 지운다.
