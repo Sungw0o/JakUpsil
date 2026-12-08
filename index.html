@@ -79,10 +79,31 @@ textarea {resize:vertical;min-height:96px}
 #quickRequest:focus-visible {outline:none}
 .quick:has(#quickRequest:focus-visible) {outline:2px solid var(--focus);outline-offset:2px}
 .quick-options {display:flex;align-items:center;gap:4px;margin-top:4px}
-.quick select {width:auto;min-width:0;max-width:min(320px,100%);min-height:40px;padding:6px 10px;border-color:transparent;border-radius:999px;background-color:transparent;color:var(--muted);font-size:13px}
+.quick select {width:auto;min-width:0;max-width:min(320px,100%);min-height:40px;padding:6px 10px;border-color:transparent;border-radius:999px;background-color:transparent;color:var(--muted);font-size:13px;field-sizing:content}
 .quick-icon,.quick-send {flex:none;width:40px;height:40px;padding:0;display:grid;place-items:center;border-radius:50%}
 .quick-icon {border-color:transparent;background:transparent;color:var(--muted)}
 .quick-send {margin-inline-start:auto}
+/* 대화: 내 말은 오른쪽 말풍선, 워커의 답은 왼쪽 본문. */
+.chat {display:flex;flex-direction:column;gap:16px;margin-bottom:24px}
+.msg.user {align-self:flex-end;max-width:min(80%,60ch);padding:10px 16px;border-radius:20px 20px 6px 20px;background:var(--raised);color:var(--text);font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.ai {align-self:stretch;min-width:0}
+.chat .md {max-height:none;overflow:visible;padding-inline-end:0}
+.msg-meta {margin-top:8px;font-size:12px;color:var(--muted)}
+.msg-note {align-self:center;font-size:12px;color:var(--muted)}
+.chat .thinking {margin:0}
+.run-details {margin-top:8px;border-top:1px solid var(--line);padding-top:14px}
+/* AI가 생각하는 중: 점 세 개가 차례로 깜박이고, 지금 하는 일과 걸린 시간을 보여준다. */
+.thinking {display:flex;gap:12px;align-items:flex-start;margin:4px 0 18px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--field)}
+.thinking-dots {flex:none;display:flex;gap:4px;padding-top:8px}
+.thinking-dots i {width:6px;height:6px;border-radius:50%;background:var(--focus);animation:thinking-dot 1.2s ease-in-out infinite}
+.thinking-dots i:nth-child(2) {animation-delay:.15s}
+.thinking-dots i:nth-child(3) {animation-delay:.3s}
+@keyframes thinking-dot {0%,80%,100% {opacity:.25} 40% {opacity:1}}
+.thinking-body {min-width:0;flex:1}
+.thinking-title {font-size:15px;font-weight:600;color:var(--text)}
+.thinking-time {margin-inline-start:8px;font-size:13px;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
+.thinking-detail {margin-top:2px;font-size:13px;line-height:1.5;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce) {.thinking-dots i {animation:none;opacity:.8}}
 .quick-target {display:flex;align-items:center;gap:4px;margin:-4px -4px 0 6px;font-size:13px;color:var(--muted)}
 .quick-target-text {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .quick-target b {color:var(--text);font-weight:600}
@@ -415,7 +436,7 @@ dialog::backdrop {backdrop-filter:blur(3px)}
         <div class="quick-options">
           <button class="quick-icon" id="quickSettings" type="button" aria-label="세부 설정" title="세부 설정"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
           <label for="quickProject" class="sr-only">프로젝트</label><select id="quickProject" title="프로젝트"></select>
-          <label for="quickModel" class="sr-only">모델</label><select id="quickModel" title="모델"><option value="">자동 · 오케스트레이터가 선택</option></select>
+          <label for="quickModel" class="sr-only">모델</label><select id="quickModel" title="모델"><option value="">모델 자동 선택</option></select>
           <button class="primary quick-send" type="submit" aria-label="작업 시작" title="작업 시작"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
         </div>
       </form>
@@ -628,7 +649,6 @@ document.querySelectorAll('[data-fold]').forEach(d=>d.open=isOpen(d.dataset.fold
 document.addEventListener('click',e=>document.querySelectorAll('details.hint[open]').forEach(d=>d.contains(e.target)||d.removeAttribute('open')));
 let tasks = [], selected = '', filter = 'all', tab = 'logs', busy = false, loading = false, toastTimer, composingNew = false, quickSending = false;
 let tabChoice = '';
-const defaultTab = t => ['completed','review'].includes(t.status) && t.report ? 'report' : 'logs';
 const verificationLabel = t => ({passed:'검증 통과', failed:'검증 실패', not_run:'검증 미실행'})[t.checkResult] || '검증 미실행';
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4000)}
 async function api(path, data, method='POST'){const response=await fetch('/api/'+path,data===undefined?{}:{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw Error(result.error||'요청을 처리하지 못했습니다.');return result}
@@ -685,7 +705,7 @@ function fillModelOptions(){
 // 아래 입력창의 모델 고르기: 기본은 자동(판단 AI가 워커·모델을 고름), 아니면 워커별 모델·추론 강도.
 function fillQuickModels(){
   const select=$('quickModel');let saved='';try{saved=localStorage.getItem('agent-desk.quickModel')||''}catch{}
-  select.replaceChildren(new Option('자동 · 오케스트레이터가 선택',''));
+  select.replaceChildren(new Option('모델 자동 선택',''));
   for(const [worker,name] of Object.entries(workerNames))for(const group of models[worker]||[]){
     const list=document.createElement('optgroup');list.label=`${name} · ${group.name}`;
     for(const choice of [...group.choices].sort((a,b)=>effortOrder.indexOf(a.effort)-effortOrder.indexOf(b.effort)))
@@ -879,12 +899,13 @@ function render(){
     return;
   }
   const canResume=attention(t);const canReuse=canResume&&t.threadId&&!t.design;
-  tab=tabChoice||defaultTab(t);
+  tab=tabChoice==='context'?'context':'logs';
   const oldLog=$('output');const scroll=oldLog?.scrollTop||0;const nearBottom=!oldLog||oldLog.scrollHeight-oldLog.clientHeight-scroll<40;
   $('detail').innerHTML=`<div class="detail-head"><div><div style="display:flex;align-items:center;gap:10px"><span class="mono muted" style="font-size:10px">${workerName(t)}</span>${t.auto?'<span class="badge">자동</span>':''}${t.model?`<span class="badge">${esc(t.model)}${t.effort?' · '+esc(effortLabel[t.effort]||t.effort):''}</span>`: ''}${badge(t)}${t.fast?'<span class="badge">Fast 요청</span>':''}${t.archived?'<span class="badge">보관됨</span>':''}</div><h2>${esc(t.title)}</h2><p class="project-path" title="${esc(t.project)}">${esc(folder(t.project))}${t.worktree?`<span title="${esc(t.worktree)}"> · 별도 사본에서 작업</span>`:''}</p>${t.runs.length?`<p class="verification-summary">${t.status==='verifying'?'검증 중':verificationLabel(t)}</p>`:''}${t.notionUrl?`<a href="${esc(t.notionUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-size:11px">노션 원문 ↗</a>`:''}</div><div class="actions" style="flex-wrap:wrap">${t.archived?'<button id="unarchive" type="button">보관 해제</button>':''}<button id="copyHandoff" style="font-size:11px">인수인계 복사</button>${t.status==='scheduled'?`<button data-action="stop" ${busy?'disabled':''}>대기열에서 빼기</button>`:active(t)?`<button data-action="stop" ${busy||t.status==='stopping'?'disabled':''}>중단</button>`:t.status==='queued'||canResume?`<button class="primary" data-action="${canResume?'resume':'run'}" ${busy?'disabled':''}>${canReuse?'↻ 이어서 실행':canResume?'↻ 인수인계로 재개':'▷ 실행'}</button>`:''}${canReuse?`<button data-action="resumeFresh" ${busy?'disabled':''}>새 세션으로 재개</button>`:''}</div></div>
-  <div class="detail-body"><div class="content">${t.error?`<div class="error">${esc(t.error)}</div>`:''}<details class="fold request-fold" ${foldAttr(defaultTab(t)==='report'?'finished-request':'request',defaultTab(t)!=='report')}><summary><span class="section-label">작업 요청</span><span class="request-peek">${esc(t.request.split('\n',1)[0])}</span></summary><p class="request">${esc(t.request)}</p><div class="criteria"><small>완료 조건</small><br>${esc(t.criteria)}</div></details><div class="tabs" role="tablist" aria-label="작업 기록"><button role="tab" data-tab="logs" aria-selected="${tab==='logs'}">실행 로그</button><button role="tab" data-tab="report" aria-selected="${tab==='report'}">결과 보고</button><button role="tab" data-tab="context" aria-selected="${tab==='context'}">인수인계</button></div>${tab==='logs'?`<pre id="output" class="log" tabindex="0" aria-label="실행 로그">${logHtml(t.logs||'실행 로그 없음')}</pre>`:`<div id="output" class="md" tabindex="0" aria-label="${tab==='report'?'결과 보고':'인수인계'}">${md(tab==='report'?(t.report||'결과 보고서 없음'):(t.context||'인수인계 기록 없음'))}</div>`}</div>
+  <div class="detail-body"><div class="content"><section class="chat" aria-label="대화">${chatHtml(t)}<div id="thinking" class="thinking" hidden><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span><div class="thinking-body"><p class="thinking-title"><span id="thinkingTitle" role="status"></span><span id="thinkingTime" class="thinking-time"></span></p><p id="thinkingDetail" class="thinking-detail"></p></div></div></section><details class="fold run-details" ${foldAttr('runlog')}><summary class="section-label">실행 기록 · 인수인계</summary><div class="tabs" role="tablist" aria-label="작업 기록"><button role="tab" data-tab="logs" aria-selected="${tab==='logs'}">실행 로그</button><button role="tab" data-tab="context" aria-selected="${tab==='context'}">인수인계</button></div>${tab==='logs'?`<pre id="output" class="log" tabindex="0" aria-label="실행 로그">${logHtml(t.logs||'실행 로그 없음')}</pre>`:`<div id="output" class="md" tabindex="0" aria-label="인수인계">${md(t.context||'인수인계 기록 없음')}</div>`}</details></div>
   <aside class="context-panel"><div class="context-block"><details class="fold" ${foldAttr('info',true)}><summary class="section-label">실행 정보 <span class="muted">${workerName(t)}</span></summary><p>워커 <span style="float:right">${workerName(t)}</span></p>${active(t)||t.status==='scheduled'?'':`<details class="fold" ${foldAttr('settings')}><summary>실행 설정 바꾸기</summary><form id="taskSettings" class="task-settings"><label for="taskSettingsWorker">워커</label><select id="taskSettingsWorker">${t.design?'':'<option value="auto">자동 · 강점표와 실행 기록으로 선택</option>'}${Object.entries(workerNames).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select><label for="taskSettingsModel">모델 · 추론 강도</label><select id="taskSettingsModel"></select><div class="label-row"><button type="submit">실행 설정 저장</button><details class="hint"><summary aria-label="설명 보기">?</summary><p>워커를 바꾸면 다음 실행은 인수인계로 새 세션에서 시작합니다.</p></details></div></form></details>`}${t.auto?`<p class="note" role="status">${t.auto.tier?`${kindNames[t.auto.kind]?esc(kindNames[t.auto.kind])+' · ':''}난이도 ${tierNames[t.auto.tier]||esc(t.auto.tier)}${t.auto.basis?` · ${workerName(t)} ${esc(t.auto.basis)}`:''}<br>`:''}${esc(t.auto.reason)}${t.auto.modelBasis?`<br>${esc(t.auto.modelBasis)}`:''}${t.auto.note?`<br>${esc(t.auto.note)}`:''}</p>`:''}<p>실행 횟수 <span style="float:right">${t.runs.length}회</span></p><p>검증 <span style="float:right;color:var(--${t.checkResult==='passed'?'green':t.checkResult==='failed'?'red':'muted'})">${{passed:'통과',failed:'실패',not_run:'미실행'}[t.checkResult]}</span></p><p class="muted mono" style="font-size:9px">${esc(t.check==='spring'?`Spring 테스트${t.health?` · ${t.health}`:''}`:t.check==='diff'?'git diff --check':t.check==='node'?'node --test':t.check==='first_run'?'FIRST_RUN.md 확인':'검증 생략')}</p></details></div><div class="context-block"><details class="fold" ${foldAttr('files')}><summary class="section-label">마지막 실행 후 변경 파일 ${t.files.length}개</summary>${fileTree(t)}${t.runs.length?'<details class="hint"><summary aria-label="설명 보기">?</summary><p>마지막 실행이 끝난 시점의 Git 작업 트리입니다. 실행 전부터 있던 변경도 포함합니다.</p></details>':''}</details></div><div class="context-block"><details class="fold" ${foldAttr('history')}><summary class="section-label">실행 이력 ${t.runs.length}회</summary>${t.runs.length?t.runs.slice().reverse().map(r=>`<p class="muted">#${r.number} · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}${r.worker?` · ${workerNames[r.worker]||esc(r.worker)}`:''}<br>워커 ${r.workerExit===null?'진행 중':r.workerExit===0?'종료':'실패'}${r.model?` · ${esc(r.model)}${r.effort?` (${esc(effortLabel[r.effort]||r.effort)})`:''}`:''} · 검증 ${r.checkExit===null?'미실행':r.checkExit===0?'통과':'실패'}${r.healthResult?` · 헬스 ${r.healthResult==='passed'?'통과':'실패'}`:''}${r.resume?`<br>${r.resume==='session'?'이전 세션 재개':'새 세션 · 인수인계'}`:''}${r.usage?`<br>토큰 · ${tokens(r.usage)}`:''}</p>`).join(''):'<p class="muted">실행 이력 없음</p>'}</details></div></aside></div>`;
   if(tab==='logs')$('output').scrollTop=nearBottom?$('output').scrollHeight:scroll;
+  paintThinking();
   document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>action(b.dataset.action));
   $('copyHandoff').onclick=async()=>{const button=$('copyHandoff');button.disabled=true;try{const result=await api(`tasks/${t.id}/handoff`);await navigator.clipboard.writeText(result.markdown);toast('인수인계 복사 완료')}catch(e){toast('인수인계 복사 실패. 브라우저의 클립보드 권한을 확인하세요.')}finally{button.disabled=false}};
   const diffButton=document.createElement('button');
@@ -948,6 +969,7 @@ async function refresh(){
     tasks=next;
     if(!selected&&!composingNew&&tasks.length)selected=(tasks.find(t=>!t.archived)||tasks[0]).id;
     $('connection').textContent='● 로컬 서버 연결됨';$('error').hidden=true;
+    queueMicrotask(paintThinking);
     if(changed){
       const focus=document.activeElement;
       const key=focus?.dataset.id;
@@ -1281,13 +1303,55 @@ function syncQuickProjects(){
   select.replaceChildren(...(list.length?list.map(p=>{const o=new Option(folder(p),p);o.title=p;return o}):[new Option('＋로 폴더 지정','')]));
   if(list.includes(current))select.value=current;
 }
+// 작업을 대화처럼 보여준다: 내 요청·이어 지시는 오른쪽 말풍선, 실행마다 워커의 결과 보고는 답변. 실행 중인 마지막 답 자리는 '생각 중' 표시가 맡는다.
+function chatHtml(t){
+  const verdict=r=>r.checkExit===null?'':r.checkExit===0?'검증 통과':'검증 실패';
+  const parts=[`<div class="msg user">${esc(t.request)}</div>`];
+  t.runs.forEach((r,i)=>{
+    if(r.followUp&&r.followUp!==t.runs[i-1]?.followUp)parts.push(`<div class="msg user">${esc(r.followUp)}</div>`);
+    else if(i>0)parts.push('<p class="msg-note">다시 실행</p>');
+    const last=i===t.runs.length-1,report=r.report||(last?t.report:'');
+    if(last&&(active(t)||t.status==='stopping'))return;
+    const meta=[workerNames[r.worker]||r.worker,r.model,verdict(r)].filter(Boolean).join(' · ');
+    parts.push(`<div class="msg ai">${report?`<div class="md">${md(report)}</div>`:`<p class="muted">${r.workerExit===null?'실행이 끝나지 않았어요.':'결과 보고 없이 끝났어요. 아래 실행 기록에서 이유를 확인하세요.'}</p>`}${last&&t.error?`<div class="error">${esc(t.error)}</div>`:''}<p class="msg-meta">${esc(meta)}</p></div>`);
+  });
+  if(!t.runs.length&&t.error)parts.push(`<div class="error">${esc(t.error)}</div>`);
+  return parts.join('');
+}
+// 실행 중인 작업이 지금 무엇을 하는지 한 줄로 보여준다. 판단 → 대기 → 작업 → 검증 순서로 바뀌고, 작업 중에는 워커 로그의 마지막 줄을 생각처럼 보여준다.
+const lastThought=logs=>String(logs||'').split('\n').map(line=>line.trim()).filter(line=>line&&!/^(── 실행 \d|\{|추가 지시: )/.test(line)).at(-1)?.slice(0,200)||'';
+function thinkingState(t){
+  if(!t||t.design)return null;
+  const judging=t.auto&&!t.auto.tier,run=t.runs.at(-1);
+  if(judging&&['queued','scheduled'].includes(t.status))return {title:'요청을 이해하는 중',detail:'판단 AI가 할 일의 종류와 난이도를 살펴보고 있어요',since:t.createdAt};
+  if(t.status==='scheduled')return {title:'차례를 기다리는 중',detail:t.auto?.reason?'판단: '+t.auto.reason:'앞 작업이 끝나면 바로 시작해요',since:t.updatedAt};
+  if(t.status==='running')return {title:workerName(t)+'가 작업하는 중',detail:lastThought(t.logs)||'작업 폴더를 살펴보고 있어요',since:run?.startedAt};
+  if(t.status==='verifying')return {title:'결과를 검증하는 중',detail:lastThought(t.logs)||'테스트를 돌리고 있어요',since:run?.startedAt};
+  if(t.status==='stopping')return {title:'멈추는 중',detail:'워커를 정리하고 있어요',since:run?.startedAt};
+  return null;
+}
+let thinkingSince=0;
+function paintThinking(){
+  const box=$('thinking');if(!box)return;
+  const state=thinkingState(tasks.find(t=>t.id===selected));
+  box.hidden=!state;if(!state)return;
+  if($('thinkingTitle').textContent!==state.title)$('thinkingTitle').textContent=state.title;
+  $('thinkingDetail').textContent=state.detail;$('thinkingDetail').title=state.detail;
+  thinkingSince=Date.parse(state.since)||0;paintThinkingTime();
+}
+function paintThinkingTime(){
+  const el=$('thinkingTime');if(!el||!thinkingSince)return;
+  const seconds=Math.max(0,Math.round((Date.now()-thinkingSince)/1000));
+  el.textContent=seconds<60?seconds+'초':Math.floor(seconds/60)+'분 '+seconds%60+'초';
+}
+setInterval(paintThinkingTime,1000);
 // 아래 입력창: 끝난 작업을 고른 상태면 그 작업에 이어서 지시하고, 아니면 새 작업을 만든다.
 const followable=t=>Boolean(t&&!t.design&&(attention(t)||t.status==='completed'));
 const runningTask=t=>Boolean(t&&!t.design&&(active(t)||t.status==='scheduled'));
 function syncComposer(t){
   const follow=followable(t),busyTask=runningTask(t),text=busyTask?'작업이 끝나면 이어서 지시할 수 있어요':follow?'이어서 무엇을 할까요?':'무엇을 할까요?';
   $('quickTarget').hidden=!(follow||busyTask);
-  $('quickTargetLabel').textContent=busyTask?'실행 중':'이어서 지시';
+  $('quickTargetLabel').textContent=t?.status==='scheduled'?'대기 중':busyTask?'실행 중':'이어서 지시';
   $('quickTargetName').textContent=follow||busyTask?t.title:'';
   $('quickRequest').disabled=busyTask;$('quickRequest').placeholder=text;$('quickLabel').textContent=text;
   $('quickProject').hidden=$('quickModel').hidden=follow||busyTask;
