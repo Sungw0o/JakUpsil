@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createDesk, codexCommand, antigravityCommand, claudeCommand, createJudges, handoff, pickModel, parseAntigravityQuota, parseClaudeQuota, parseAntigravityModels, claudeAuthState } from '../server.mjs';
+import { createDesk, skillsIn, codexCommand, antigravityCommand, claudeCommand, createJudges, handoff, pickModel, parseAntigravityQuota, parseClaudeQuota, parseAntigravityModels, claudeAuthState } from '../server.mjs';
 import { parseJudgment, ruleJudgment, normalizeSettings, rankWorkers, basis, chooseVerifiedModel, nextAttempt } from '../orchestrator.mjs';
 
 async function fixture(t, mode = 'success', options = {}) {
@@ -47,6 +47,7 @@ async function fixture(t, mode = 'success', options = {}) {
       fs.writeFileSync('received.txt', input);
       fs.writeFileSync('claude-args.json', JSON.stringify(process.argv.slice(3)));
       if (${JSON.stringify(mode)} === 'claude-context') emit({type:'system',subtype:'init',session_id:'01234567-89ab-cdef-0123-456789abcdef'});
+      if (${JSON.stringify(mode)} === 'claude-skill') emit({type:'assistant',message:{content:[{type:'tool_use',name:'Skill',input:{skill:'frontend-design'}},{type:'tool_use',name:'Read',input:{file_path:'C:/Users/me/.claude/skills/animate/SKILL.md'}},{type:'tool_use',name:'Skill',input:{skill:'frontend-design'}}]}});
       emit({type:'assistant',message:{content:[{type:'text',text:'Claude progress'}],...(${JSON.stringify(mode)} === 'claude-context' ? {usage:{input_tokens:10,cache_read_input_tokens:150000}} : {})}});
       const permission_denials = ${JSON.stringify(mode)} === 'claude-denied' ? [{tool_name:'Write'}] : [];
       emit({type:'result',subtype:'success',is_error:false,result:'Claude report',permission_denials,usage:{input_tokens:4,output_tokens:2},total_cost_usd:0.0123});
@@ -277,6 +278,14 @@ test('Antigravity가 입력 대기로 끝나면 종료 코드가 0이어도 실�
   assert.equal(result.runs[0].workerStatus,'WAITING');
   assert.equal(result.status,'failed');
   assert.equal(result.checkResult,'not_run');
+});
+test('워커가 쓴 스킬을 실행마다 기록한다', async t => {
+  assert.deepEqual(skillsIn("sed -n 1,200p /home/me/.codex/skills/frontend-design/SKILL.md && cat C:\\Users\\me\\.codex\\skills\\pdf\\SKILL.md"),['frontend-design','pdf']);
+  assert.deepEqual(skillsIn('cat README.md'),[]);
+  const f=await fixture(t,'claude-skill');const task=await f.create({worker:'claude'});
+  await f.api(`tasks/${task.id}/run`,{});const done=await f.wait(task.id);
+  assert.deepEqual(done.runs[0].skills,['frontend-design','animate'],'Skill 도구와 SKILL.md 읽기를 한 번씩만 센다');
+  assert.match(done.logs,/Skill: frontend-design/);
 });
 test('Claude Code 작업은 표준 입력을 읽고 최종 보고서와 승인 거부를 구분한다', async t => {
   const [, args] = claudeCommand();

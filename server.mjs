@@ -25,6 +25,8 @@ const now = () => new Date().toISOString();
 const MAX_LOG = 120_000;
 const sessionId = value => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value) ? value : '';
 const tokenCount = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
+// 워커가 읽은 스킬 이름: ~/.codex/skills/<이름>/SKILL.md 같은 경로에서 폴더 이름을 뽑는다. Codex는 스킬을 셸로 읽고, Claude Code는 Skill 도구나 Read로 연다.
+export const skillsIn = text => [...String(text).matchAll(/[\\/]([\w.:-]+)[\\/]SKILL\.md\b/gi)].map(match => match[1]);
 const percent = value => Math.max(0,Math.min(100,value));
 
 function codexQuery(method,params) {
@@ -692,6 +694,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         }
       }
       const input = useAgy ? JSON.stringify({ event: 'user', message: { content: prompt } }) + '\n' : prompt;
+      const useSkill = name => { if (typeof name === 'string' && name && name.length <= 100 && !(run.skills ||= []).includes(name) && run.skills.length < 20) run.skills.push(name); };
       run.workerExit = await runProcess(task, command, args, input, line => {
         try {
           const event = JSON.parse(line);
@@ -727,7 +730,11 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
               if (used) run.context = tokenCount(used.input_tokens) + tokenCount(used.cache_read_input_tokens) + tokenCount(used.cache_creation_input_tokens);
               for (const block of event.message?.content || []) {
                 if (block.type === 'text') log(task, `${block.text}\n`);
-                else if (block.type === 'tool_use') log(task, `\n${block.name}\n`);
+                else if (block.type === 'tool_use') {
+                  const skill = block.name === 'Skill' ? block.input?.skill : '';
+                  if (skill) useSkill(skill); else skillsIn(JSON.stringify(block.input ?? '')).forEach(useSkill);
+                  log(task, `\n${block.name}${typeof skill === 'string' && skill ? `: ${skill}` : ''}\n`);
+                }
               }
             } else if (event.type === 'result') {
               const usage=event.usage;
@@ -753,7 +760,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           if (event.type === 'thread.started' && !task.design) task.threadId = sessionId(event.thread_id);
           if (event.type === 'item.completed' && event.item?.type === 'agent_message') {
             task.report = event.item.text; log(task, event.item.text + '\n');
-          } else if (event.item?.command) log(task, `${event.type}: ${event.item.command}\n${event.item.aggregated_output || ''}\n`);
+          } else if (event.item?.command) { skillsIn(event.item.command).forEach(useSkill); log(task, `${event.type}: ${event.item.command}\n${event.item.aggregated_output || ''}\n`); }
           else if (event.type === 'error' || event.type === 'turn.failed') { workerError = (workerError + JSON.stringify(event)).slice(-MAX_LOG); log(task, JSON.stringify(event) + '\n'); }
           else if (event.type === 'turn.completed') {
             if (event.usage) run.usage={input:tokenCount(event.usage.input_tokens),output:tokenCount(event.usage.output_tokens)};
