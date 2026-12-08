@@ -13,7 +13,8 @@ export function springCommand(project, start = false) {
   const goal = start ? (wrapper === gradle ? 'bootRun' : 'spring-boot:run') : 'test';
   const args = wrapper === gradle ? [goal, '--no-daemon'] : [goal];
   const cmd = process.env.ComSpec || join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe');
-  return windows ? [cmd, ['/d', '/c', wrapper, ...args]] : ['bash', [join(project, wrapper), ...args]];
+  // NoDefaultCurrentDirectoryInExePath가 켜진 환경에서는 cmd가 현재 폴더를 찾지 않으므로 경로를 붙여 부른다.
+  return windows ? [cmd, ['/d', '/c', `.\\${wrapper}`, ...args]] : ['bash', [join(project, wrapper), ...args]];
 }
 
 export function validHealthPath(path) {
