@@ -158,6 +158,11 @@ pre {font-size:12px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhe
 .file {font-size:11px;overflow-wrap:anywhere;padding:3px 6px;border-radius:4px;background:var(--raised);color:var(--text)}
 .list-empty,.note {font-size:12px;color:var(--muted)}
 .list-empty {padding:14px 7px}
+.start {max-width:62ch;padding:28px 24px;align-self:start}
+.start h2 {font-size:20px;margin-bottom:8px;text-wrap:balance}
+.start p {font-size:16px;line-height:1.5;text-wrap:pretty;color:var(--muted);margin-bottom:14px}
+.start-examples {display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.start-examples button {min-height:40px;text-align:start}
 .note {margin-top:12px}
 .error {padding:9px 12px;color:var(--red);border:1px solid var(--red);border-radius:7px;margin:12px;font-size:12px;white-space:pre-wrap}
 .content .error {margin:0 0 16px}
@@ -216,6 +221,7 @@ label small {margin-left:6px}
 .design-inspector {min-width:0;min-height:100%;padding:20px 16px 28px;background:var(--panel);border-left:1px solid var(--line)}
 .design-inspector h2 {font-size:14px}
 .design-inspector textarea {min-height:68px}
+.design-inspector #designWireframe {min-height:112px}
 .design-inspector .design-colors {display:grid;grid-template-columns:1fr 1fr;gap:9px}
 .design-colors input {height:36px;padding:3px}
 .design-ai {border-top:1px solid var(--line);padding-top:17px;margin-top:24px}
@@ -315,6 +321,13 @@ label small {margin-left:6px}
 .log .log-bad {color:var(--bad);font-weight:600}.log .log-warn {color:var(--warn)}
 .log .log-run {color:var(--focus);font-weight:700}.log .log-key {color:var(--text);font-weight:700}
 .md hr {border:0;border-top:1px solid var(--line);margin:18px 0}
+.md a {color:var(--accent);text-underline-offset:2px}
+.md .report-part {border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.md .report-part > h4:first-child {margin-top:0}
+.md .report-part > :last-child {margin-bottom:0}
+.md table {border-collapse:collapse;margin:0 0 12px;font-size:14px;display:block;overflow-x:auto}
+.md th,.md td {border:1px solid var(--line);padding:6px 10px;text-align:start;vertical-align:top}
+.md th {color:var(--text);background:var(--raised)}
 .create-more {margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
 .create-more > summary {min-height:40px;font-size:13px;font-weight:600}
 .create-more > summary small {font-weight:400;margin-inline:6px auto}
@@ -490,7 +503,9 @@ dialog::backdrop {backdrop-filter:blur(3px)}
         </form>
         <form id="designAi" class="design-ai">
           <h2><img src="/icon-design.svg?v=6" alt="" width="28" height="28">AI 디자인 제안 <span class="badge">MCP</span></h2>
-          <label for="designBrief">수정 요청</label><textarea id="designBrief" name="brief" maxlength="1600" required placeholder="예: 제목을 ‘Git 변경 검토’로 바꾸고 배경은 흰색으로 지정"></textarea>
+          <label for="designBrief">수정 요청</label><textarea id="designBrief" name="brief" maxlength="1600" placeholder="예: 제목을 ‘Git 변경 검토’로 바꾸고 배경은 흰색으로 지정"></textarea>
+          <label for="designWireframe">블록별 용도</label><textarea id="designWireframe" name="wireframe" maxlength="800" aria-describedby="designWireframeHelp" placeholder="상단 문구: 제품 이름&#10;헤드라인: 고객이 얻는 것 하나&#10;설명: 어떻게 되는지 한 문장&#10;버튼: 바로 할 행동"></textarea>
+          <p id="designWireframeHelp" class="design-feedback">블록마다 할 일만 적으면 문구·색·정렬은 AI가 정합니다. 수정 요청과 둘 중 하나만 써도 됩니다.</p>
           <label for="designWorker">워커</label><select id="designWorker" name="worker"><option value="codex">Codex CLI</option><option value="claude">Claude Code</option><option value="antigravity">Antigravity CLI</option></select>
           <label for="designModel">모델 · 추론 강도</label><select id="designModel"><option value="">워커 기본값</option></select>
           <button class="primary" id="suggestDesign" type="submit">AI에 제안 요청</button>
@@ -601,6 +616,8 @@ dialog::backdrop {backdrop-filter:blur(3px)}
 <script src="/xterm.js"></script>
 <script src="/xterm-fit.js"></script>
 <script src="/terminal-ui.js"></script>
+<script src="/marked.js"></script>
+<script src="/purify.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -624,27 +641,19 @@ function logHtml(text){
     return kind?`<span class="${kind}">${esc(line)}</span>`:esc(line);
   }).join('\n');
 }
+// 모델 출력은 marked로 그리고 DOMPurify로 소독한 뒤에만 DOM에 넣는다. 원시 HTML은 글자로 보인다.
+// 굵게 쓴 상태 낱말은 뜻에 맞는 색을 입힌다. 글자는 그대로 두므로 색만으로 뜻을 전하지 않는다.
+const tone=text=>/^(완료|통과|성공|pass(ed)?)$/i.test(text)?' class="tone-ok"':/^(실패|오류|fail(ed)?|error)$/i.test(text)?' class="tone-bad"':/(확인 필요|검증 필요|중단|미실행|실행 안 함|주의|남은 일)/.test(text)?' class="tone-warn"':'';
+const markdown=new marked.Marked({breaks:true,gfm:true,tokenizer:{html(){},tag(){}},renderer:{
+  heading({tokens,depth}){const level=Math.min(depth+2,6);return `<h${level}>${this.parser.parseInline(tokens)}</h${level}>`},
+  strong({tokens,text}){return `<strong${tone(text)}>${this.parser.parseInline(tokens)}</strong>`},
+  link({href,title,tokens}){return /^https?:\/\//i.test(href)?`<a href="${esc(href)}"${title?` title="${esc(title)}"`:''} target="_blank" rel="noopener noreferrer">${this.parser.parseInline(tokens)}</a>`:this.parser.parseInline(tokens)}
+}});
 function md(text){
-  // 굵게 쓴 상태 낱말은 뜻에 맞는 색을 입힌다. 글자는 그대로 두므로 색만으로 뜻을 전하지 않는다.
-  const tone=text=>/^(완료|통과|성공|pass(ed)?)$/i.test(text)?' class="tone-ok"':/^(실패|오류|fail(ed)?|error)$/i.test(text)?' class="tone-bad"':/(확인 필요|검증 필요|중단|미실행|실행 안 함|주의|남은 일)/.test(text)?' class="tone-warn"':'';
-  const inline=line=>esc(line).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,(_,text)=>`<strong${tone(text)}>${text}</strong>`);
-  const out=[];let para=[],list=null,code=null;
-  const endPara=()=>{if(para.length)out.push(`<p>${para.map(inline).join('<br>')}</p>`);para=[]};
-  const endList=()=>{if(list)out.push(`</${list}>`);list=null};
-  for(const line of String(text).split(/\r?\n/)){
-    if(code){if(/^\s*```/.test(line)){out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);code=null}else code.push(line);continue}
-    if(/^\s*```/.test(line)){endPara();endList();code=[];continue}
-    let m;
-    if((m=line.match(/^(#{1,6})\s+(.*)/))){endPara();endList();const level=Math.min(m[1].length+2,6);out.push(`<h${level}>${inline(m[2])}</h${level}>`);continue}
-    if((m=line.match(/^\s*(?:[-*+]|(\d+)[.)])\s+(.*)/))){endPara();const tag=m[1]?'ol':'ul';if(list!==tag){endList();out.push(`<${tag}>`);list=tag}out.push(`<li>${inline(m[2])}</li>`);continue}
-    if(/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)){endPara();endList();out.push('<hr>');continue}
-    if((m=line.match(/^\s*>\s?(.*)/))){endPara();endList();out.push(`<blockquote>${inline(m[1])}</blockquote>`);continue}
-    if(!line.trim()){endPara();endList();continue}
-    endList();para.push(line);
-  }
-  if(code)out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);
-  endPara();endList();
-  return out.join('');
+  const html=DOMPurify.sanitize(markdown.parse(String(text)),{ADD_ATTR:['target']});
+  // 출력 템플릿(## 한 일 / ## 검증 …)을 지킨 보고는 섹션마다 칸으로 나눈다. 원시 HTML은 글자로 남으므로 <h4>는 ## 제목에서만 나온다.
+  const parts=html.split(/(?=<h4>)/);
+  return parts.filter(part=>part.startsWith('<h4>')).length<2?html:parts.map(part=>part.startsWith('<h4>')?`<section class="report-part">${part}</section>`:part).join('');
 }
 const active = t => ['running','verifying','stopping'].includes(t.status);
 const attention = t => ['failed','stopped','interrupted','review'].includes(t.status);
@@ -656,6 +665,7 @@ const foldAttr=(name,initial=false)=>`data-fold="${name}"${isOpen(name,initial)?
 document.addEventListener('toggle',e=>{const name=e.target.dataset?.fold;if(!name||foldState[name]===e.target.open)return;foldState[name]=e.target.open;try{localStorage.setItem('agent-desk.folds',JSON.stringify(foldState))}catch{}},true);
 document.querySelectorAll('[data-fold]').forEach(d=>d.open=isOpen(d.dataset.fold,d.open));
 document.addEventListener('click',e=>document.querySelectorAll('details.hint[open]').forEach(d=>d.contains(e.target)||d.removeAttribute('open')));
+const startExamples=['이 프로젝트를 실행하는 방법을 README 기준으로 설명해줘','README에서 오타를 찾아 고쳐줘','이 프로젝트에 참고할 만한 오픈소스 레퍼런스를 3개 찾아 비교해줘'];
 let tasks = [], selected = '', filter = 'all', tab = 'logs', busy = false, loading = false, toastTimer, composingNew = false, quickSending = false;
 let tabChoice = '';
 const verificationLabel = t => ({passed:'검증 통과', failed:'검증 실패', not_run:'검증 미실행'})[t.checkResult] || '검증 미실행';
@@ -904,7 +914,10 @@ function render(){
   const t=tasks.find(t=>t.id===selected);
   syncComposer(t);
   if(!t){
-    $('detail').replaceChildren();
+    // 첫 사용 안내: 작고 확인 가능한 첫 요청 → 결과·변경 확인 → 반영. 예시는 입력창만 채우고 보내지 않는다.
+    $('detail').innerHTML=`<div class="start"><h2>${tasks.length?'새 작업':'첫 작업을 맡겨 보세요'}</h2><p>아래 입력창에 한 줄로 적으면 판단 AI가 워커와 모델을 고릅니다. 처음이라면 결과를 바로 확인할 수 있는 작은 요청부터 해 보세요.</p><div class="start-examples">${startExamples.map((text,i)=>`<button type="button" class="quiet" data-example="${i}">${esc(text)}</button>`).join('')}</div><p>끝나면 대화에서 결과를, <b>Git 변경 내용 보기</b>에서 바뀐 파일을 확인합니다. 별도 사본에서 한 작업은 <b>프로젝트에 반영</b>을 눌러야 원본 폴더에 들어갑니다.</p><p>워커가 응답하지 않으면 <button type="button" class="quiet" id="startDiagnose">실행 진단</button>으로 CLI 설치와 로그인을 확인하세요.</p></div>`;
+    $('detail').querySelectorAll('[data-example]').forEach(b=>b.onclick=()=>{$('quickRequest').value=startExamples[b.dataset.example];$('quickRequest').focus()});
+    $('startDiagnose').onclick=()=>$('diagnoseButton').click();
     return;
   }
   const canResume=attention(t);const canReuse=canResume&&t.threadId&&!t.design;
@@ -1272,8 +1285,8 @@ $('designFields').oninput=()=>{
 $('designAi').onsubmit=async e=>{
   e.preventDefault();
   if (designBusy) return;
-  const brief=$('designBrief').value.trim();
-  if (!brief) return;
+  const brief=$('designBrief').value.trim(), wireframe=$('designWireframe').value.trim();
+  if (!brief && !wireframe) { designError='수정 요청이나 블록별 용도 중 하나를 적어 주세요.'; renderDesignResult(); $('designBrief').focus(); return; }
   designBusy=true;
   designError='';
   showingProposal=false;
@@ -1282,7 +1295,7 @@ $('designAi').onsubmit=async e=>{
   renderDesignResult();
   try {
     const title=`디자인 제안 · ${design.heading || '랜딩 페이지'}`;
-    const task=await api('tasks',{title,worker:$('designWorker').value,...chosenModel('designModel'),request:brief,criteria:'시안을 읽고 MCP에 검토용 제안을 제출한다.',design,check:''});
+    const task=await api('tasks',{title,worker:$('designWorker').value,...chosenModel('designModel'),request:brief||'블록별 용도에 맞춰 시안을 다시 짜 주세요.',...(wireframe?{wireframe}:{}),criteria:'시안을 읽고 MCP에 검토용 제안을 제출한다.',design,check:''});
     designTaskId=task.id;
     saveDesign();
     await api(`tasks/${task.id}/enqueue`,{});

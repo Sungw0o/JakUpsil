@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, nativeImage, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, globalShortcut, nativeImage, session, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
@@ -20,10 +20,10 @@ const windows = new Map();
 const localTools=new Map([[8765,'꽥'],[4343,'리쥬메']]);
 const toolIcons=new Map([['꽥','icon-quack.png'],['리쥬메','icon-resume.png']]);
 
-function openWindow(url, label) {
+function openWindow(url, label, options = {}) {
   if (windows.has(label)) { windows.get(label).focus(); return windows.get(label); }
   const origin = new URL(url).origin;
-  const view = new BrowserWindow({title:label,width:1260,height:860,minWidth:600,minHeight:520,show:!smoke,
+  const view = new BrowserWindow({title:label,width:1260,height:860,minWidth:600,minHeight:520,show:!smoke,...options,
     autoHideMenuBar:process.platform==='win32',backgroundColor:'#0a0a0a',icon:join(here,toolIcons.get(label)||'app-icon.png'),webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
   windows.set(label,view);
   view.on('closed',()=>windows.delete(label));
@@ -31,7 +31,8 @@ function openWindow(url, label) {
     const next = URL.parse(target);
     if (!next || next.username || next.password) return;
     const localLabel=next.protocol==='http:' && ['localhost','127.0.0.1'].includes(next.hostname) && localTools.get(Number(next.port));
-    if(localLabel)openWindow(next.href,localLabel);
+    if(address && next.origin===new URL(address).origin && window && !window.isDestroyed()){window.show();window.focus();}
+    else if(localLabel)openWindow(next.href,localLabel);
     else if(next.protocol==='https:')void shell.openExternal(next.href).catch(()=>{});
   }
   view.webContents.on('will-navigate',(event,target)=>{
@@ -88,7 +89,8 @@ async function startBackend() {
     if(await probe())throw Error('이전 작업실 서버 종료를 확인할 수 없습니다.');
   }else if(existing)throw Error('8769 포트를 쓰는 이전 작업실 또는 다른 서버를 종료한 뒤 다시 여세요.');
   let startupError;
-  backend=spawn('node',[join(root,'server.mjs')],{cwd:root,windowsHide:true,detached:true,stdio:'ignore',env});
+  const log=openSync(join(dataDir,'server.log'),'a');  // 서버가 죽으면 이유가 여기에 남는다
+  backend=spawn('node',[join(root,'server.mjs')],{cwd:root,windowsHide:true,detached:true,stdio:['ignore',log,log],env});
   backend.once('error',error=>{startupError=error;});
   backend.unref();
   for(let attempt=0;attempt<32;attempt++){
@@ -112,14 +114,14 @@ async function startTools(){
   if(existsSync(join(resume,'scripts','career-workspace.mjs')) && !await answers('http://127.0.0.1:4343/')){
     const logDir=join(resume,'.career-workspace','automation'); mkdirSync(logDir,{recursive:true});
     const log=openSync(join(logDir,'server.log'),'a');
-    spawn('node',['scripts/career-workspace.mjs'],{cwd:resume,windowsHide:true,detached:true,stdio:['ignore',log,log]}).unref();
+    spawn('node',['scripts/career-workspace.mjs'],{cwd:resume,windowsHide:true,detached:true,stdio:['ignore',log,log]}).on('error',()=>{}).unref();
   }
   const queck=join(app.getPath('desktop'),'Queck');
   if(!existsSync(join(queck,'docker-compose.yml')) || await answers('http://localhost:8765/api/stages'))return;
   if(await exitCode('docker',['info'],queck)!==0){
     const docker=join(process.env.ProgramFiles||'C:\\Program Files','Docker','Docker','Docker Desktop.exe');
     if(process.platform!=='win32' || !existsSync(docker))return;
-    spawn(docker,[],{detached:true,stdio:'ignore'}).unref();
+    spawn(docker,[],{detached:true,stdio:'ignore'}).on('error',()=>{}).unref();
     for(let i=0;i<120 && await exitCode('docker',['info'],queck)!==0;i++)await delay(2000);
   }
   await exitCode('docker',['compose','up','-d'],queck);
@@ -129,6 +131,7 @@ if (!smoke && !app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance',()=>{if(window && !window.isDestroyed())window.focus();});
   app.on('before-quit',()=>{if(smoke&&backend?.connected)backend.disconnect();});
+  app.on('will-quit',()=>globalShortcut.unregisterAll());
   app.on('window-all-closed',()=>{if(process.platform!=='darwin' || smoke)app.quit();});
   app.on('activate',()=>{if(address && windows.size===0)window=openWindow(address,'작업실');});
   app.whenReady().then(async()=>{
@@ -140,6 +143,12 @@ else {
       callback({requestHeaders:details.requestHeaders});
     });
     window=openWindow(address,'작업실');
+    // 작업실 키트(QK-1415): 어디서든 Ctrl+Alt+K로 입력창만 있는 작은 창을 열고, 다시 누르면 닫는다.
+    if(!smoke)globalShortcut.register('CommandOrControl+Alt+K',()=>{
+      const kit=windows.get('작업실 키트');
+      if(kit?.isFocused())kit.close();
+      else openWindow(address+'kit','작업실 키트',{width:440,height:640,minWidth:360,minHeight:420,alwaysOnTop:true});
+    });
     window.webContents.session.setPermissionRequestHandler((contents,permission,callback,details)=>{
       callback(permission==='clipboard-sanitized-write' && details.isMainFrame && URL.parse(contents.getURL())?.origin===new URL(address).origin);
     });

@@ -8,7 +8,7 @@ import { once } from 'node:events';
 import { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createDesk, skillsIn, codexCommand, antigravityCommand, claudeCommand, createJudges, handoff, pickModel, parseAntigravityQuota, parseClaudeQuota, parseAntigravityModels, claudeAuthState } from '../server.mjs';
-import { parseJudgment, ruleJudgment, normalizeSettings, rankWorkers, basis, chooseVerifiedModel, nextAttempt } from '../orchestrator.mjs';
+import { parseJudgment, ruleJudgment, normalizeSettings, rankWorkers, basis, chooseVerifiedModel, nextAttempt, workerRules } from '../orchestrator.mjs';
 
 async function fixture(t, mode = 'success', options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'agent-desk-test-'));
@@ -176,6 +176,19 @@ test('화면의 CSP nonce는 요청마다 바뀌고 문서 스크립트와 일�
   }
   assert.notEqual(nonces[0],nonces[1]);
 });
+test('키트 화면은 본 화면과 같은 보안 헤더로 내려주고 같은 API로 작업을 맡긴다', async t => {
+  const f=await fixture(t);
+  const page=await fetch(`${f.base}/kit`);
+  const html=await page.text();
+  assert.equal(page.status,200);
+  assert.match(html,/<title>작업실 키트<\/title>/);
+  const nonce=page.headers.get('content-security-policy').match(/'nonce-([^']+)'/)[1];
+  assert.ok(html.includes(`<script nonce="${nonce}">`),'인라인 스크립트에 nonce가 붙는다');
+  assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+  assert.match(html,/api\('tasks',\{quick:true,auto:true,worker:'auto',request,project,check:'project'\}\)/);
+  assert.match(html,/\$\('report'\)\.textContent=/,'보고는 HTML이 아니라 글자로 넣는다');
+  assert.doesNotMatch(html,/innerHTML/);
+});
 test('작업실 이름과 파비콘을 같은 주소로 내려준다', async t => {
   const f=await fixture(t);
   const page=await fetch(f.base);
@@ -289,7 +302,7 @@ test('워커가 쓴 스킬을 실행마다 기록한다', async t => {
 });
 test('Claude Code 작업은 표준 입력을 읽고 최종 보고서와 승인 거부를 구분한다', async t => {
   const [, args] = claudeCommand();
-  assert.deepEqual(args.slice(-2),['--permission-mode','default']);
+  assert.deepEqual(args.slice(-2),['--permission-mode','acceptEdits'],'작업 폴더 안 수정만 자동 승인하고 셸·폴더 밖 접근은 막는다');
   assert.ok(args.includes('stream-json'));
   for (const [mode,status] of [['success','completed'],['claude-denied','failed']]) {
     const f = await fixture(t,mode);
@@ -299,8 +312,73 @@ test('Claude Code 작업은 표준 입력을 읽고 최종 보고서와 승인 �
     assert.equal(result.status,status);
     assert.match(result.logs,/Claude progress/);
     assert.match(readFileSync(join(f.project,'received.txt'),'utf8'),/작은 수정/);
-    if (status === 'failed') assert.equal(result.runs[0].workerStatus,'PERMISSION_DENIED');
+    if (status === 'failed') { assert.equal(result.runs[0].workerStatus,'PERMISSION_DENIED'); assert.match(result.logs,/승인되지 않은 도구 호출이 있습니다: Write/); }
   }
+});
+test('디자인 작업의 블록별 용도는 브리프에 들어가고, 일반 작업에는 받지 않는다', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'agent-desk-brief-')), copy = join(root, 'brief.json'), script = join(root, 'copy-brief.cjs');
+  writeFileSync(script, `require('fs').copyFileSync('brief.json', ${JSON.stringify(copy)})`);
+  const f = await fixture(t, 'success', { workerCommand: () => [process.execPath, [script, '--sandbox', 'workspace-write', '-C', root, '-']] }); // 디자인 모드가 Codex의 --sandbox·-C 값을 바꾼다.
+  const design = { eyebrow:'작업실', heading:'요청부터 검증까지', description:'', cta:'새 작업', background:'#ffffff', accent:'#000000', layout:'left' };
+  const wireframe = '헤드라인: 고객이 얻는 것 하나\n버튼: 바로 할 행동';
+  const made = await f.api('tasks', { title:'디자인 제안', request:'블록별 용도에 맞춰 시안을 다시 짜 주세요.', criteria:'제안 제출', design, check:'', wireframe });
+  assert.equal(made.status, 201);
+  await f.api(`tasks/${made.data.id}/run`, {});
+  const ran = await f.wait(made.data.id);
+  assert.ok(existsSync(copy), `${ran.status} ${ran.error} ${ran.logs.slice(-400)}`);
+  const brief = JSON.parse(readFileSync(copy, 'utf8'));
+  assert.equal(brief.wireframe, wireframe);
+  assert.match(brief.guidelines, /Wireframe: the human fixed the purpose of each block/);
+  assert.equal((await f.api('tasks', { title:'일반', project:f.project, request:'수정', criteria:'변경', check:'', wireframe })).status, 400);
+  assert.equal((await f.api('tasks', { title:'디자인', request:'수정', criteria:'제출', design, check:'', wireframe:'가'.repeat(801) })).status, 400);
+});
+test('요청에 꽥 이슈 번호가 있으면 원문을 워커 입력에 붙이고, 못 읽으면 건너뛴다', async t => {
+  const quack = (await import('node:http')).createServer((req, res) => {
+    if (req.url === '/api/items/7') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ title: '렌더러 교체', status: 'todo', body: '목적: 꽥 원문 본문', agent_body: '## 결정과 근거\nmarked 사용' })); }
+    else { res.writeHead(404); res.end(); }
+  }).listen(0, '127.0.0.1');
+  await once(quack, 'listening'); t.after(() => quack.close());
+  const f = await fixture(t, 'success', { quackUrl: `http://127.0.0.1:${quack.address().port}` });
+  const task = await f.create({ request: 'QK-7 진행하고 QK-8도 참고' });
+  await f.api(`tasks/${task.id}/run`, {});
+  const done = await f.wait(task.id);
+  const prompt = readFileSync(join(f.project, 'received.txt'), 'utf8');
+  assert.match(prompt, /\[꽥 QK-7\] 렌더러 교체 \(todo\)\n목적: 꽥 원문 본문\n## 결정과 근거\nmarked 사용/);
+  assert.doesNotMatch(prompt, /QK-8\]/);
+  assert.match(done.logs, /꽥 QK-7 원문을 입력에 붙였습니다/);
+  assert.match(done.logs, /꽥 QK-8을 읽지 못해 건너뜁니다: HTTP 404/);
+});
+test('레퍼런스 조사를 맡은 Claude 워커만 웹 검색을 허용받는다', async t => {
+  const f=await fixture(t,'success',{difficulty:async()=>({kind:'research',tier:'heavy',reason:'조사'})});
+  const task=await f.create({worker:'auto',auto:true,check:''});
+  let judged;
+  for(let i=0;i<500&&!judged?.auto?.tier;i++){await delay(20);judged=(await f.api('tasks')).data.find(x=>x.id===task.id)}
+  assert.equal(judged.worker,'claude');
+  await f.api(`tasks/${task.id}/run`,{});
+  for(let i=0;i<500&&!existsSync(join(f.project,'claude-args.json'));i++) await delay(20);
+  const args=JSON.parse(readFileSync(join(f.project,'claude-args.json'),'utf8'));
+  assert.deepEqual(args.slice(args.indexOf('--allowedTools'),args.indexOf('--allowedTools')+3),['--allowedTools','WebSearch','WebFetch']);
+  assert.ok(!args.includes('--mcp-config'),'조사 작업에는 브라우저 조작을 붙이지 않는다');
+  await f.wait(task.id);
+});
+test('화면 작업을 맡은 Claude 워커만 로컬 주소로 제한한 브라우저를 받는다', async t => {
+  const f=await fixture(t,'success',{difficulty:async()=>({kind:'ui',tier:'standard',reason:'화면'})});
+  const task=await f.create({worker:'claude',auto:true,check:''});
+  let judged;
+  for(let i=0;i<500&&!judged?.auto?.tier;i++){await delay(20);judged=(await f.api('tasks')).data.find(x=>x.id===task.id)}
+  assert.equal(judged.worker,'claude');
+  await f.api(`tasks/${task.id}/run`,{});
+  for(let i=0;i<500&&!existsSync(join(f.project,'claude-args.json'));i++) await delay(20);
+  const args=JSON.parse(readFileSync(join(f.project,'claude-args.json'),'utf8'));
+  const config=JSON.parse(args[args.indexOf('--mcp-config')+1]).mcpServers.agent_desk_browser;
+  assert.deepEqual(args.slice(args.indexOf('--allowedTools'),args.indexOf('--allowedTools')+2),['--allowedTools','mcp__agent_desk_browser']);
+  for (const flag of ['--headless','--isolated','--block-service-workers']) assert.ok(config.args.includes(flag),flag);
+  assert.equal(config.args[config.args.indexOf('--allowed-origins')+1],'http://localhost:*;http://127.0.0.1:*;https://localhost:*;https://127.0.0.1:*');
+  assert.equal(config.args[config.args.indexOf('--blocked-origins')+1],`http://127.0.0.1:${f.base.split(':').at(-1)};http://localhost:${f.base.split(':').at(-1)}`,'작업실 자신의 화면은 막는다');
+  const prompt=readFileSync(join(f.project,'received.txt'),'utf8');
+  assert.match(prompt,/agent_desk_browser 도구로 로컬 주소/);
+  assert.ok(prompt.includes(`작업실 자신의 화면(포트 ${f.base.split(':').at(-1)})은 일부러 막혀 있습니다`));
+  await f.wait(task.id);
 });
 test('등록·실행·검증·보고·영구 저장', async t => {
   const f=await fixture(t); const task=await f.create();
@@ -354,6 +432,13 @@ test('동시 실행 거부 및 프로세스 중단', async t => {
   assert.equal((await f.api('diagnostics',{})).status,409);
   assert.equal((await f.api(`tasks/${first.id}/stop`,{})).status,202);
   const stopped=await f.wait(first.id);assert.equal(stopped.status,'stopped');assert.ok(stopped.context);
+});
+test('판단을 기다리다 끊긴 대기 작업이 있어도 서버가 뜬다', async t => {
+  const f=await fixture(t);const task=await f.create();
+  const path=join(f.dataDir,'tasks.json');const saved=JSON.parse(readFileSync(path,'utf8'));saved[0].status='scheduled';delete saved[0].dispatch;writeFileSync(path,JSON.stringify(saved));
+  const restarted=createDesk({dataDir:f.dataDir});restarted.listen(0,'127.0.0.1');await once(restarted,'listening');await new Promise(r=>setImmediate(r));
+  assert.equal(restarted.listening,true);
+  const restored=JSON.parse(readFileSync(path,'utf8'))[0];assert.equal(restored.id,task.id);assert.equal(restored.status,'interrupted');restarted.close();
 });
 test('서버 재시작은 실행 중 작업을 확인 필요로 보존한다', async t => {
   const f=await fixture(t);const task=await f.create();
@@ -747,13 +832,27 @@ test('디스크 공간이 모자라면 새 실행을 대기열에 잡아 두고 
   assert.match(system.hold,/디스크/);assert.equal(system.waiting,1);assert.ok(Number.isFinite(system.cpu));
 });
 
-test('결과 보고 마크다운은 모든 글자를 이스케이프한 뒤 제목·목록·코드만 태그로 바꾼다',()=>{
+test('결과 보고 마크다운은 원시 HTML을 글자로 두고 http(s) 링크만 새 창 링크로 만든다',async()=>{
   const page=readFileSync(new URL('../index.html',import.meta.url),'utf8').replace(/\r\n/g,'\n');
-  const esc=page.match(/^const esc = .*$/m)[0],md=page.match(/^function md\(text\)\{[\s\S]*?\n\}$/m)[0];
-  const render=new Function(`${esc}\n${md}\nreturn md;`)();
-  const html=render('## 결과\n<img src=x onerror=alert(1)>\n- `a<b>` **굵게**\n```\n<script>x</script>\n```');
-  assert.equal(html,'<h4>결과</h4><p>&lt;img src=x onerror=alert(1)&gt;</p><ul><li><code>a&lt;b&gt;</code> <strong>굵게</strong></li></ul><pre><code>&lt;script&gt;x&lt;/script&gt;</code></pre>');
+  const esc=page.match(/^const esc = .*$/m)[0],block=page.match(/^const tone=[\s\S]*?^function md\(text\)\{[\s\S]*?\n\}$/m)[0];
+  // DOMPurify는 브라우저 DOM이 필요해 통과시키고, marked 단계에서 이미 안전한지 본다.
+  const render=new Function('marked','DOMPurify',`${esc}\n${block}\nreturn md;`)(await import('marked'),{sanitize:x=>x});
+  const html=render('## 결과\n<img src=x onerror=alert(1)>\n- `a<b>` **실패** [문서](https://example.com) [위험](javascript:alert(1))\n```\n<script>x</script>\n```\n\n| a | b |\n| - | - |\n| 1 | <b>2</b> |');
+  assert.equal(html,'<h4>결과</h4><p>&lt;img src=x onerror=alert(1)&gt;</p>\n<ul>\n<li><code>a&lt;b&gt;</code> <strong class="tone-bad">실패</strong> <a href="https://example.com" target="_blank" rel="noopener noreferrer">문서</a> 위험</li>\n</ul>\n<pre><code>&lt;script&gt;x&lt;/script&gt;\n</code></pre>\n<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>1</td>\n<td>&lt;b&gt;2&lt;/b&gt;</td>\n</tr>\n</tbody></table>\n');
+  assert.match(block,/const html=DOMPurify\.sanitize\(markdown\.parse\(/,'DOM에 넣기 전에 DOMPurify를 거친다');
+  assert.equal(render('머리말\n\n## 한 일\n고침\n\n## 검증\n**통과**'),'<p>머리말</p>\n<section class="report-part"><h4>한 일</h4><p>고침</p>\n</section><section class="report-part"><h4>검증</h4><p><strong class="tone-ok">통과</strong></p>\n</section>','출력 템플릿 섹션은 칸으로 나눈다');
+  assert.equal(render('## 하나뿐\n본문'),'<h4>하나뿐</h4><p>본문</p>\n','제목이 하나면 나누지 않는다');
   const logHtml=new Function(`${esc}\n${page.match(/^function logHtml\(text\)\{[\s\S]*?\n\}$/m)[0]}\nreturn logHtml;`)();
   assert.equal(logHtml('- 목록\ndiff --git a/x b/x\n@@ -1 +1 @@\n-<a>\n+b\n끝'),
     '- 목록\n<span class="log-dim">diff --git a/x b/x</span>\n<span class="log-dim">@@ -1 +1 @@</span>\n<span class="log-del">-&lt;a&gt;</span>\n<span class="log-add">+b</span>\n끝');
+});
+test('레퍼런스 조사는 저가 서브에이전트로 모으고 정해진 형식으로 보고한다', () => {
+  const judged=ruleJudgment({request:'마크다운 렌더러 오픈소스를 찾아 비교하고 레퍼런스로 정리',criteria:''});
+  assert.deepEqual([judged.kind,judged.tier],['research','heavy']);
+  assert.equal(normalizeSettings().strengths.research[0],'claude');
+  assert.equal(parseJudgment('{"kind":"research","tier":"heavy","reason":"도구 비교"}').kind,'research');
+  const research=workerRules('research'),fix=workerRules('fix');
+  assert.match(research.delegate,/서브에이전트/);assert.match(research.report,/## 가져올 점/);
+  assert.match(fix.delegate,/위임하지 마세요/);assert.match(fix.report,/## 한 일\n## 검증\n## 남은 일/);
+  assert.equal(ruleJudgment({request:'로그인 실패 원인 조사',criteria:''}).kind,'debug');
 });

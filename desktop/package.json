@@ -6,7 +6,8 @@
   "main": "main.mjs",
   "scripts": {
     "start": "electron .",
-    "package": "node package-app.mjs"
+    "package": "node package-app.mjs",
+    "sync": "node package-app.mjs --sync"
   },
   "devDependencies": {
     "@electron/packager": "20.3.1",

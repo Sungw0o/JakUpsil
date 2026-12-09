@@ -12,8 +12,11 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@playwright/mcp": "0.0.86",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
+    "dompurify": "3.5.1",
+    "marked": "18.1.1",
     "node-pty": "1.1.0"
   }
 }
