@@ -454,7 +454,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       pending.reason = result ? result.reason : run ? '판단 AI가 답하지 않아 규칙으로 판단했습니다.' : rules.reason;
       if (pick === 'worker') { const [top] = rankWorkers(pending.kind, config, tasks, task); setWorker(task, top.worker); pending.basis = basis(top); }
       pending.tried = [task.worker];
-      await applyTier(task, result?.tier || rules.tier);
+      // 레퍼런스 찾기는 판단 AI가 무겁게 봐도 가장 낮은 단계로 시작한다. 실패하면 자동 재시도가 단계를 올린다.
+      await applyTier(task, pending.kind === 'research' ? 'light' : result?.tier || rules.tier);
       touch(task);
     })().catch(() => {}).finally(() => judging.delete(task.id));
     judging.set(task.id, job);
@@ -662,20 +663,28 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       else if(!task.design) projectPath(task.project);
       const rules = workerRules(task.auto?.kind);
       const quack = task.design ? '' : await quackInput(task, `${task.request}\n${followUp}`);
-      // 화면 작업의 Claude 워커는 Playwright MCP로 로컬 개발 서버 화면을 직접 띄워 본다. 셸은 여전히 막혀 있어 서버를 직접 켜지는 못한다.
+      // 화면 작업의 Claude·Codex 워커는 Playwright MCP로 로컬 개발 서버 화면을 직접 띄워 본다. 셸은 여전히 막혀 있어 서버를 직접 켜지는 못한다.
       const browserCli = join(root, 'node_modules', '@playwright', 'mcp', 'cli.js');
       const useBrowser = useClaude && !task.design && task.auto?.kind === 'ui' && existsSync(browserCli);
+      const useCodexBrowser = !useAgy && !useClaude && !task.design && task.auto?.kind === 'ui' && existsSync(browserCli);
       const deskPort = server.address()?.port;
-      const browserNote = useBrowser ? `\nagent_desk_browser 도구로 로컬 주소(localhost·127.0.0.1)의 화면을 열어 결과를 직접 확인할 수 있습니다. 이미 실행 중인 개발 서버가 없으면 화면을 확인하지 못했다고 보고하세요.${deskPort ? ` 작업실 자신의 화면(포트 ${deskPort})은 일부러 막혀 있습니다.` : ''}` : '';
+      const browserNote = (useBrowser || useCodexBrowser) ? `\nagent_desk_browser 도구로 로컬 주소(localhost·127.0.0.1)의 화면을 열어 결과를 직접 확인할 수 있습니다. 이미 실행 중인 개발 서버가 없으면 화면을 확인하지 못했다고 보고하세요.${deskPort ? ` 작업실 자신의 화면(포트 ${deskPort})은 일부러 막혀 있습니다.` : ''}` : '';
       const prompt = task.design ? 'Use only the agent_desk_design MCP tools. Call read_design_brief, follow its requirements, then call submit_design_proposal with all seven fields. Do not use shell, access project files, or delegate. Keep the final reply short.' :
         `로컬 개발 작업을 수행하세요. 저장소 지침과 승인 정책을 준수하고 커밋·push·배포는 하지 마세요. ${rules.delegate} 기존 사용자 변경을 보존하세요.\n요청: ${task.request}\n완료 조건: ${task.criteria}\n노션 원문 링크(본문 자동 조회 없음): ${task.notionUrl || '없음'}${quack}${browserNote}\n${context}${followUp ? `\n추가 지시(완료 조건보다 우선): ${followUp}\n` : ''}\n${rules.report}`;
       const [command, args] = useAgy ? agyCommand() : useClaude ? clCommand() : workerCommand(taskPath(task), prompt);
       if (useClaude && !task.design && task.auto?.kind === 'research') args.push('--allowedTools', 'WebSearch', 'WebFetch');
+      // Codex 조사 작업은 --search를 exec 앞에 붙여 웹 검색 도구를 활성화한다.
+      if (!useAgy && !useClaude && !task.design && task.auto?.kind === 'research') {
+        const execIdx = args.indexOf('exec');
+        if (execIdx >= 0) args.splice(execIdx, 0, '--search');
+      }
       // allowed-origins는 공식 문서상 보안 경계가 아니고 리디렉션에는 적용되지 않는다. 격리 프로필·헤드리스와 함께 쓰는 보조 제한이다.
       // 작업실 자신의 화면은 막는다. 워커가 실행·프로젝트 반영 버튼을 누를 수 있기 때문이다(차단 목록이 허용 목록보다 먼저 적용).
-      if (useBrowser) args.push('--mcp-config', JSON.stringify({ mcpServers: { agent_desk_browser: { command: process.execPath, args: [browserCli, '--headless', '--isolated', '--block-service-workers',
+      const browserArgs = [browserCli, '--headless', '--isolated', '--block-service-workers',
         '--browser', process.platform === 'win32' ? 'msedge' : 'chrome', '--allowed-origins', 'http://localhost:*;http://127.0.0.1:*;https://localhost:*;https://127.0.0.1:*',
-        ...(deskPort ? ['--blocked-origins', `http://127.0.0.1:${deskPort};http://localhost:${deskPort}`] : [])] } } }), '--allowedTools', 'mcp__agent_desk_browser');
+        ...(deskPort ? ['--blocked-origins', `http://127.0.0.1:${deskPort};http://localhost:${deskPort}`] : [])];
+      if (useBrowser) args.push('--mcp-config', JSON.stringify({ mcpServers: { agent_desk_browser: { command: process.execPath, args: browserArgs } } }), '--allowedTools', 'mcp__agent_desk_browser');
+      if (useCodexBrowser) args.splice(-1, 0, '-c', `mcp_servers.agent_desk_browser={command=${JSON.stringify(process.execPath)},args=${JSON.stringify(browserArgs)}}`);
       if (reuse) {
         if (useAgy) args.push('--conversation',reuse);
         else if (useClaude) args.push('--resume',reuse);
@@ -792,6 +801,9 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           if (event.type === 'thread.started' && !task.design) task.threadId = sessionId(event.thread_id);
           if (event.type === 'item.completed' && event.item?.type === 'agent_message') {
             task.report = event.item.text; log(task, event.item.text + '\n');
+          } else if (event.item?.type === 'function_call_error') {
+            // ponytail: function_call_error 이벤트 구조는 실측 미확인. 알려진 MCP 실패 형식에 맞춰 이름만 추출한다.
+            log(task, `Codex: 도구 호출 실패: ${String(event.item?.name || '?').slice(0, 80)}\n`);
           } else if (event.item?.command) { skillsIn(event.item.command).forEach(useSkill); log(task, `${event.type}: ${event.item.command}\n${event.item.aggregated_output || ''}\n`); }
           else if (event.type === 'error' || event.type === 'turn.failed') { workerError = (workerError + JSON.stringify(event)).slice(-MAX_LOG); log(task, JSON.stringify(event) + '\n'); }
           else if (event.type === 'turn.completed') {

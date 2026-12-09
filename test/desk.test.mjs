@@ -32,6 +32,9 @@ async function fixture(t, mode = 'success', options = {}) {
         console.log(JSON.stringify({type:'thread.started',thread_id:'01234567-89ab-cdef-0123-456789abcdef'}));
         console.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:100,output_tokens:20}}));
       }
+      if (${JSON.stringify(mode)} === 'codex-args') {
+        fs.writeFileSync('codex-args.json',JSON.stringify(process.argv.slice(2)));
+      }
       if (${JSON.stringify(mode)} === 'first-run') fs.writeFileSync('FIRST_RUN.md',${JSON.stringify('# Agent Desk 첫 실행\n워커가 문서를 작성하고 검증 결과를 확인한다.\n')});
       fs.writeFileSync('sample.txt',${JSON.stringify(mode === 'bad-diff' ? 'after  \n' : 'after\n')});
       console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'변경 완료. 남은 일 없음.'}}));
@@ -68,7 +71,7 @@ async function fixture(t, mode = 'success', options = {}) {
     else emit({event:'result',result:{status:'SUCCESS',response:'Antigravity report'}});
   `);
   const limits = { cpu: 101, memory: 101, minFreeGb: 0, ...options.limits };
-  const server = createDesk({ dataDir, codexHome: join(root, 'codex'), workerCommand: () => [process.execPath, mode === 'session' ? [worker,'exec','-'] : [worker,'-']], agyCommand: () => [process.execPath, [agy]], clCommand: () => [process.execPath, [agy,'claude']], timeoutMs: mode === 'timeout' ? 30 : 5000, ...options, limits }); // 테스트는 실제 PC 부하로 실행이 보류되지 않게 한다.
+  const server = createDesk({ dataDir, codexHome: join(root, 'codex'), workerCommand: () => [process.execPath, (mode === 'session' || mode === 'codex-args') ? [worker,'exec','-'] : [worker,'-']], agyCommand: () => [process.execPath, [agy]], clCommand: () => [process.execPath, [agy,'claude']], timeoutMs: mode === 'timeout' ? 30 : 5000, ...options, limits }); // 테스트는 실제 PC 부하로 실행이 보류되지 않게 한다.
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(async () => {
     const tasks=(await api('tasks')).data;
@@ -354,6 +357,7 @@ test('레퍼런스 조사를 맡은 Claude 워커만 웹 검색을 허용받는�
   let judged;
   for(let i=0;i<500&&!judged?.auto?.tier;i++){await delay(20);judged=(await f.api('tasks')).data.find(x=>x.id===task.id)}
   assert.equal(judged.worker,'claude');
+  assert.deepEqual([judged.auto.tier,judged.model],['light','haiku'],'판단 AI가 heavy라고 해도 가장 낮은 모델로 시작한다');
   await f.api(`tasks/${task.id}/run`,{});
   for(let i=0;i<500&&!existsSync(join(f.project,'claude-args.json'));i++) await delay(20);
   const args=JSON.parse(readFileSync(join(f.project,'claude-args.json'),'utf8'));
@@ -378,6 +382,37 @@ test('화면 작업을 맡은 Claude 워커만 로컬 주소로 제한한 브라
   const prompt=readFileSync(join(f.project,'received.txt'),'utf8');
   assert.match(prompt,/agent_desk_browser 도구로 로컬 주소/);
   assert.ok(prompt.includes(`작업실 자신의 화면(포트 ${f.base.split(':').at(-1)})은 일부러 막혀 있습니다`));
+  await f.wait(task.id);
+});
+test('레퍼런스 조사를 맡은 Codex 워커에 --search가 붙는다', async t => {
+  const f=await fixture(t,'codex-args',{difficulty:async()=>({kind:'research',tier:'light',reason:'조사'})});
+  const task=await f.create({worker:'codex',auto:true,check:''});
+  let judged;
+  for(let i=0;i<500&&!judged?.auto?.tier;i++){await delay(20);judged=(await f.api('tasks')).data.find(x=>x.id===task.id)}
+  await f.api(`tasks/${task.id}/run`,{});
+  for(let i=0;i<500&&!existsSync(join(f.project,'codex-args.json'));i++) await delay(20);
+  const args=JSON.parse(readFileSync(join(f.project,'codex-args.json'),'utf8'));
+  const execIdx=args.indexOf('exec');
+  assert.ok(execIdx>0,'exec가 args에 있어야 한다');
+  assert.ok(args.indexOf('--search')<execIdx,'--search는 exec 앞에 있어야 한다');
+  assert.ok(!args.some(a=>a.includes('mcp_servers.agent_desk_browser')),'조사 작업에는 브라우저를 붙이지 않는다');
+  await f.wait(task.id);
+});
+test('화면 작업을 맡은 Codex 워커에 로컬 주소 브라우저 MCP가 붙는다', async t => {
+  const f=await fixture(t,'codex-args',{difficulty:async()=>({kind:'ui',tier:'standard',reason:'화면'})});
+  const task=await f.create({worker:'codex',auto:true,check:''});
+  let judged;
+  for(let i=0;i<500&&!judged?.auto?.tier;i++){await delay(20);judged=(await f.api('tasks')).data.find(x=>x.id===task.id)}
+  await f.api(`tasks/${task.id}/run`,{});
+  for(let i=0;i<500&&!existsSync(join(f.project,'codex-args.json'));i++) await delay(20);
+  const args=JSON.parse(readFileSync(join(f.project,'codex-args.json'),'utf8'));
+  const mcpIdx=args.indexOf('-c');
+  assert.ok(mcpIdx>=0,'-c가 args에 있어야 한다');
+  assert.match(args[mcpIdx+1],/mcp_servers\.agent_desk_browser/,'MCP browser config가 붙어야 한다');
+  for (const flag of ['--headless','--isolated','--block-service-workers']) assert.match(args[mcpIdx+1],new RegExp(flag),flag);
+  assert.match(args[mcpIdx+1],/--allowed-origins/,'allowed-origins가 있어야 한다');
+  const prompt=readFileSync(join(f.project,'received.txt'),'utf8');
+  assert.match(prompt,/agent_desk_browser 도구로 로컬 주소/);
   await f.wait(task.id);
 });
 test('등록·실행·검증·보고·영구 저장', async t => {
@@ -846,13 +881,13 @@ test('결과 보고 마크다운은 원시 HTML을 글자로 두고 http(s) 링�
   assert.equal(logHtml('- 목록\ndiff --git a/x b/x\n@@ -1 +1 @@\n-<a>\n+b\n끝'),
     '- 목록\n<span class="log-dim">diff --git a/x b/x</span>\n<span class="log-dim">@@ -1 +1 @@</span>\n<span class="log-del">-&lt;a&gt;</span>\n<span class="log-add">+b</span>\n끝');
 });
-test('레퍼런스 조사는 저가 서브에이전트로 모으고 정해진 형식으로 보고한다', () => {
+test('레퍼런스 조사는 가장 낮은 단계에서 관련 스킬과 저가 서브에이전트로 모으고 정해진 형식으로 보고한다', () => {
   const judged=ruleJudgment({request:'마크다운 렌더러 오픈소스를 찾아 비교하고 레퍼런스로 정리',criteria:''});
-  assert.deepEqual([judged.kind,judged.tier],['research','heavy']);
+  assert.deepEqual([judged.kind,judged.tier],['research','light']);
   assert.equal(normalizeSettings().strengths.research[0],'claude');
   assert.equal(parseJudgment('{"kind":"research","tier":"heavy","reason":"도구 비교"}').kind,'research');
   const research=workerRules('research'),fix=workerRules('fix');
-  assert.match(research.delegate,/서브에이전트/);assert.match(research.report,/## 가져올 점/);
+  assert.match(research.delegate,/서브에이전트/);assert.match(research.delegate,/스킬.*먼저 불러/);assert.match(research.report,/## 가져올 점/);
   assert.match(fix.delegate,/위임하지 마세요/);assert.match(fix.report,/## 한 일\n## 검증\n## 남은 일/);
   assert.equal(ruleJudgment({request:'로그인 실패 원인 조사',criteria:''}).kind,'debug');
 });
