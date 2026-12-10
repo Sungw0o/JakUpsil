@@ -59,6 +59,9 @@ async function fixture(t, mode = 'success', options = {}) {
     const message = JSON.parse(input);
     if (message.event !== 'user') process.exit(2);
     fs.writeFileSync('received.txt', message.message.content);
+    if (${JSON.stringify(mode)} === 'agy-args') {
+      fs.writeFileSync('agy-args.json', JSON.stringify(process.argv.slice(2)));
+    }
     if (${JSON.stringify(mode)} === 'agy-context') {
       emit({event:'init',conversation_id:'01234567-89ab-cdef-0123-456789abcdef'});
       emit({event:'step_update',step_update:{step_type:'agent_response',state:'DONE',usage:{input_tokens:12000,cache_read_tokens:0}}});
@@ -414,6 +417,23 @@ test('화면 작업을 맡은 Codex 워커에 로컬 주소 브라우저 MCP가 
   const prompt=readFileSync(join(f.project,'received.txt'),'utf8');
   assert.match(prompt,/agent_desk_browser 도구로 로컬 주소/);
   await f.wait(task.id);
+});
+test('화면 작업을 맡은 Antigravity 워커에 워크트리 브라우저 MCP가 붙고 실행 뒤 정리된다', async t => {
+  const f=await fixture(t,'agy-args',{difficulty:async()=>({kind:'ui',tier:'standard',reason:'화면'})});
+  assert.equal(spawnSync('git',['-C',f.project,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-m','base'],{windowsHide:true}).status,0,'첫 커밋 필요');
+  const task=await f.create({worker:'antigravity',auto:true,isolate:true,check:''});
+  let judged;
+  for(let i=0;i<500&&!judged?.auto?.tier;i++){await delay(20);judged=(await f.api('tasks')).data.find(x=>x.id===task.id)}
+  await f.api(`tasks/${task.id}/run`,{});
+  const done=await f.wait(task.id);
+  assert.ok(done.worktree,'워크트리가 있어야 한다');
+  const args=JSON.parse(readFileSync(join(done.worktree,'agy-args.json'),'utf8'));
+  const settingsIdx=args.indexOf('--settings');
+  assert.ok(settingsIdx>=0,'--settings가 args에 있어야 한다');
+  assert.deepEqual(JSON.parse(args[settingsIdx+1]).permissions.allow,['mcp(agent_desk_browser/*)'],'브라우저 MCP만 허용해야 한다');
+  assert.ok(!existsSync(join(done.worktree,'.agents','mcp_config.json')),'실행 뒤 MCP 설정 파일이 정리돼야 한다');
+  const prompt=readFileSync(join(done.worktree,'received.txt'),'utf8');
+  assert.match(prompt,/agent_desk_browser 도구로 로컬 주소/);
 });
 test('등록·실행·검증·보고·영구 저장', async t => {
   const f=await fixture(t); const task=await f.create();

@@ -655,6 +655,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     const expectsResult = useAgy || useClaude;
     let designDir;
     let designCwd;
+    let agyBrowserMcpDir;
     log(task, `\n── 실행 ${run.number} · ${now()} ──\n`);
     if (followUp) log(task, `추가 지시: ${followUp}\n`);
     if (crowded) log(task, '세션 컨텍스트가 많이 찼거나 같은 세션을 오래 이어 와서 인수인계로 새 세션에서 시작합니다.\n');
@@ -667,8 +668,10 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       const browserCli = join(root, 'node_modules', '@playwright', 'mcp', 'cli.js');
       const useBrowser = useClaude && !task.design && task.auto?.kind === 'ui' && existsSync(browserCli);
       const useCodexBrowser = !useAgy && !useClaude && !task.design && task.auto?.kind === 'ui' && existsSync(browserCli);
+      // Antigravity 화면 작업은 워크트리가 있을 때만 브라우저 MCP를 붙인다. 프로젝트 폴더를 .agents로 오염시키지 않기 위해.
+      const useAgyBrowser = useAgy && !task.design && task.auto?.kind === 'ui' && existsSync(browserCli) && !!task.worktree;
       const deskPort = server.address()?.port;
-      const browserNote = (useBrowser || useCodexBrowser) ? `\nagent_desk_browser 도구로 로컬 주소(localhost·127.0.0.1)의 화면을 열어 결과를 직접 확인할 수 있습니다. 이미 실행 중인 개발 서버가 없으면 화면을 확인하지 못했다고 보고하세요.${deskPort ? ` 작업실 자신의 화면(포트 ${deskPort})은 일부러 막혀 있습니다.` : ''}` : '';
+      const browserNote = (useBrowser || useCodexBrowser || useAgyBrowser) ? `\nagent_desk_browser 도구로 로컬 주소(localhost·127.0.0.1)의 화면을 열어 결과를 직접 확인할 수 있습니다. 이미 실행 중인 개발 서버가 없으면 화면을 확인하지 못했다고 보고하세요.${deskPort ? ` 작업실 자신의 화면(포트 ${deskPort})은 일부러 막혀 있습니다.` : ''}` : '';
       const prompt = task.design ? 'Use only the agent_desk_design MCP tools. Call read_design_brief, follow its requirements, then call submit_design_proposal with all seven fields. Do not use shell, access project files, or delegate. Keep the final reply short.' :
         `로컬 개발 작업을 수행하세요. 저장소 지침과 승인 정책을 준수하고 커밋·push·배포는 하지 마세요. ${rules.delegate} 기존 사용자 변경을 보존하세요.\n요청: ${task.request}\n완료 조건: ${task.criteria}\n노션 원문 링크(본문 자동 조회 없음): ${task.notionUrl || '없음'}${quack}${browserNote}\n${context}${followUp ? `\n추가 지시(완료 조건보다 우선): ${followUp}\n` : ''}\n${rules.report}`;
       const [command, args] = useAgy ? agyCommand() : useClaude ? clCommand() : workerCommand(taskPath(task), prompt);
@@ -685,6 +688,12 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         ...(deskPort ? ['--blocked-origins', `http://127.0.0.1:${deskPort};http://localhost:${deskPort}`] : [])];
       if (useBrowser) args.push('--mcp-config', JSON.stringify({ mcpServers: { agent_desk_browser: { command: process.execPath, args: browserArgs } } }), '--allowedTools', 'mcp__agent_desk_browser');
       if (useCodexBrowser) args.splice(-1, 0, '-c', `mcp_servers.agent_desk_browser={command=${JSON.stringify(process.execPath)},args=${JSON.stringify(browserArgs)}}`);
+      if (useAgyBrowser) {
+        agyBrowserMcpDir = join(task.worktree, '.agents');
+        mkdirSync(agyBrowserMcpDir, { recursive: true });
+        writeFileSync(join(agyBrowserMcpDir, 'mcp_config.json'), JSON.stringify({ mcpServers: { agent_desk_browser: { command: process.execPath, args: browserArgs } } }), 'utf8');
+        args.push('--settings', JSON.stringify({ permissions: { allow: ['mcp(agent_desk_browser/*)'] } }));
+      }
       if (reuse) {
         if (useAgy) args.push('--conversation',reuse);
         else if (useClaude) args.push('--resume',reuse);
@@ -869,6 +878,12 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           if (useAgy) rmdirSync(join(designDir,'.agents'));
           rmdirSync(designDir);
         } catch { console.warn('디자인 작업 임시 폴더를 정리하지 못했습니다.'); }
+      }
+      if (agyBrowserMcpDir) {
+        try {
+          rmSync(join(agyBrowserMcpDir, 'mcp_config.json'), { force: true });
+          try { rmdirSync(agyBrowserMcpDir); } catch {}
+        } catch { console.warn('Antigravity 브라우저 MCP 임시 파일을 정리하지 못했습니다.'); }
       }
       if (!task.design && (!task.isolate || task.worktree)) changes(task);
       run.finishedAt = now();
