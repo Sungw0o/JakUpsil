@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createDesk, skillsIn, codexCommand, antigravityCommand, claudeCommand, createJudges, handoff, pickModel, parseAntigravityQuota, parseClaudeQuota, parseAntigravityModels, claudeAuthState } from '../server.mjs';
+import { createDesk, grantAll, skillsIn, codexCommand, antigravityCommand, claudeCommand, createJudges, handoff, pickModel, parseAntigravityQuota, parseClaudeQuota, parseAntigravityModels, claudeAuthState } from '../server.mjs';
 import { parseJudgment, ruleJudgment, normalizeSettings, rankWorkers, basis, chooseVerifiedModel, nextAttempt, workerRules } from '../orchestrator.mjs';
 
 async function fixture(t, mode = 'success', options = {}) {
@@ -741,6 +741,18 @@ test('자동 작업은 단계를 올리고 다른 워커에게 넘기며 변경 
   assert.equal((await f.api('orchestrator',{judge:'gpt'},{},'PATCH')).status,400);
   assert.equal((await f.api('orchestrator',{judge:'antigravity'},{},'PATCH')).data.judge,'antigravity');
   assert.equal(JSON.parse(readFileSync(join(f.dataDir,'orchestrator.json'),'utf8')).judge,'antigravity');
+  assert.equal((await f.api('orchestrator')).data.fullAccess,false,'모든 권한 승인은 기본으로 꺼져 있다');
+  assert.equal((await f.api('orchestrator',{fullAccess:'yes'},{},'PATCH')).status,400);
+  const granted=(await f.api('orchestrator',{fullAccess:true},{},'PATCH')).data;
+  assert.equal(granted.fullAccess,true);assert.equal(granted.judge,'antigravity','다른 설정은 그대로 둔다');
+});
+
+test('모든 권한 승인은 워커마다 승인·샌드박스 제한을 푼다', () => {
+  assert.deepEqual(grantAll(['--print','--permission-mode','acceptEdits'],'claude'),['--print','--permission-mode','bypassPermissions']);
+  const agy=grantAll(['--mode','default','--sandbox','--disable-slash-commands'],'antigravity');
+  assert.ok(!agy.includes('--sandbox'));assert.ok(agy.includes('--dangerously-skip-permissions'));
+  assert.deepEqual(grantAll(['exec','--sandbox','workspace-write','-'],'codex'),['exec','--sandbox','danger-full-access','-']);
+  assert.deepEqual(grantAll(['exec','resume','-c','sandbox_mode="workspace-write"','-'],'codex'),['exec','resume','-c','sandbox_mode="danger-full-access"','-']);
 });
 
 test('워커 점수에는 같은 프로젝트와 검증 방식의 첫 검증 기록이 들어간다', () => {

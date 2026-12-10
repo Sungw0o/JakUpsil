@@ -39,7 +39,7 @@ export function normalizeSettings(value = {}) {
     const listed = Array.isArray(value.strengths?.[kind]) ? value.strengths[kind].filter(worker => workers.includes(worker)) : [];
     return [kind, [...new Set([...listed, ...defaultStrengths[kind]])]];
   }));
-  return { judge: judges.includes(value.judge) ? value.judge : 'claude', strengths };
+  return { judge: judges.includes(value.judge) ? value.judge : 'claude', strengths, fullAccess: value.fullAccess === true };
 }
 
 export function judgePrompt(task) {

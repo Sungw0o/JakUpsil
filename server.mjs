@@ -332,6 +332,14 @@ export function antigravityCommand() {
   return [command, ['--input-format', 'stream-json', '--output-format', 'stream-json', '--mode', 'default', '--sandbox', '--disable-slash-commands']];
 }
 
+// 모든 권한 승인(사용자 설정): 셸·네트워크·작업 폴더 밖 쓰기까지 묻지 않고 허용한다. 디자인 작업에는 쓰지 않는다.
+export function grantAll(args, worker) {
+  if (worker === 'claude') { const i = args.indexOf('--permission-mode'); if (i >= 0) args[i + 1] = 'bypassPermissions'; }
+  else if (worker === 'antigravity') { const i = args.indexOf('--sandbox'); if (i >= 0) args.splice(i, 1); args.push('--dangerously-skip-permissions'); }
+  else args.forEach((arg, i) => { if (arg === 'workspace-write') args[i] = 'danger-full-access'; else if (arg === 'sandbox_mode="workspace-write"') args[i] = 'sandbox_mode="danger-full-access"'; });
+  return args;
+}
+
 export function claudeCommand() {
   const installed = join(process.env.USERPROFILE || '', '.local', 'bin', 'claude.exe');
   const command = process.platform === 'win32' && existsSync(installed) ? installed : 'claude';
@@ -671,7 +679,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       // Antigravity 화면 작업은 워크트리가 있을 때만 브라우저 MCP를 붙인다. 프로젝트 폴더를 .agents로 오염시키지 않기 위해.
       const useAgyBrowser = useAgy && !task.design && task.auto?.kind === 'ui' && existsSync(browserCli) && !!task.worktree;
       const deskPort = server.address()?.port;
-      const browserNote = (useBrowser || useCodexBrowser || useAgyBrowser) ? `\nagent_desk_browser 도구로 로컬 주소(localhost·127.0.0.1)의 화면을 열어 결과를 직접 확인할 수 있습니다. 이미 실행 중인 개발 서버가 없으면 화면을 확인하지 못했다고 보고하세요.${deskPort ? ` 작업실 자신의 화면(포트 ${deskPort})은 일부러 막혀 있습니다.` : ''}` : '';
+      const browserNote = (useBrowser || useCodexBrowser || useAgyBrowser) ? `\nagent_desk_browser 도구로 로컬 주소(localhost·127.0.0.1)의 화면을 열어 결과를 직접 확인할 수 있습니다. 화면 확인은 이 MCP 서버의 browser_navigate·browser_snapshot 도구로 하고, Computer Use·Browser Use 같은 다른 화면 조작 플러그인은 쓰지 마세요. 이미 실행 중인 개발 서버가 없으면 화면을 확인하지 못했다고 보고하세요.${deskPort ? ` 작업실 자신의 화면(포트 ${deskPort})은 일부러 막혀 있습니다.` : ''}` : '';
       const prompt = task.design ? 'Use only the agent_desk_design MCP tools. Call read_design_brief, follow its requirements, then call submit_design_proposal with all seven fields. Do not use shell, access project files, or delegate. Keep the final reply short.' :
         `로컬 개발 작업을 수행하세요. 저장소 지침과 승인 정책을 준수하고 커밋·push·배포는 하지 마세요. ${rules.delegate} 기존 사용자 변경을 보존하세요.\n요청: ${task.request}\n완료 조건: ${task.criteria}\n노션 원문 링크(본문 자동 조회 없음): ${task.notionUrl || '없음'}${quack}${browserNote}\n${context}${followUp ? `\n추가 지시(완료 조건보다 우선): ${followUp}\n` : ''}\n${rules.report}`;
       const [command, args] = useAgy ? agyCommand() : useClaude ? clCommand() : workerCommand(taskPath(task), prompt);
@@ -717,6 +725,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         else if(!useAgy)args.splice(-1,0,'-c',`model_reasoning_effort="${task.effort}"`);
       }
       if (task.fast && !useAgy && !useClaude) args.splice(-1,0,'-c','service_tier="fast"');
+      if (!task.design && settings().fullAccess) grantAll(args, useAgy ? 'antigravity' : useClaude ? 'claude' : 'codex');
       if (task.design) {
         designDir = mkdtempSync(join(tmpdir(),'agent-desk-design-mcp-'));
         designCwd = designDir;
@@ -1118,10 +1127,11 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       if (url.pathname === '/api/orchestrator' && req.method === 'GET') return json(res, 200, { ...settings(), kinds, readable: readSettings() !== null, file: settingsFile });
       if (url.pathname === '/api/orchestrator' && req.method === 'PATCH') {
         const data = await body(req);
-        if (!judgeNames.includes(data.judge)) throw fail(400, '판단 AI를 확인하세요.');
+        if (data.judge !== undefined && !judgeNames.includes(data.judge)) throw fail(400, '판단 AI를 확인하세요.');
+        if (data.fullAccess !== undefined && typeof data.fullAccess !== 'boolean') throw fail(400, '모든 권한 승인 값을 확인하세요.');
         const current = readSettings();
         if (!current) throw fail(409, 'orchestrator.json을 읽지 못해 바꾸지 않았습니다. 파일의 JSON 형식을 고치세요.');
-        writeSettings({ ...current, judge: data.judge });
+        writeSettings({ ...current, ...(data.judge !== undefined ? { judge: data.judge } : {}), ...(data.fullAccess !== undefined ? { fullAccess: data.fullAccess } : {}) });
         return json(res, 200, { ...readSettings(), kinds, readable: true, file: settingsFile });
       }
       const patchMatch = url.pathname.match(new RegExp('^/api/tasks/([a-f0-9-]+)$'));
