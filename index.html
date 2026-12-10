@@ -74,12 +74,15 @@ textarea {resize:vertical;min-height:96px}
 .stat-review {width:0;height:0;border-left:4.5px solid transparent;border-right:4.5px solid transparent;border-bottom:8px solid currentColor}
 .top-right {font-size:12px}
 .top-right button {min-height:40px;padding:6px 11px}
-#winter,#theme {width:40px;padding:0;display:grid;place-items:center}
+#winter,#theme,#guideButton {width:40px;padding:0;display:grid;place-items:center}
 #connection {color:var(--muted);margin-right:4px;white-space:nowrap}
 .layout {display:grid;grid-template-columns:284px minmax(0,1fr);min-height:calc(100dvh - var(--bar-height))}
 .task-list,.context-panel {background:var(--sidebar)}
 .task-list {display:flex;flex-direction:column;border-right:1px solid var(--line);min-width:0;min-height:0}
-.tools {display:grid;gap:4px;border-bottom:1px solid var(--line);padding:10px 12px 12px}
+.tools {display:flex;gap:4px;border-bottom:1px solid var(--line);padding:10px 12px}
+.tools > a {grid-template-columns:24px!important;justify-content:center;flex:0 1 44px;min-width:0;padding:9px 0!important}
+.top-status:not(:has([data-active=true])) {display:none}
+.workspace-name,.status-pill[data-active=false],#connection:empty {display:none}
 .tools > a {display:grid;grid-template-columns:24px minmax(0,1fr) 14px;align-items:center;gap:10px;min-height:40px;padding:7px 9px;border-radius:10px;color:var(--text);text-decoration:none;font-size:13px;font-weight:500}
 .tool-mark {display:block;width:24px;height:24px}
 @media (hover:hover) and (pointer:fine) {.tools a:hover {background:var(--hover);color:var(--text)}}
@@ -89,14 +92,14 @@ textarea {resize:vertical;min-height:96px}
 .list-heading h2 {font-size:14px;font-weight:700}
 .agent-workspace {display:flex;flex-direction:column;min-width:0;min-height:0}
 .agent-workspace > .detail {flex:1;min-height:0}
-.quick {margin:0 clamp(14px,3vw,36px) 16px}
+.quick {margin:0 clamp(14px,3vw,36px) 16px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
 /* 입력창은 대화 스크롤 영역 바깥 아래 칸에 고정되어 대화 내용을 절대 덮지 않는다. */
 .agent-workspace > .quick {flex:none;position:relative;z-index:2;margin:10px clamp(14px,3vw,36px) 16px}
 /* 한 덩어리 입력창: 위는 할 일, 아래 줄은 폴더·자세히(모델/세부설정)·보내기. */
-#quickRequest {width:100%;min-height:44px;padding:6px 8px;border:0;background:transparent;box-shadow:none;font-size:16px;line-height:1.45}
+#quickRequest {flex:1 1 200px;width:auto;min-width:0;min-height:44px;padding:6px 8px;border:0;background:transparent;box-shadow:none;font-size:16px;line-height:1.45}
 #quickRequest:focus-visible {outline:none}
 .quick:has(#quickRequest:focus-visible) {outline:2px solid var(--focus);outline-offset:2px}
-.quick-options {display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap}
+.quick-options {display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-inline-start:auto}
 .quick select {width:auto;min-width:0;max-width:min(260px,100%);min-height:40px;padding:6px 10px;border-color:transparent;border-radius:999px;background-color:transparent;color:var(--muted);font-size:13px;field-sizing:content}
 .quick-more {position:relative}
 .quick-more > summary {list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:5px;min-height:40px;padding:6px 11px;border-radius:999px;color:var(--muted);font-size:13px;user-select:none}
@@ -122,9 +125,6 @@ textarea {resize:vertical;min-height:96px}
 .msg-meta {margin-top:10px;font-size:12px;color:var(--muted)}
 .msg-note {align-self:center;font-size:12px;color:var(--muted)}
 .chat .thinking {margin:0}
-.msg-pick {align-self:stretch;padding:9px 14px;border-left:2px solid var(--focus);font-size:13px;line-height:1.5;color:var(--muted);background:color-mix(in srgb,var(--focus) 5%,transparent);border-radius:0 10px 10px 0}
-.msg-pick-title {color:var(--text);margin-bottom:2px}
-.msg-pick-title b {font-weight:600;margin-inline-start:6px}
 .msg-skills {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:var(--muted)}
 .skill {padding:2px 8px;border:1px solid var(--line);border-radius:999px;color:var(--text);font-family:var(--font-mono)}
 /* 지난 실행은 한 줄로 접어 두고, 지금 실행만 펼쳐 둔다. */
@@ -168,7 +168,7 @@ textarea {resize:vertical;min-height:96px}
 .thinking-time {margin-inline-start:8px;font-size:13px;font-weight:500;color:var(--info);font-variant-numeric:tabular-nums}
 .thinking-detail {margin-top:4px;font-size:14px;line-height:1.5;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 @media (prefers-reduced-motion:reduce) {.thinking-dots i {animation:none;opacity:.85}}
-.quick-target {display:flex;align-items:center;gap:4px;margin:-4px -4px 4px 6px;font-size:13px;color:var(--muted)}
+.quick-target {display:flex;align-items:center;gap:4px;margin-inline-start:6px;font-size:13px;color:var(--muted)}
 .quick-target-text {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .quick-target b {color:var(--text);font-weight:600}
 #quickRequest:disabled {cursor:not-allowed}
@@ -282,7 +282,6 @@ label small {margin-left:6px}
   .layout {grid-template-columns:224px minmax(0,1fr)}
 }
 @media (max-width:760px) {
-  :root {--bar-height:108px}
   .top {flex-wrap:wrap;padding:8px 12px;gap:8px}
   .top-status {order:3;width:100%;justify-content:flex-start}
 }
@@ -361,16 +360,16 @@ label small {margin-left:6px}
    키보드 포커스·패널 열림·자원 경고 중에는 계속 보인다. 터치 화면은 늘 보인다. */
 @media (hover:hover) and (pointer:fine) {
   :root {--usage-h:0px}
-  :root:has(.usage-bar .system-mark:not([data-level=ok])) {--usage-h:var(--usage-real,52px)}
+  :root:has(.usage-bar .system-mark:is([data-level=bad],[data-level=hold])) {--usage-h:var(--usage-real,52px)}
   .usage-bar {position:fixed;inset-inline:0;transform:translateY(100%);transition:transform 160ms cubic-bezier(0.23,1,0.32,1)}
   .usage-bar::before {content:'';position:absolute;inset-inline:0;bottom:100%;height:14px}
-  .usage-bar:hover,.usage-bar:focus-within,.usage-bar:has(details[open]),.usage-bar:has(.system-mark:not([data-level=ok])) {transform:none;transition-duration:220ms}
+  .usage-bar:hover,.usage-bar:focus-within,.usage-bar:has(details[open]),.usage-bar:has(.system-mark:is([data-level=bad],[data-level=hold])) {transform:none;transition-duration:220ms}
   /* 막대가 올라오면 입력창도 그만큼 비켜 올라가 보내기 버튼이 가려지지 않는다. */
   .agent-workspace > .quick {transition:transform 160ms cubic-bezier(0.23,1,0.32,1)}
   :root:has(.usage-bar:hover) .agent-workspace > .quick,
   :root:has(.usage-bar:focus-within) .agent-workspace > .quick,
   :root:has(.usage-bar details[open]) .agent-workspace > .quick {transform:translateY(-54px);transition-duration:220ms}
-  :root:has(.usage-bar .system-mark:not([data-level=ok])) .agent-workspace > .quick {transform:none}
+  :root:has(.usage-bar .system-mark:is([data-level=bad],[data-level=hold])) .agent-workspace > .quick {transform:none}
 }
 @media (prefers-reduced-motion:reduce) {.usage-bar,.agent-workspace > .quick {transition:none}}
 @media (max-width:640px) {.usage-bar {position:relative;transform:none}}
@@ -405,9 +404,6 @@ label small {margin-left:6px}
 .fold > summary::-webkit-details-marker {display:none}
 .side-fold > summary,.search-fold > summary {list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;min-height:40px;padding:0 12px;font-size:12px;color:var(--muted)}
 .side-fold > summary::-webkit-details-marker,.search-fold > summary::-webkit-details-marker {display:none}
-.side-fold > summary::after {content:'▸'}.side-fold[open] > summary::after {content:'▾'}
-.side-fold {border-bottom:1px solid var(--line)}
-.side-fold .tools {border-bottom:0;padding-top:0}
 .search-fold > summary {padding:0;min-height:40px}
 .search-fold > summary::after {content:'▸'}.search-fold[open] > summary::after {content:'▾'}
 .request-fold > summary {gap:10px;justify-content:flex-start;min-height:40px;margin-bottom:4px}
@@ -511,7 +507,7 @@ dialog {background:var(--glass);backdrop-filter:var(--blur);border-radius:24px;p
 dialog::backdrop {backdrop-filter:blur(3px)}
 .usage-panel {background:var(--glass);backdrop-filter:var(--blur);border-radius:18px}
 #toast {background:var(--glass);backdrop-filter:var(--blur);border-radius:999px;padding:10px 18px}
-.quick {position:relative;padding:12px;border:1px solid transparent;border-radius:22px;background:linear-gradient(var(--glass),var(--glass)) padding-box,var(--rim) border-box;box-shadow:0 18px 48px var(--shadow)}
+.quick {position:relative;padding:8px 8px 8px 12px;border:1px solid transparent;border-radius:22px;background:linear-gradient(var(--glass),var(--glass)) padding-box,var(--rim) border-box;box-shadow:0 18px 48px var(--shadow)}
 .quick::before {content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(120% 80% at 100% 0,rgb(255 255 255 / .07),transparent 55%)}
 /* 겨울 테마에서는 입력창 윗변에 눈이 소복이 쌓인다. 주기가 다른 두 줄의 둔덕을 겹쳐 고르지 않게 보인다. */
 :root[data-season=winter] .quick::after {content:"";position:absolute;inset-inline:20px;top:-5px;height:8px;pointer-events:none;opacity:.92;
@@ -558,32 +554,30 @@ dialog::backdrop {backdrop-filter:blur(3px)}
     <button type="button" class="status-pill" id="statWaitingBtn" data-stat="waiting" data-active="false"><span class="stat-icon stat-wait" aria-hidden="true"></span><span>대기</span><strong id="statWaiting">0</strong></button>
     <button type="button" class="status-pill" id="statReviewBtn" data-stat="review" data-active="false"><span class="stat-icon stat-review" aria-hidden="true"></span><span>확인 필요</span><strong id="statReview">0</strong></button>
   </div>
-  <div class="top-right"><span id="connection">연결 확인 중</span><button class="quiet" id="guideButton" type="button">사용 가이드</button><button class="quiet" id="diagnoseButton" type="button">연결 점검</button><button class="quiet" id="winter" type="button" aria-label="겨울 테마" aria-pressed="false" title="겨울 테마">❄</button><button class="quiet" id="theme" type="button" aria-label="화면 테마 변경" title="화면 테마 변경">◐</button></div>
+  <div class="top-right"><span id="connection">연결 확인 중</span><button class="quiet" id="guideButton" type="button" aria-label="사용 가이드" title="사용 가이드">?</button><button class="quiet" id="diagnoseButton" type="button">연결 점검</button><button class="quiet" id="winter" type="button" aria-label="겨울 테마" aria-pressed="false" title="겨울 테마">❄</button><button class="quiet" id="theme" type="button" aria-label="화면 테마 변경" title="화면 테마 변경">◐</button></div>
 </header>
 <main>
   <div id="error" class="error" role="alert" hidden></div>
   <div class="layout">
     <section class="task-list" aria-label="작업 목록">
-      <details class="side-fold" data-fold="tools" open><summary>도구</summary>
-      <nav class="tools" aria-label="관리 도구">
-        <a href="#quack" id="quackLink"><img class="tool-mark" src="/icon-quack.svg?v=6" alt="" width="24" height="24"><span>꽥</span></a>
-        <a href="#resume" id="resumeLink"><img class="tool-mark" src="/icon-resume.svg?v=6" alt="" width="24" height="24"><span>리쥬메</span></a>
-        <a href="#design" id="designLink"><img class="tool-mark" src="/icon-design.svg?v=6" alt="" width="24" height="24"><span>디자인 툴</span></a>
-        <a href="#agents" id="agentsLink" aria-current="page"><img class="tool-mark" src="/favicon.svg?v=4" alt="" width="24" height="24"><span>에이전트</span></a>
-        <a href="#terminal" id="terminalLink"><span class="tool-mark" aria-hidden="true">›_</span><span>터미널</span></a>
-      </nav></details>
+            <nav class="tools" aria-label="관리 도구">
+        <a href="#quack" id="quackLink" title="꽥"><img class="tool-mark" src="/icon-quack.svg?v=6" alt="" width="24" height="24"><span class="sr-only">꽥</span></a>
+        <a href="#resume" id="resumeLink" title="리쥬메"><img class="tool-mark" src="/icon-resume.svg?v=6" alt="" width="24" height="24"><span class="sr-only">리쥬메</span></a>
+        <a href="#design" id="designLink" title="디자인 툴"><img class="tool-mark" src="/icon-design.svg?v=6" alt="" width="24" height="24"><span class="sr-only">디자인 툴</span></a>
+        <a href="#agents" id="agentsLink" aria-current="page" title="에이전트"><img class="tool-mark" src="/favicon.svg?v=4" alt="" width="24" height="24"><span class="sr-only">에이전트</span></a>
+        <a href="#terminal" id="terminalLink" title="터미널"><span class="tool-mark" aria-hidden="true">›_</span><span class="sr-only">터미널</span></a>
+      </nav>
       <div class="list-toolbar" id="taskToolbar">
         <div class="list-heading" id="agents"><h2>작업 <span id="total" class="muted">0</span></h2><button class="primary" id="newTask">＋ 새 작업</button></div>
         <details class="fold search-fold" data-fold="search"><summary>검색</summary><input id="search" class="search" aria-label="작업 검색" placeholder="작업 검색…"></details>
         <div class="filters" aria-label="작업 필터"><button data-filter="all" aria-pressed="true">전체</button><button data-filter="active" aria-pressed="false">진행</button><button data-filter="attention" aria-pressed="false">확인 필요</button><button data-filter="archived" aria-pressed="false">보관 <span id="archivedCount">0</span></button></div>
       </div>
       <div id="tasks"></div>
-      <div class="worker-foot"><img src="/mascot.png" alt="" width="28" height="28">AI <span id="workerState" class="badge">확인 중</span></div>
     </section>
     <div id="agentWorkspace" class="agent-workspace">
       <section id="detail" class="detail" aria-label="작업 상세"></section>
       <form id="quickForm" class="quick">
-        <div class="quick-target" id="quickTarget" hidden><span class="quick-target-text"><span id="quickTargetLabel">이어서 지시</span> · <b id="quickTargetName"></b></span><button type="button" class="quick-icon" id="quickNew" aria-label="새 작업으로 전환" title="새 작업으로 전환"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <div class="quick-target" id="quickTarget" hidden><span class="quick-target-text"><span id="quickTargetLabel">이어서 지시</span></span><button type="button" class="quick-icon" id="quickNew" aria-label="새 작업으로 전환" title="새 작업으로 전환"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
         <label for="quickRequest" class="sr-only" id="quickLabel">무엇을 할까요?</label>
         <input id="quickRequest" maxlength="12000" autocomplete="off" placeholder="무엇을 할까요?">
         <div class="quick-options">
@@ -874,7 +868,6 @@ const startExamples=[
 ];
 let tasks = [], selected = '', filter = 'all', tab = 'logs', busy = false, loading = false, toastTimer, composingNew = false, quickSending = false;
 let tabChoice = '';
-const verificationLabel = t => ({passed:'자동 확인 통과', failed:'자동 확인 실패', not_run:'자동 확인 안 함'})[t.checkResult] || '자동 확인 안 함';
 function statusGuide(t){
   if(t.archived)return '보관된 작업이에요. 다시 이어서 하려면 보관 해제를 누르세요';
   const canApply=Boolean(t.worktree&&['completed','review'].includes(t.status)&&t.applied!==t.runs.length);
@@ -1175,7 +1168,6 @@ function render(){
   renderSystem();
   const running = tasks.filter(active);
   const waiting = tasks.filter(t=>t.status==='scheduled').length;
-  $('workerState').textContent=running.length||waiting?`실행 ${running.length} · 대기 ${waiting}`:'대기 중';
   renderDesignResult();
   const query=$('search').value.toLowerCase();
   $('archivedCount').textContent=tasks.filter(t=>t.archived).length;syncQuickProjects();
@@ -1219,9 +1211,9 @@ function render(){
   $('detail').dataset.taskId=t.id;
   const guide=statusGuide(t);
   const safeNotion=/^https?:\/\//i.test(t.notionUrl||'')?t.notionUrl:'';
-  $('detail').innerHTML=`<div class="detail-head"><div class="detail-head-main"><div class="detail-status-row">${badge(t)}${guide?`<span class="status-guide">${esc(guide)}</span>`:''}${t.archived?'<span class="badge">보관됨</span>':''}</div><h2>${esc(t.title)}</h2><div class="detail-sub"><span class="project-path" title="${esc(t.project)}">${esc(folder(t.project))}${t.worktree?`<span title="${esc(t.worktree)}"> · 따로 복사본에서 작업</span>`:''}</span><span>· ${esc(workerName(t))}</span>${t.runs.length?`<span>· ${t.status==='verifying'?'자동 확인 중':verificationLabel(t)}</span>`:''}${safeNotion?`<a href="${esc(safeNotion)}" target="_blank" rel="noopener noreferrer">노션 원문 ↗</a>`:''}</div></div><div class="actions">${t.archived?'<button id="unarchive" type="button">보관 해제</button>':active(t)||t.status==='scheduled'?'':`<button id="archiveTask" type="button"${t.status==='review'?' class="primary"':''}>${t.status==='review'?'확인 완료':'보관'}</button>`}<button id="copyHandoff" type="button" class="quiet">진행 상황 복사</button>${t.status==='scheduled'?`<button type="button" data-action="stop" ${busy?'disabled':''}>대기 취소</button>`:active(t)?`<button type="button" data-action="stop" ${busy||t.status==='stopping'?'disabled':''}>중단</button>`:t.status==='queued'||canResume?`<button type="button" class="${t.status==='review'?'':'primary'}" data-action="${canResume?'resume':'run'}" ${busy?'disabled':''}>${canReuse?'이어서 실행':canResume?'다시 실행':'실행'}</button>`:''}${canReuse?`<button type="button" class="quiet" data-action="resumeFresh" ${busy?'disabled':''}>처음부터 다시 시작</button>`:''}</div></div>
+  $('detail').innerHTML=`<div class="detail-head"><div class="detail-head-main"><div class="detail-status-row">${badge(t)}${guide?`<span class="status-guide">${esc(guide)}</span>`:''}${t.archived?'<span class="badge">보관됨</span>':''}</div><h2>${esc(t.title)}</h2><div class="detail-sub"><span class="project-path" title="${esc(t.project)}">${esc(folder(t.project))}</span>${safeNotion?`<a href="${esc(safeNotion)}" target="_blank" rel="noopener noreferrer">노션 원문 ↗</a>`:''}</div></div><div class="actions">${t.archived?'<button id="unarchive" type="button">보관 해제</button>':active(t)||t.status==='scheduled'?'':`<button id="archiveTask" type="button"${t.status==='review'?' class="primary"':''}>${t.status==='review'?'확인 완료':'보관'}</button>`}${t.status==='scheduled'?`<button type="button" data-action="stop" ${busy?'disabled':''}>대기 취소</button>`:active(t)?`<button type="button" data-action="stop" ${busy||t.status==='stopping'?'disabled':''}>중단</button>`:t.status==='queued'||canResume?`<button type="button" class="${t.status==='review'?'':'primary'}" data-action="${canResume?'resume':'run'}" ${busy?'disabled':''}>${canReuse?'이어서 실행':canResume?'다시 실행':'실행'}</button>`:''}${canReuse?`<button type="button" class="quiet" data-action="resumeFresh" ${busy?'disabled':''}>처음부터 다시 시작</button>`:''}</div></div>
   <div class="detail-body"><div class="content"><section class="chat" aria-label="대화">${chatHtml(t)}<div id="thinking" class="thinking" hidden><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span><div class="thinking-body"><p class="thinking-title"><span id="thinkingTitle" role="status"></span><span id="thinkingTime" class="thinking-time"></span></p><p id="thinkingDetail" class="thinking-detail"></p><div id="thinkingSkills"></div></div></div></section><details class="fold run-details" ${foldAttr('runlog',false)}><summary class="section-label">자세히 · 실행 기록과 진행 요약</summary><div class="tabs" role="tablist" aria-label="작업 기록"><button type="button" role="tab" id="tabLogs" data-tab="logs" aria-controls="output" aria-selected="${tab==='logs'}" tabindex="${tab==='logs'?0:-1}">실행 기록</button><button type="button" role="tab" id="tabContext" data-tab="context" aria-controls="output" aria-selected="${tab==='context'}" tabindex="${tab==='context'?0:-1}">진행 요약</button></div>${tab==='logs'?`<div id="output" class="log log-pre" role="tabpanel" aria-labelledby="tabLogs" tabindex="0">${renderLogHtml(t.logs||'실행 기록 없음',t.id)}</div>`:`<div id="output" class="md" role="tabpanel" aria-labelledby="tabContext" tabindex="0">${md(t.context||'진행 요약 없음')}</div>`}</details></div>
-  <aside class="context-panel"><div class="context-block"><details class="fold" ${foldAttr('info',false)}><summary class="section-label">작업 정보 <span class="muted">${workerName(t)}</span></summary><p class="context-kv"><span>담당 AI</span><span>${workerName(t)}</span></p>${t.model?`<p class="context-kv"><span>모델</span><span>${esc(t.model)}${t.effort?' · '+esc(effortLabel[t.effort]||t.effort):''}</span></p>`:''}${t.fast?'<p class="context-kv"><span>속도</span><span>Fast 요청</span></p>':''}<p class="context-kv"><span>실행 횟수</span><span>${t.runs.length}회</span></p><p class="context-kv"><span>자동 확인</span><span style="color:var(--${t.checkResult==='passed'?'green':t.checkResult==='failed'?'red':'muted'})">${{passed:'통과',failed:'실패',not_run:'안 함'}[t.checkResult]}</span></p>${t.auto?`<p class="note" role="status">${t.auto.tier?`${kindNames[t.auto.kind]?esc(kindNames[t.auto.kind])+' · ':''}난이도 ${tierNames[t.auto.tier]||esc(t.auto.tier)}${t.auto.basis?` · ${workerName(t)} ${esc(t.auto.basis)}`:''}<br>`:''}${esc(t.auto.reason)}${t.auto.modelBasis?`<br>${esc(t.auto.modelBasis)}`:''}${t.auto.note?`<br>${esc(t.auto.note)}`:''}</p>`:''}${active(t)||t.status==='scheduled'?'':`<details class="fold" ${foldAttr('settings')}><summary>자세히 · AI와 모델 바꾸기</summary><form id="taskSettings" class="task-settings"><label for="taskSettingsWorker">AI</label><select id="taskSettingsWorker">${t.design?'':'<option value="auto">자동 · 작업에 맞는 AI 선택</option>'}${Object.entries(workerNames).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select><label for="taskSettingsModel">모델 · 추론 강도</label><select id="taskSettingsModel"></select><div class="label-row"><button type="submit">설정 저장</button><details class="hint"><summary aria-label="설명 보기">?</summary><p>AI를 바꾸면 다음 실행은 지금까지 진행 요약을 넘겨 새로 시작합니다.</p></details></div></form></details>`}<p class="muted mono" style="font-size:10px;margin-top:6px">${esc(t.check==='spring'?`Spring 테스트${t.health?` · ${t.health}`:''}`:t.check==='diff'?'git diff --check':t.check==='node'?'node --test':t.check==='first_run'?'FIRST_RUN.md 확인':'자동 확인 안 함')}</p></details></div><div class="context-block"><details class="fold" ${foldAttr('files')}><summary class="section-label">바뀐 파일 ${t.files.length}개</summary>${fileTree(t)}${t.runs.length?'<details class="hint"><summary aria-label="설명 보기">?</summary><p>마지막 실행이 끝난 시점에 바뀐 파일 목록입니다. 실행 전부터 있던 변경도 포함합니다.</p></details>':''}</details></div><div class="context-block"><details class="fold" ${foldAttr('history')}><summary class="section-label">실행 이력 ${t.runs.length}회</summary>${t.runs.length?t.runs.slice().reverse().map(r=>`<p class="muted">#${r.number} · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}${r.worker?` · ${workerNames[r.worker]||esc(r.worker)}`:''}<br>AI ${r.workerExit===null?'진행 중':r.workerExit===0?'종료':'실패'}${r.model?` · ${esc(r.model)}${r.effort?` (${esc(effortLabel[r.effort]||r.effort)})`:''}`:''} · 확인 ${r.checkExit===null?'안 함':r.checkExit===0?'통과':'실패'}${r.healthResult?` · 헬스 ${r.healthResult==='passed'?'통과':'실패'}`:''}${r.resume?`<br>${r.resume==='session'?'이어서 실행':'진행 요약으로 새로 시작'}`:''}${r.usage?`<br>토큰 · ${tokens(r.usage)}`:''}</p>`).join(''):'<p class="muted">실행 이력 없음</p>'}</details></div></aside></div>`;
+  <aside class="context-panel"><div class="context-block"><details class="fold" ${foldAttr('info',false)}><summary class="section-label">작업 정보 <span class="muted">${workerName(t)}</span></summary><p class="context-kv"><span>담당 AI</span><span>${workerName(t)}</span></p>${t.model?`<p class="context-kv"><span>모델</span><span>${esc(t.model)}${t.effort?' · '+esc(effortLabel[t.effort]||t.effort):''}</span></p>`:''}${t.fast?'<p class="context-kv"><span>속도</span><span>Fast 요청</span></p>':''}<p class="context-kv"><span>실행 횟수</span><span>${t.runs.length}회</span></p><p class="context-kv"><span>자동 확인</span><span style="color:var(--${t.checkResult==='passed'?'green':t.checkResult==='failed'?'red':'muted'})">${{passed:'통과',failed:'실패',not_run:'안 함'}[t.checkResult]}</span></p>${t.auto?`<p class="note" role="status">${t.auto.tier?`${kindNames[t.auto.kind]?esc(kindNames[t.auto.kind])+' · ':''}난이도 ${tierNames[t.auto.tier]||esc(t.auto.tier)}${t.auto.basis?` · ${workerName(t)} ${esc(t.auto.basis)}`:''}<br>`:''}${esc(t.auto.reason)}${t.auto.modelBasis?`<br>${esc(t.auto.modelBasis)}`:''}${t.auto.note?`<br>${esc(t.auto.note)}`:''}</p>`:''}${active(t)||t.status==='scheduled'?'':`<details class="fold" ${foldAttr('settings')}><summary>자세히 · AI와 모델 바꾸기</summary><form id="taskSettings" class="task-settings"><label for="taskSettingsWorker">AI</label><select id="taskSettingsWorker">${t.design?'':'<option value="auto">자동 · 작업에 맞는 AI 선택</option>'}${Object.entries(workerNames).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select><label for="taskSettingsModel">모델 · 추론 강도</label><select id="taskSettingsModel"></select><div class="label-row"><button type="submit">설정 저장</button><details class="hint"><summary aria-label="설명 보기">?</summary><p>AI를 바꾸면 다음 실행은 지금까지 진행 요약을 넘겨 새로 시작합니다.</p></details></div></form></details>`}<button id="copyHandoff" type="button" class="quiet">진행 상황 복사</button><p class="muted mono" style="font-size:10px;margin-top:6px">${esc(t.check==='spring'?`Spring 테스트${t.health?` · ${t.health}`:''}`:t.check==='diff'?'git diff --check':t.check==='node'?'node --test':t.check==='first_run'?'FIRST_RUN.md 확인':'자동 확인 안 함')}</p></details></div><div class="context-block"><details class="fold" ${foldAttr('files')}><summary class="section-label">바뀐 파일 ${t.files.length}개</summary>${fileTree(t)}${t.runs.length?'<details class="hint"><summary aria-label="설명 보기">?</summary><p>마지막 실행이 끝난 시점에 바뀐 파일 목록입니다. 실행 전부터 있던 변경도 포함합니다.</p></details>':''}</details></div><div class="context-block"><details class="fold" ${foldAttr('history')}><summary class="section-label">실행 이력 ${t.runs.length}회</summary>${t.runs.length?t.runs.slice().reverse().map(r=>`<p class="muted">#${r.number} · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}${r.worker?` · ${workerNames[r.worker]||esc(r.worker)}`:''}<br>AI ${r.workerExit===null?'진행 중':r.workerExit===0?'종료':'실패'}${r.model?` · ${esc(r.model)}${r.effort?` (${esc(effortLabel[r.effort]||r.effort)})`:''}`:''} · 확인 ${r.checkExit===null?'안 함':r.checkExit===0?'통과':'실패'}${r.healthResult?` · 헬스 ${r.healthResult==='passed'?'통과':'실패'}`:''}${r.resume?`<br>${r.resume==='session'?'이어서 실행':'진행 요약으로 새로 시작'}`:''}${r.usage?`<br>토큰 · ${tokens(r.usage)}`:''}</p>`).join(''):'<p class="muted">실행 이력 없음</p>'}</details></div></aside></div>`;
   const nextBody=$('detail').querySelector('.detail-body');
   if(sameSelected&&nextBody)nextBody.scrollTop=bodyScroll;
   if(tab==='logs')$('output').scrollTop=nearBottom?$('output').scrollHeight:scroll;
@@ -1300,7 +1292,7 @@ async function refresh(){
     const lastLog=tasks.find(t=>t.id===selected)?.logs;
     tasks=next;
     if(!selected&&!composingNew&&tasks.length)selected=(tasks.find(t=>!t.archived&&active(t))||tasks.find(t=>!t.archived&&attention(t))||tasks.find(t=>!t.archived)||tasks[0]).id;
-    $('connection').textContent='● 로컬 서버 연결됨';$('error').hidden=true;
+    $('connection').textContent='';$('error').hidden=true;
     queueMicrotask(paintThinking);
     if(changed){
       const focus=document.activeElement;
@@ -1661,13 +1653,6 @@ function syncQuickProjects(){
 }
 // 작업을 대화처럼 보여준다: 내 요청·이어 지시는 오른쪽 말풍선, 실행마다 워커의 결과 보고는 답변. 실행 중인 마지막 답 자리는 '생각 중' 표시가 맡는다.
 // 대화 첫머리의 AI 선정: 어떤 워커·모델을 왜 골랐는지. 판단 중일 때는 '생각 중' 표시가 대신한다.
-function pickHtml(t){
-  const a=t.auto;
-  if(t.design||a&&!a.tier)return '';
-  const model=t.model?' · '+t.model+(t.effort?' '+(effortLabel[t.effort]||t.effort):''):'';
-  const why=a?[[a.kind?kindNames[a.kind]||a.kind:'',tierNames[a.tier]||a.tier,a.reason].filter(Boolean).join(' · '),a.note].filter(Boolean):['직접 고름'];
-  return '<div class="msg-pick"><p class="msg-pick-title">AI 선정 <b>'+esc(workerName(t)+model)+'</b></p>'+why.map(line=>'<p>'+esc(line)+'</p>').join('')+'</div>';
-}
 const skillsHtml=list=>list?.length?'<p class="msg-skills"><span>사용한 스킬</span>'+list.map(name=>'<span class="skill">'+esc(name)+'</span>').join('')+'</p>':'';
 function userMsgHtml(key,text,role=''){
   const open=expandedMsgs.has(key);
@@ -1710,7 +1695,7 @@ function runResultSummary(r){
 }
 function chatHtml(t){
   const verdict=r=>r.checkExit==null?'':r.checkExit===0?'자동 확인 통과':'자동 확인 실패';
-  const parts=[userMsgHtml(`${t.id}:req`,t.request,'요청'),pickHtml(t)];
+  const parts=[userMsgHtml(`${t.id}:req`,t.request,'요청')];
   const waitingNext=t.status==='scheduled';
   const isLiveNow=active(t)||t.status==='stopping';
   t.runs.forEach((r,i)=>{
@@ -1778,7 +1763,6 @@ function syncComposer(t){
   const follow=followable(t),busyTask=runningTask(t),text=busyTask?'작업이 끝나면 이어서 지시할 수 있어요':follow?'이어서 무엇을 할까요?':'무엇을 할까요?';
   $('quickTarget').hidden=!(follow||busyTask);
   $('quickTargetLabel').textContent=t?.status==='scheduled'?'대기 중':busyTask?'실행 중':'이어서 지시';
-  $('quickTargetName').textContent=follow||busyTask?t.title:'';
   $('quickRequest').disabled=busyTask;$('quickRequest').placeholder=text;$('quickLabel').textContent=text;
   $('quickProject').hidden=$('quickModel').hidden=follow||busyTask;
   if($('quickMore')){$('quickMore').hidden=follow||busyTask;if(follow||busyTask)$('quickMore').open=false}
