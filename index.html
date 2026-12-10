@@ -11,27 +11,29 @@
 @font-face {font-family:'Google Sans Flex';font-style:normal;font-display:swap;font-weight:1 1000;src:url(/fonts/google-sans-flex-latin-wght.woff2) format('woff2-variations');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 :root {
   color-scheme:dark;
-  --bg:#060709;--sidebar:rgb(16 17 22 / .82);--panel:rgb(24 25 31 / .86);--raised:rgb(255 255 255 / .06);--hover:rgb(255 255 255 / .1);--line:rgb(255 255 255 / .1);
-  --text:#e8eaed;--muted:#aab0b6;--accent:#ffffff;--accent-bg:rgb(138 180 248 / .14);
-  --green:var(--muted);--red:var(--text);--amber:var(--text);--shadow:rgb(0 0 0 / .55);--backdrop:rgb(0 0 0 / .55);
-  --glass:rgb(28 29 36 / .94);--field:rgb(0 0 0 / .32);--focus:#8ab4f8;--snow:#ffffff;--ok:#81c995;--info:#8ab4f8;--bad:#f28b82;--warn:#fdd663;
-  --glow-a:rgb(66 133 244 / .16);--glow-b:rgb(155 114 203 / .13);
-  --rim:linear-gradient(135deg,rgb(138 180 248 / .6),rgb(255 255 255 / .08) 45%,rgb(197 138 249 / .5));
+  --bg:#080a0f;--sidebar:rgb(14 16 22 / .90);--panel:rgb(20 22 30 / .92);--raised:rgb(255 255 255 / .06);--hover:rgb(255 255 255 / .11);--line:rgb(255 255 255 / .11);
+  --surface-summary:rgb(28 33 46 / .82);--surface-summary-line:rgb(130 184 255 / .32);
+  --text:#edf0f4;--muted:#a0a8b8;--accent:#ffffff;--accent-bg:rgb(130 184 255 / .15);
+  --green:var(--ok);--red:var(--bad);--amber:var(--warn);--shadow:rgb(0 0 0 / .55);--backdrop:rgb(0 0 0 / .55);
+  --glass:rgb(24 27 36 / .96);--field:rgb(0 0 0 / .34);--focus:#82b8ff;--snow:#ffffff;--ok:#78d89c;--info:#82b8ff;--bad:#f88a86;--warn:#f8ca59;
+  --glow-a:rgb(66 133 244 / .14);--glow-b:rgb(138 114 203 / .11);
+  --rim:linear-gradient(135deg,rgb(130 184 255 / .58),rgb(255 255 255 / .08) 45%,rgb(184 138 249 / .48));
   --blur:blur(22px) saturate(150%);
   --ease-out:cubic-bezier(0.23,1,0.32,1);
-  --bar-height:60px;
+  --bar-height:58px;
   --font-ui:'Google Sans Flex','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',system-ui,sans-serif;
   --font-mono:'JetBrains Mono NL','JetBrains Mono','Cascadia Mono',Consolas,'Malgun Gothic',monospace;
   font:400 14px/1.55 var(--font-ui);
 }
 :root[data-theme=light] {
   color-scheme:light;
-  --bg:#eef1f6;--sidebar:rgb(255 255 255 / .8);--panel:rgb(255 255 255 / .88);--raised:rgb(255 255 255 / .7);--hover:rgb(0 0 0 / .06);--line:rgb(0 0 0 / .12);
-  --text:#1f1f1f;--muted:#5f6368;--accent:#1f1f1f;--accent-bg:rgb(26 115 232 / .12);
-  --shadow:rgb(60 64 80 / .16);--backdrop:rgb(30 32 40 / .35);
-  --glass:rgb(255 255 255 / .95);--field:rgb(255 255 255 / .72);--focus:#1a73e8;--snow:rgb(96 136 196);--ok:#137333;--info:#1558b0;--bad:#c5221f;--warn:#8f4700;
-  --glow-a:rgb(66 133 244 / .2);--glow-b:rgb(155 114 203 / .16);
-  --rim:linear-gradient(135deg,rgb(26 115 232 / .55),rgb(0 0 0 / .06) 45%,rgb(155 114 203 / .5));
+  --bg:#f1f4f8;--sidebar:rgb(255 255 255 / .88);--panel:rgb(255 255 255 / .94);--raised:rgb(15 23 42 / .045);--hover:rgb(15 23 42 / .08);--line:rgb(15 23 42 / .12);
+  --surface-summary:#f5f8ff;--surface-summary-line:rgb(21 88 176 / .28);
+  --text:#16191f;--muted:#4f5664;--accent:#16191f;--accent-bg:rgb(21 88 176 / .11);
+  --shadow:rgb(45 55 75 / .14);--backdrop:rgb(25 30 40 / .35);
+  --glass:rgb(255 255 255 / .97);--field:rgb(255 255 255 / .84);--focus:#1558b0;--snow:rgb(96 136 196);--ok:#0f5f2b;--info:#1558b0;--bad:#a4161a;--warn:#824200;
+  --glow-a:rgb(66 133 244 / .16);--glow-b:rgb(138 114 203 / .12);
+  --rim:linear-gradient(135deg,rgb(21 88 176 / .5),rgb(0 0 0 / .06) 45%,rgb(138 114 203 / .45));
 }
 * {box-sizing:border-box}
 body {margin:0;color:var(--text);background:radial-gradient(64rem 44rem at 8% -12%,var(--glow-a),transparent 62%),radial-gradient(54rem 40rem at 100% 112%,var(--glow-b),transparent 62%) fixed,var(--bg);-webkit-font-smoothing:antialiased}
@@ -41,131 +43,221 @@ h2 {font-size:21px;line-height:1.35;letter-spacing:-.025em}
 small,.muted {color:var(--muted)}
 .mono,pre {font-family:var(--font-mono)}
 button,input,select,textarea {font:inherit;color:inherit}
-button {cursor:pointer;background:var(--raised);border:1px solid var(--line);border-radius:999px;padding:6px 13px;transition:transform 120ms var(--ease-out)}
+button {cursor:pointer;background:var(--raised);border:1px solid var(--line);border-radius:999px;padding:7px 14px;min-height:40px;transition:transform 130ms var(--ease-out),opacity 130ms var(--ease-out)}
 button:active:not(:disabled) {transform:scale(.96)}
-button:hover {background:var(--hover)}
+@media (hover:hover) and (pointer:fine) {button:hover:not(:disabled) {background:var(--hover)}}
 button:disabled {opacity:.5;cursor:wait}
 button.primary {background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
-button.primary:hover {filter:brightness(1.08)}
+@media (hover:hover) and (pointer:fine) {button.primary:hover:not(:disabled) {opacity:.9}}
 button.quiet {background:transparent}
 :focus-visible {outline:2px solid var(--focus);outline-offset:2px}
+.past-run > summary:focus-visible,.side-fold > summary:focus-visible,.terminal-pane-bar button:focus-visible {outline-offset:-2px}
+a {color:var(--focus);text-underline-offset:2px}
 input,select,textarea {background:var(--field);border:1px solid var(--line);border-radius:12px;padding:8px 12px;width:100%}
+::placeholder {color:var(--muted);opacity:1}
 textarea {resize:vertical;min-height:96px}
-.top {min-height:var(--bar-height);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 18px;border-bottom:1px solid var(--line);background:var(--panel)}
-.brand,.top-right {display:flex;align-items:center;gap:9px}
+.top {position:sticky;top:0;z-index:5;min-height:var(--bar-height);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand,.top-right {display:flex;align-items:center;gap:8px;min-width:0}
 .brand-mark {display:block;width:28px;height:28px;flex:none}
-.workspace-name {border-left:1px solid var(--line);margin-left:2px;padding-left:12px;color:var(--muted);font-size:12px}
+.workspace-name {border-left:1px solid var(--line);margin-left:2px;padding-left:12px;color:var(--muted);font-size:12px;white-space:nowrap}
+.top-status {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.status-pill {display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:13px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.status-pill strong {font-size:14px;font-weight:700;color:var(--text)}
+.status-pill[data-stat=running][data-active=true] {color:var(--info);background:color-mix(in srgb,var(--info) 13%,transparent);border-color:color-mix(in srgb,var(--info) 38%,transparent)}
+.status-pill[data-stat=running][data-active=true] strong {color:var(--info)}
+.status-pill[data-stat=waiting][data-active=true] {color:var(--text);background:var(--raised);border-color:color-mix(in srgb,var(--info) 32%,transparent)}
+.status-pill[data-stat=review][data-active=true] {color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent);border-color:color-mix(in srgb,var(--warn) 42%,transparent)}
+.status-pill[data-stat=review][data-active=true] strong {color:var(--warn)}
+.stat-icon {flex:none;width:8px;height:8px;display:inline-block}
+.stat-run {border-radius:50%;border:2px solid currentColor;background:transparent}
+.stat-wait {border-radius:2px;background:currentColor;opacity:.75}
+.stat-review {width:0;height:0;border-left:4.5px solid transparent;border-right:4.5px solid transparent;border-bottom:8px solid currentColor}
 .top-right {font-size:12px}
-#connection {color:var(--muted);margin-right:5px}
-.layout {display:grid;grid-template-columns:246px minmax(0,1fr);min-height:calc(100dvh - var(--bar-height))}
+.top-right button {min-height:40px;padding:6px 11px}
+#winter,#theme {width:40px;padding:0;display:grid;place-items:center}
+#connection {color:var(--muted);margin-right:4px;white-space:nowrap}
+.layout {display:grid;grid-template-columns:284px minmax(0,1fr);min-height:calc(100dvh - var(--bar-height))}
 .task-list,.context-panel {background:var(--sidebar)}
-.task-list {display:flex;flex-direction:column;border-right:1px solid var(--line);min-width:0}
-.tools {display:grid;gap:4px;border-bottom:1px solid var(--line);padding:14px 12px}
-.tools > a {display:grid;grid-template-columns:24px minmax(0,1fr) 14px;align-items:center;gap:10px;padding:7px 9px;border-radius:5px;color:var(--text);text-decoration:none;font-size:13px;font-weight:500}
+.task-list {display:flex;flex-direction:column;border-right:1px solid var(--line);min-width:0;min-height:0}
+.tools {display:grid;gap:4px;border-bottom:1px solid var(--line);padding:10px 12px 12px}
+.tools > a {display:grid;grid-template-columns:24px minmax(0,1fr) 14px;align-items:center;gap:10px;min-height:40px;padding:7px 9px;border-radius:10px;color:var(--text);text-decoration:none;font-size:13px;font-weight:500}
 .tool-mark {display:block;width:24px;height:24px}
-.tools a:hover {background:var(--hover);color:var(--text)}
+@media (hover:hover) and (pointer:fine) {.tools a:hover {background:var(--hover);color:var(--text)}}
 .tools a[aria-current] {background:var(--accent-bg);color:var(--text);box-shadow:inset 2px 0 var(--accent)}
-.list-toolbar {padding:16px 12px 12px;border-bottom:1px solid var(--line)}
-.list-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
-.list-heading h2 {font-size:13px}
-.agent-workspace {display:flex;flex-direction:column;min-width:0}
-.agent-workspace > .detail {flex:1}
-.quick {margin:20px clamp(14px,3vw,40px) 12px}
-/* 입력창은 작업 화면 맨 아래에 붙어 있고, 내용이 길어 스크롤해도 아래에 머문다. */
-.agent-workspace > .quick {order:1;position:sticky;bottom:16px;z-index:2;margin-block:12px 20px}
-/* 한 덩어리 입력창: 위는 할 일, 아래 줄은 세부 설정·프로젝트·보내기. */
-#quickRequest {width:100%;min-height:44px;padding:4px 6px;border:0;background:transparent;box-shadow:none;font-size:16px}
+.list-toolbar {padding:14px 12px 10px;border-bottom:1px solid var(--line);flex:none}
+.list-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.list-heading h2 {font-size:14px;font-weight:700}
+.agent-workspace {display:flex;flex-direction:column;min-width:0;min-height:0}
+.agent-workspace > .detail {flex:1;min-height:0}
+.quick {margin:0 clamp(14px,3vw,36px) 16px}
+/* 입력창은 대화 스크롤 영역 바깥 아래 칸에 고정되어 대화 내용을 절대 덮지 않는다. */
+.agent-workspace > .quick {flex:none;position:relative;z-index:2;margin:10px clamp(14px,3vw,36px) 16px}
+/* 한 덩어리 입력창: 위는 할 일, 아래 줄은 폴더·자세히(모델/세부설정)·보내기. */
+#quickRequest {width:100%;min-height:44px;padding:6px 8px;border:0;background:transparent;box-shadow:none;font-size:16px;line-height:1.45}
 #quickRequest:focus-visible {outline:none}
 .quick:has(#quickRequest:focus-visible) {outline:2px solid var(--focus);outline-offset:2px}
-.quick-options {display:flex;align-items:center;gap:4px;margin-top:4px}
-.quick select {width:auto;min-width:0;max-width:min(320px,100%);min-height:40px;padding:6px 10px;border-color:transparent;border-radius:999px;background-color:transparent;color:var(--muted);font-size:13px;field-sizing:content}
-.quick-icon,.quick-send {flex:none;width:40px;height:40px;padding:0;display:grid;place-items:center;border-radius:50%}
+.quick-options {display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap}
+.quick select {width:auto;min-width:0;max-width:min(260px,100%);min-height:40px;padding:6px 10px;border-color:transparent;border-radius:999px;background-color:transparent;color:var(--muted);font-size:13px;field-sizing:content}
+.quick-more {position:relative}
+.quick-more > summary {list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:5px;min-height:40px;padding:6px 11px;border-radius:999px;color:var(--muted);font-size:13px;user-select:none}
+.quick-more > summary::-webkit-details-marker {display:none}
+.quick-more > summary::after {content:'▾';font-size:11px}
+.quick-more[open] > summary {color:var(--text);background:var(--raised)}
+.quick-more-panel {position:absolute;left:0;bottom:calc(100% + 8px);z-index:12;min-width:min(300px,calc(100vw - 40px));padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--glass);backdrop-filter:var(--blur);box-shadow:0 14px 36px var(--shadow);display:grid;gap:8px}
+.quick-more-panel label {margin:0;font-size:12px;color:var(--muted)}
+.quick-more-panel select {width:100%;max-width:none;border-color:var(--line);border-radius:10px;background:var(--field);color:var(--text)}
+.quick-more-panel .quick-settings-btn {width:100%;justify-content:center;font-size:13px}
+.quick-icon,.quick-send {flex:none;width:44px;height:44px;padding:0;display:grid;place-items:center;border-radius:50%}
 .quick-icon {border-color:transparent;background:transparent;color:var(--muted)}
 .quick-send {margin-inline-start:auto}
-/* 대화: 내 말은 오른쪽 말풍선, 워커의 답은 왼쪽 본문. */
-.chat {display:flex;flex-direction:column;gap:16px;margin-bottom:24px}
-.msg.user {align-self:flex-end;max-width:min(80%,60ch);padding:10px 16px;border-radius:20px 20px 6px 20px;background:var(--raised);color:var(--text);font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+/* 대화: 내 말은 오른쪽 접힘 말풍선, AI의 답은 왼쪽 본문. */
+.chat {display:flex;flex-direction:column;gap:18px;margin-bottom:24px}
+.msg.user {align-self:flex-end;max-width:min(82%,58ch);padding:11px 16px;border-radius:18px 18px 6px 18px;background:var(--panel);border:1px solid var(--line);color:var(--text);font-size:15px;line-height:1.55}
+.msg-role {display:block;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:4px}
+.msg-user-body {white-space:pre-wrap;overflow-wrap:anywhere;word-break:keep-all}
+.msg-user-body.clamped {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.msg-toggle {margin-top:6px;padding:4px 12px;min-height:40px;border-radius:999px;font-size:12px;font-weight:600;color:var(--focus);background:transparent;border:1px solid color-mix(in srgb,var(--focus) 36%,transparent)}
 .msg.ai {align-self:stretch;min-width:0}
 .chat .md {max-height:none;overflow:visible;padding-inline-end:0}
-.msg-meta {margin-top:8px;font-size:12px;color:var(--muted)}
+.msg-meta {margin-top:10px;font-size:12px;color:var(--muted)}
 .msg-note {align-self:center;font-size:12px;color:var(--muted)}
 .chat .thinking {margin:0}
-.msg-pick {align-self:stretch;padding:10px 14px;border-left:2px solid var(--focus);font-size:13px;line-height:1.5;color:var(--muted)}
+.msg-pick {align-self:stretch;padding:9px 14px;border-left:2px solid var(--focus);font-size:13px;line-height:1.5;color:var(--muted);background:color-mix(in srgb,var(--focus) 5%,transparent);border-radius:0 10px 10px 0}
 .msg-pick-title {color:var(--text);margin-bottom:2px}
 .msg-pick-title b {font-weight:600;margin-inline-start:6px}
-.msg-skills {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--muted)}
-.skill {padding:2px 8px;border:1px solid var(--line);border-radius:999px;color:var(--text);font-family:var(--mono,ui-monospace,monospace)}
-.run-details {margin-top:8px;border-top:1px solid var(--line);padding-top:14px}
+.msg-skills {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:var(--muted)}
+.skill {padding:2px 8px;border:1px solid var(--line);border-radius:999px;color:var(--text);font-family:var(--font-mono)}
+/* 지난 실행은 한 줄로 접어 두고, 지금 실행만 펼쳐 둔다. */
+.past-run {border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+.past-run > summary {list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;min-height:42px;padding:8px 14px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.past-run > summary::-webkit-details-marker {display:none}
+.past-run > summary::after {content:'▸';margin-inline-start:auto;color:var(--muted)}
+.past-run[open] > summary {border-bottom:1px solid var(--line)}
+.past-run[open] > summary::after {content:'▾'}
+.past-run-dot {width:7px;height:7px;border-radius:50%;flex:none;background:var(--muted)}
+.past-run-dot[data-tone=ok] {background:var(--ok)}
+.past-run-dot[data-tone=bad] {background:var(--bad)}
+.past-run-dot[data-tone=warn] {background:var(--warn)}
+.past-run-label {font-weight:600;color:var(--text)}
+.past-run-meta {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.past-run-result {font-weight:600;font-size:12px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--hover) 80%,var(--panel));color:var(--text)}
+.past-run-result[data-tone=ok] {color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,var(--panel))}
+.past-run-result[data-tone=bad] {color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,var(--panel))}
+.past-run-result[data-tone=warn] {color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,var(--panel))}
+.past-run-body {padding:14px 16px}
+/* 비개발자를 위한 '한눈에 보기' 요약 카드 + 기술 내용 접기 */
+.report-summary {padding:18px 20px;border:1px solid var(--surface-summary-line);border-left:3px solid var(--focus);border-radius:14px;background:var(--surface-summary);margin-bottom:12px}
+.report-summary-title {font-size:13px;font-weight:700;color:var(--focus);margin-bottom:8px}
+.report-summary-body {font-size:16px;line-height:1.65;color:var(--text);max-width:68ch}
+.report-summary-body p:last-child,.report-summary-body ul:last-child {margin-bottom:0}
+.report-tech {border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:2px 14px}
+.report-tech > summary {min-height:44px;font-size:13px;font-weight:600;color:var(--text);gap:6px 8px;justify-content:flex-start;flex-wrap:wrap}
+.report-tech > summary::after {margin-inline-start:auto}
+.report-tech-names {font-weight:400;color:var(--muted);font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.report-tech-body {padding:6px 0 14px;border-top:1px solid var(--line)}
+.run-details {margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
 /* AI가 생각하는 중: 점 세 개가 차례로 깜박이고, 지금 하는 일과 걸린 시간을 보여준다. */
-.thinking {display:flex;gap:12px;align-items:flex-start;margin:4px 0 18px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--field)}
+.thinking {display:flex;gap:12px;align-items:flex-start;margin:4px 0 18px;padding:15px 18px;border:1px solid color-mix(in srgb,var(--info) 38%,transparent);border-radius:14px;background:color-mix(in srgb,var(--info) 8%,var(--panel))}
 .thinking-dots {flex:none;display:flex;gap:4px;padding-top:8px}
-.thinking-dots i {width:6px;height:6px;border-radius:50%;background:var(--focus);animation:thinking-dot 1.2s ease-in-out infinite}
+.thinking-dots i {width:6px;height:6px;border-radius:50%;background:var(--focus);animation:thinking-dot 1.2s cubic-bezier(0.77,0,0.175,1) infinite}
 .thinking-dots i:nth-child(2) {animation-delay:.15s}
 .thinking-dots i:nth-child(3) {animation-delay:.3s}
 @keyframes thinking-dot {0%,80%,100% {opacity:.25} 40% {opacity:1}}
 .thinking-body {min-width:0;flex:1}
-.thinking-title {font-size:15px;font-weight:600;color:var(--text)}
-.thinking-time {margin-inline-start:8px;font-size:13px;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
-.thinking-detail {margin-top:2px;font-size:13px;line-height:1.5;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-@media (prefers-reduced-motion:reduce) {.thinking-dots i {animation:none;opacity:.8}}
-.quick-target {display:flex;align-items:center;gap:4px;margin:-4px -4px 0 6px;font-size:13px;color:var(--muted)}
+.thinking-title {font-size:16px;font-weight:700;color:var(--text)}
+.thinking-time {margin-inline-start:8px;font-size:13px;font-weight:500;color:var(--info);font-variant-numeric:tabular-nums}
+.thinking-detail {margin-top:4px;font-size:14px;line-height:1.5;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce) {.thinking-dots i {animation:none;opacity:.85}}
+.quick-target {display:flex;align-items:center;gap:4px;margin:-4px -4px 4px 6px;font-size:13px;color:var(--muted)}
 .quick-target-text {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .quick-target b {color:var(--text);font-weight:600}
 #quickRequest:disabled {cursor:not-allowed}
-@media (hover:hover) and (pointer:fine) {.quick-icon:hover,.quick select:hover {background-color:var(--field);color:var(--text)}}
+@media (hover:hover) and (pointer:fine) {.quick-icon:hover,.quick select:hover,.quick-more > summary:hover {background-color:var(--field);color:var(--text)}}
 .verification-summary {font-size:12px;color:var(--muted);margin-top:5px}
 .list-heading button,.search {font-size:12px}
-.filters {display:flex;gap:3px;padding-top:9px}
-.filters button {font-size:11px;border:0;padding:4px 8px;background:transparent;color:var(--muted)}
-.filters button[aria-pressed=true] {background:var(--hover);color:var(--text)}
-#tasks {padding:5px 7px;overflow:auto;max-height:calc(100dvh - 365px)}
-.project-heading {margin:0;padding:10px 10px 3px;font-size:11px;color:var(--muted);overflow-wrap:anywhere}
-.task {display:block;width:100%;padding:9px 10px;background:transparent;text-align:left;border-color:transparent;border-left:2px solid transparent}
-.task[aria-current=true] {background:var(--raised);border-color:var(--line);border-left-color:var(--accent)}
-.task-title {font-size:13px;font-weight:600;display:block;margin:4px 0;overflow-wrap:anywhere}
-.task-meta {display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
-.task-meta span {overflow-wrap:anywhere}
-.badge {display:inline-flex;align-items:center;border:1px solid transparent;border-radius:4px;padding:1px 5px;font-size:11px;background:var(--hover);color:var(--muted);white-space:nowrap}
-/* 상태 배지: 글자와 점 모양을 함께 쓴다. 진행 중은 빈 점, 나머지는 채운 점. */
-.badge.status {--tone:var(--muted);gap:5px;color:var(--tone);background:color-mix(in srgb,var(--tone) 14%,transparent);border-color:color-mix(in srgb,var(--tone) 30%,transparent)}
+.filters {display:flex;gap:3px;padding-top:8px;flex-wrap:wrap}
+.filters button {font-size:12px;border:0;min-height:40px;padding:4px 9px;background:transparent;color:var(--muted)}
+.filters button[aria-pressed=true] {background:var(--hover);color:var(--text);font-weight:600}
+#tasks {padding:8px 8px 16px;overflow-y:auto;flex:1;min-height:0}
+.task-group {margin-bottom:14px}
+.task-group:last-child {margin-bottom:0}
+.group-heading {display:flex;align-items:center;gap:6px;margin:0 0 6px;padding:4px 8px;font-size:12px;font-weight:700;color:var(--muted)}
+.group-count {margin-inline-start:auto;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;padding:1px 7px;border-radius:999px;background:var(--raised);color:var(--text)}
+.group-icon {width:7px;height:7px;flex:none;display:inline-block}
+.task-group[data-group=running] .group-heading {color:var(--info)}
+.task-group[data-group=running] .group-icon {border-radius:50%;border:2px solid var(--info)}
+.task-group[data-group=attention] .group-heading {color:var(--warn)}
+.task-group[data-group=attention] .group-icon {width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:7px solid var(--warn)}
+.task-group[data-group=queued] .group-icon {border-radius:2px;background:var(--muted)}
+.task-group[data-group=done] .group-icon {border-radius:50%;background:var(--ok)}
+.task-group[data-group=archived] .group-icon {border-radius:2px;border:1.5px solid var(--muted)}
+.task {display:block;width:100%;min-height:44px;padding:10px 11px;margin-bottom:4px;background:transparent;text-align:left;border:1px solid transparent;border-radius:12px}
+.task[aria-current=true] {background:var(--accent-bg);border-color:color-mix(in srgb,var(--focus) 36%,transparent)}
+.task-top {display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px}
+.task-time {font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.task[data-status=running] .task-time,.task[data-status=verifying] .task-time,.task[data-status=stopping] .task-time {color:var(--info);font-weight:600}
+.task-title {font-size:13.5px;font-weight:600;line-height:1.38;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0 0 5px;color:var(--text);overflow-wrap:anywhere}
+.task-meta {display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;color:var(--muted)}
+.task-worker {flex:none;font-weight:500;white-space:nowrap}
+.task-folder {flex:1;text-align:end;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.badge {display:inline-flex;align-items:center;border:1px solid transparent;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600;background:color-mix(in srgb,var(--hover) 80%,var(--panel));color:var(--muted);white-space:nowrap}
+/* 상태 배지: 글자와 모양을 함께 쓴다. 진행 중은 빈 고리, 확인 필요는 세모, 나머지는 점. */
+.badge.status {--tone:var(--muted);gap:5px;color:var(--tone);background:color-mix(in srgb,var(--tone) 12%,var(--panel));border-color:color-mix(in srgb,var(--tone) 32%,transparent)}
 .badge.status::before {content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor}
 .badge.completed {--tone:var(--ok)}
-.badge.running,.badge.verifying,.badge.scheduled {--tone:var(--info)}
-.badge.running::before,.badge.verifying::before,.badge.scheduled::before {background:transparent;box-shadow:inset 0 0 0 1.5px currentColor}
+.badge.running,.badge.verifying,.badge.scheduled,.badge.stopping {--tone:var(--info)}
+.badge.running::before,.badge.verifying::before,.badge.scheduled::before,.badge.stopping::before {background:transparent;box-shadow:inset 0 0 0 1.5px currentColor}
 .badge.failed {--tone:var(--bad)}
+.badge.failed::before {border-radius:1px;transform:rotate(45deg)}
 .badge.review,.badge.interrupted {--tone:var(--warn)}
-.worker-foot {margin-top:auto;border-top:1px solid var(--line);padding:11px 13px;font-size:12px;color:var(--muted)}
-.worker-foot img,.design-ai img {width:28px;height:28px;object-fit:contain;vertical-align:middle;margin-inline-end:5px}
-.detail {min-width:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
-.detail-head {display:flex;align-items:flex-start;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:24px clamp(16px,3vw,40px)}
-.detail-head h2 {margin:5px 0 3px;overflow-wrap:anywhere}
-.project-path {font-size:11px;overflow-wrap:anywhere;color:var(--muted)}
-.actions {display:flex;gap:7px;justify-content:flex-end;max-width:50%;font-size:12px}
-.detail-body {display:contents}
-.content {padding:26px clamp(16px,3vw,40px);min-width:0;width:100%;max-width:960px;margin-inline:auto}
-.section-label {font-size:11px;color:var(--muted);font-weight:600;margin-bottom:9px}
+.badge.review::before,.badge.interrupted::before {width:0;height:0;border-radius:0;background:transparent;border-left:3.5px solid transparent;border-right:3.5px solid transparent;border-bottom:6px solid currentColor}
+.worker-foot {margin-top:auto;flex:none;border-top:1px solid var(--line);padding:10px 13px;font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.worker-foot img,.design-ai img {width:28px;height:28px;object-fit:contain;vertical-align:middle;margin-inline-end:4px}
+.detail {min-width:0;display:flex;flex-direction:column;overflow:hidden;border-bottom:1px solid var(--line)}
+.detail-head {flex:none;display:flex;align-items:flex-start;justify-content:space-between;gap:14px;border-bottom:1px solid var(--line);padding:18px clamp(16px,3vw,36px) 16px;background:color-mix(in srgb,var(--panel) 84%,transparent)}
+.detail-head-main {min-width:0;flex:1}
+.detail-status-row {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.status-guide {font-size:13px;font-weight:500;color:var(--text)}
+.detail-head h2 {font-size:21px;line-height:1.3;margin:0 0 4px;overflow-wrap:anywhere;text-wrap:balance}
+.detail-sub {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.project-path {font-size:12px;overflow-wrap:anywhere;color:var(--muted)}
+.actions {display:flex;gap:7px;justify-content:flex-end;align-items:center;flex-wrap:wrap;max-width:52%;font-size:12.5px}
+.detail-body {flex:1;min-height:0;overflow-y:auto;padding-bottom:72px}
+.content {padding:22px clamp(16px,3vw,36px) 18px;min-width:0;width:100%;max-width:920px;margin-inline:auto}
+.section-label {font-size:12px;color:var(--muted);font-weight:600;margin-bottom:9px}
 .request,.criteria {font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
 .criteria {border-left:2px solid var(--accent);padding:10px 14px;background:var(--panel);margin:16px 0 25px}
 .tabs {display:flex;gap:18px;border-bottom:1px solid var(--line);margin-bottom:12px}
-.tabs button {background:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:7px 0;color:var(--muted);font-size:12px}
-.tabs button[aria-selected=true] {color:var(--text);border-bottom-color:var(--accent)}
-pre {font-size:12px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere;max-height:55dvh;overflow:auto;margin:0;line-height:1.75}
-.report {color:var(--text);font-family:inherit;font-size:13px}
-/* 실행 정보·변경 파일은 오른쪽 칸 대신 작업 내용 아래에 가로로 늘어선다. */
-.context-panel {min-width:0;padding:22px clamp(16px,3vw,40px);border-top:1px solid var(--line);display:flex;gap:16px 32px;flex-wrap:wrap}
-.context-block {min-width:180px;flex:1;font-size:12px}
+.tabs button {background:none;border:0;border-bottom:2px solid transparent;border-radius:0;min-height:40px;padding:7px 2px;color:var(--muted);font-size:13px}
+.tabs button[aria-selected=true] {color:var(--text);border-bottom-color:var(--accent);font-weight:600}
+pre,.log-pre {font-family:var(--font-mono);font-size:12px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere;max-height:55dvh;overflow:auto;margin:0;line-height:1.75}
+.log-noise {display:block;white-space:normal;margin:6px 0;border:1px solid color-mix(in srgb,var(--warn) 34%,transparent);border-radius:10px;background:color-mix(in srgb,var(--warn) 9%,var(--panel));font-family:var(--font-ui)}
+.log-noise > summary {list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;min-height:40px;padding:6px 12px;font-size:12px;font-weight:600;color:var(--warn)}
+.log-noise > summary::-webkit-details-marker {display:none}
+.log-noise > summary::before {content:'▲';font-size:10px}
+.log-noise > summary::after {content:'▸';margin-inline-start:auto;color:var(--muted)}
+.log-noise[open] > summary::after {content:'▾'}
+.log-noise-body {padding:8px 12px 10px;border-top:1px solid var(--line);font-family:var(--font-mono);font-size:11.5px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;color:var(--muted)}
+.report {color:var(--text);font-family:inherit;font-size:14px}
+/* 실행 정보·변경 파일은 작업 내용 아래에 가로로 늘어선다. */
+.context-panel {min-width:0;padding:18px clamp(16px,3vw,36px) 24px;border-top:1px solid var(--line);display:flex;gap:16px 28px;flex-wrap:wrap;max-width:920px;margin-inline:auto;background:transparent}
+.context-block {min-width:200px;flex:1;font-size:12.5px}
 .context-block p+p {margin-top:5px}
+.context-kv {display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.context-kv > span:last-child {text-align:end;overflow-wrap:anywhere}
 .file {font-size:11px;overflow-wrap:anywhere;padding:3px 6px;border-radius:4px;background:var(--raised);color:var(--text)}
-.list-empty,.note {font-size:12px;color:var(--muted)}
-.list-empty {padding:14px 7px}
-.start {max-width:62ch;padding:28px 24px;align-self:start}
-.start h2 {font-size:20px;margin-bottom:8px;text-wrap:balance}
-.start p {font-size:16px;line-height:1.5;text-wrap:pretty;color:var(--muted);margin-bottom:14px}
-.start-examples {display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
-.start-examples button {min-height:40px;text-align:start}
+.list-empty,.note {font-size:12.5px;color:var(--muted)}
+.list-empty {padding:14px 8px}
+.start {width:100%;max-width:64ch;padding:clamp(24px,4vw,44px) clamp(16px,3vw,36px) 76px;margin-inline:auto;align-self:start;overflow-y:auto}
+.start h2 {font-size:24px;font-weight:700;margin-bottom:10px;text-wrap:balance}
+.start p {font-size:16px;line-height:1.6;text-wrap:pretty;color:var(--muted);margin-bottom:16px}
+.start-examples {display:grid;gap:10px;margin:20px 0 22px}
+.start-example-btn {display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;min-height:52px;padding:12px 16px;border-radius:14px;border:1px solid var(--line);background:var(--panel);text-align:start}
+.start-example-btn strong {font-size:14.5px;font-weight:600;color:var(--text)}
+.start-example-btn span {font-size:12.5px;color:var(--muted)}
 .note {margin-top:12px}
-.error {padding:9px 12px;color:var(--red);border:1px solid var(--red);border-radius:7px;margin:12px;font-size:12px;white-space:pre-wrap}
-.content .error {margin:0 0 16px}
+.error {padding:10px 14px;color:var(--bad);border:1px solid color-mix(in srgb,var(--bad) 55%,transparent);background:color-mix(in srgb,var(--bad) 10%,var(--panel));border-radius:12px;margin:12px;font-size:13px;white-space:pre-wrap}
+.content .error {margin:10px 0 0}
 #guideDialog {width:min(640px,calc(100% - 24px))}
 .guide {overflow:auto;max-height:calc(100dvh - 190px);font-size:16px;line-height:1.5;text-wrap:pretty}
 .guide h3 {font-size:17px;margin:22px 0 8px;text-wrap:balance}
@@ -183,22 +275,38 @@ label small {margin-left:6px}
 .dialog-footer {display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 [hidden] {display:none!important}
 #toast {position:fixed;bottom:20px;left:50%;transform:translateX(-50%);max-width:90vw;background:var(--raised);border:1px solid var(--line);padding:9px 14px;border-radius:8px;font-size:12px;box-shadow:0 8px 30px var(--shadow);z-index:10}
+@media (min-width:641px) {
+  .layout:has(.agent-workspace:not([hidden])) {min-height:0;height:calc(100dvh - var(--bar-height) - var(--usage-h,var(--usage-real,48px)));overflow:hidden}
+}
 @media (max-width:960px) {
-  .layout {grid-template-columns:190px minmax(0,1fr)}
+  .layout {grid-template-columns:224px minmax(0,1fr)}
+}
+@media (max-width:760px) {
+  :root {--bar-height:108px}
+  .top {flex-wrap:wrap;padding:8px 12px;gap:8px}
+  .top-status {order:3;width:100%;justify-content:flex-start}
 }
 @media (max-width:640px) {
-  .layout {grid-template-columns:minmax(0,1fr)}
+  .layout {grid-template-columns:minmax(0,1fr);height:auto}
   .agent-workspace {display:contents}
-  .agent-workspace > .quick {grid-column:1;grid-row:1}
+  .agent-workspace > .quick {grid-column:1;grid-row:1;position:relative;margin:12px 12px 6px}
   .layout:has(.agent-workspace:not([hidden])) > .task-list {grid-row:2}
-  .agent-workspace > .detail {grid-column:1;grid-row:3}
+  .agent-workspace > .detail {grid-column:1;grid-row:3;overflow:visible}
+  .detail-body {overflow:visible;padding-bottom:24px}
+  .start {padding-bottom:28px}
   .quick-options {flex-wrap:wrap}
-  .detail-head {flex-wrap:wrap}
+  .quick-more {position:static}
+  .quick-more-panel {left:0;right:0;min-width:0;bottom:auto;top:calc(100% + 8px)}
+  .detail-head {flex-wrap:wrap;padding:16px 14px}
   .actions {justify-content:flex-start;max-width:100%}
   .task-list {border-right:0;border-bottom:1px solid var(--line)}
-  #tasks {max-height:180px}
+  #tasks {max-height:240px}
   #connection,.worker-foot,.workspace-name {display:none}
-  .top {padding-inline:10px}
+  .top {position:static;padding:8px 10px}
+  .top-right {gap:4px;flex-wrap:wrap}
+  .top-right button {padding:6px 9px}
+  .status-pill {padding:6px 10px;font-size:12.5px}
+  #winter,#theme {width:44px}
 }
 .design-studio {display:grid;grid-template-columns:minmax(0,1fr) 300px;align-items:start;min-width:0}
 .design-stage {min-width:0;padding:clamp(16px,3.5vw,44px);display:grid;gap:16px}
@@ -223,7 +331,7 @@ label small {margin-left:6px}
 .design-inspector textarea {min-height:68px}
 .design-inspector #designWireframe {min-height:112px}
 .design-inspector .design-colors {display:grid;grid-template-columns:1fr 1fr;gap:9px}
-.design-colors input {height:36px;padding:3px}
+.design-colors input {height:40px;padding:3px}
 .design-ai {border-top:1px solid var(--line);padding-top:17px;margin-top:24px}
 .design-ai button {margin-top:10px}
 .design-feedback {margin-top:9px;color:var(--muted);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -253,14 +361,19 @@ label small {margin-left:6px}
    키보드 포커스·패널 열림·자원 경고 중에는 계속 보인다. 터치 화면은 늘 보인다. */
 @media (hover:hover) and (pointer:fine) {
   :root {--usage-h:0px}
+  :root:has(.usage-bar .system-mark:not([data-level=ok])) {--usage-h:var(--usage-real,52px)}
   .usage-bar {position:fixed;inset-inline:0;transform:translateY(100%);transition:transform 160ms cubic-bezier(0.23,1,0.32,1)}
   .usage-bar::before {content:'';position:absolute;inset-inline:0;bottom:100%;height:14px}
   .usage-bar:hover,.usage-bar:focus-within,.usage-bar:has(details[open]),.usage-bar:has(.system-mark:not([data-level=ok])) {transform:none;transition-duration:220ms}
   /* 막대가 올라오면 입력창도 그만큼 비켜 올라가 보내기 버튼이 가려지지 않는다. */
   .agent-workspace > .quick {transition:transform 160ms cubic-bezier(0.23,1,0.32,1)}
-  :root:has(.usage-bar:is(:hover,:focus-within,:has(details[open]),:has(.system-mark:not([data-level=ok])))) .agent-workspace > .quick {transform:translateY(-44px);transition-duration:220ms}
+  :root:has(.usage-bar:hover) .agent-workspace > .quick,
+  :root:has(.usage-bar:focus-within) .agent-workspace > .quick,
+  :root:has(.usage-bar details[open]) .agent-workspace > .quick {transform:translateY(-54px);transition-duration:220ms}
+  :root:has(.usage-bar .system-mark:not([data-level=ok])) .agent-workspace > .quick {transform:none}
 }
 @media (prefers-reduced-motion:reduce) {.usage-bar,.agent-workspace > .quick {transition:none}}
+@media (max-width:640px) {.usage-bar {position:relative;transform:none}}
 .usage-provider summary {display:flex;align-items:center;gap:5px;cursor:pointer;list-style:none;min-height:40px}
 .usage-provider summary::-webkit-details-marker {display:none}
 .usage-provider summary::after {content:'▴';color:var(--muted)}
@@ -280,22 +393,22 @@ label small {margin-left:6px}
 .system-meter {width:44px;height:5px;border-radius:999px;background:var(--hover);overflow:hidden}
 .system-meter i,.meter-row .bar i {display:block;height:100%;border-radius:inherit;background:var(--tone)}
 .system-panel {display:grid;gap:12px;margin-bottom:18px;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--raised)}
-.meter-row {display:grid;grid-template-columns:64px minmax(0,1fr) 44px;align-items:center;gap:4px 10px;font-size:13px}
+.meter-row {display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;gap:4px 10px;font-size:13px}
 .meter-row .bar {height:8px;border-radius:999px;background:var(--hover);overflow:hidden}
-.meter-row .num {text-align:end;font-variant-numeric:tabular-nums;font-weight:600}
+.meter-row .num {text-align:end;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
 .meter-row small {grid-column:2 / -1;font-size:12px}
 .meter-row small:empty {display:none}
 .system-panel .label-row {margin:0}
 .system-hold {color:var(--text);font-weight:600}
 .sr-only {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.fold > summary {cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:32px;margin:0}
+.fold > summary {cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:40px;margin:0}
 .fold > summary::-webkit-details-marker {display:none}
 .side-fold > summary,.search-fold > summary {list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;min-height:40px;padding:0 12px;font-size:12px;color:var(--muted)}
 .side-fold > summary::-webkit-details-marker,.search-fold > summary::-webkit-details-marker {display:none}
 .side-fold > summary::after {content:'▸'}.side-fold[open] > summary::after {content:'▾'}
 .side-fold {border-bottom:1px solid var(--line)}
 .side-fold .tools {border-bottom:0;padding-top:0}
-.search-fold > summary {padding:0;min-height:36px}
+.search-fold > summary {padding:0;min-height:40px}
 .search-fold > summary::after {content:'▸'}.search-fold[open] > summary::after {content:'▾'}
 .request-fold > summary {gap:10px;justify-content:flex-start;min-height:40px;margin-bottom:4px}
 .request-fold > summary .section-label {margin:0;flex:none}
@@ -335,14 +448,21 @@ label small {margin-left:6px}
 .fold[open] > summary::after {content:'▾'}
 .file-tree {font-size:12px}
 .file-tree details {margin-inline-start:9px}
-.file-tree summary {cursor:pointer;padding:3px 2px;color:var(--muted)}
-.file-row {display:flex;align-items:center;gap:6px;text-align:left;padding:4px 3px;border:0;border-radius:4px;width:100%;background:transparent}
+.file-tree summary {cursor:pointer;min-height:40px;display:flex;align-items:center;padding:3px 2px;color:var(--muted)}
+.file-row {display:flex;align-items:center;gap:6px;text-align:left;min-height:40px;padding:4px 3px;border:0;border-radius:4px;width:100%;background:transparent}
 .file-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .file-status {margin-inline-start:auto;color:var(--muted);font-size:10px;white-space:nowrap}
 .file-type {display:inline-grid;place-items:center;width:18px;flex:none;font-size:10px;font-weight:700;color:#c5cbd1}
 .file-type[data-kind=script] {color:#f0c96b}.file-type[data-kind=typed] {color:#72bbff}
 .file-type[data-kind=style] {color:#c7a4ff}.file-type[data-kind=markup] {color:#f69e80}
 .file-type[data-kind=data] {color:#a4d57d}.file-type[data-kind=image] {color:#ea9ac4}
+:root[data-theme=light] .file-type {color:#4b5563}
+:root[data-theme=light] .file-type[data-kind=script] {color:#7c5400}
+:root[data-theme=light] .file-type[data-kind=typed] {color:#1558b0}
+:root[data-theme=light] .file-type[data-kind=style] {color:#6b21a8}
+:root[data-theme=light] .file-type[data-kind=markup] {color:#9a3412}
+:root[data-theme=light] .file-type[data-kind=data] {color:#166534}
+:root[data-theme=light] .file-type[data-kind=image] {color:#9d174d}
 #diffDialog {color-scheme:dark;background:#17181c;color:#e7e9ef;border-color:#343844}
 #diffDialog .muted {color:#a8adbb}
 #diffOutput {background:#111216;color:#dee2ea;border-color:#343844}
@@ -350,13 +470,13 @@ label small {margin-left:6px}
 #diffOutput .added {background:#173128;color:#b9e4c7}
 #diffOutput .removed {background:#391e26;color:#ffc0c7}
 #diffOutput .hunk {color:#93b9ee;background:#18243a}
-.fast-option {display:flex;align-items:center;gap:8px;margin-top:9px}
+.fast-option {display:flex;align-items:center;gap:8px;min-height:40px;margin-top:9px}
 .task-settings {margin-bottom:14px}
 .task-settings label {margin:8px 0 4px}
-.task-settings select {font-size:12px;padding:6px 8px}
+.task-settings select {font-size:12px;min-height:40px;padding:6px 8px}
 .task-settings button {margin-top:10px;width:100%;min-height:40px;font-size:12px}
 .fast-option input {width:auto;min-height:0}
-.layout {min-height:calc(100dvh - var(--bar-height) - var(--usage-h,34px))}
+.layout:not(:has(.agent-workspace:not([hidden]))) {min-height:calc(100dvh - var(--bar-height) - var(--usage-h,34px))}
 .terminal-studio {min-width:0;height:calc(100dvh - var(--bar-height) - var(--usage-h,34px));display:flex;flex-direction:column}
 .terminal-toolbar,.terminal-pane-bar {display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
 .terminal-toolbar h2 {margin-inline-end:auto;font-size:16px}
@@ -376,10 +496,10 @@ label small {margin-left:6px}
 @media(max-width:800px) {
   .terminal-grid[data-layout=columns]:has(.terminal-pane:nth-child(2)){grid-template-columns:minmax(0,1fr)}
 }
-.top,.task-list,.context-panel,.design-inspector,.usage-bar,.terminal-toolbar {backdrop-filter:var(--blur)}
+.top,.task-list,.design-inspector,.usage-bar,.terminal-toolbar {backdrop-filter:var(--blur)}
 .tools > a {border-radius:12px}
-.task {border-radius:14px;border-left-width:1px}
-.task[aria-current=true] {background:var(--accent-bg);border-left-color:var(--line)}
+.task {border-radius:12px}
+.task[aria-current=true] {background:var(--accent-bg);border-color:color-mix(in srgb,var(--focus) 38%,transparent)}
 .badge {border-radius:999px;padding:1px 8px}
 .criteria {border-radius:0 14px 14px 0}
 .file {border-radius:6px}
@@ -414,17 +534,31 @@ dialog::backdrop {backdrop-filter:blur(3px)}
 .hint > summary::after {content:"";position:absolute;inset:-9px}
 .hint[open] > summary {color:var(--text);border-color:var(--focus)}
 .hint > p {position:absolute;z-index:20;top:calc(100% + 8px);inset-inline-start:-8px;width:min(280px,calc(100vw - 32px));margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--glass);backdrop-filter:var(--blur);box-shadow:0 12px 32px var(--shadow);color:var(--text);font-size:13px;font-weight:400;line-height:1.5;text-wrap:pretty;white-space:normal}
-.context-panel .hint > p {inset-inline-start:auto;inset-inline-end:-8px}
+.context-panel .hint > p,.label-row .hint > p {inset-inline-start:auto;inset-inline-end:-8px;max-width:calc(100vw - 48px)}
 @media (prefers-reduced-motion:reduce) { button {transition:none} button:active:not(:disabled) {transform:none} }
 @media (prefers-reduced-transparency:reduce) {
   :root {--sidebar:#101116;--panel:#16171c;--glass:#1c1d23}
   :root[data-theme=light] {--sidebar:#f6f7fa;--panel:#ffffff;--glass:#ffffff}
 }
+.fold.report-tech > summary {min-height:44px}
+@media (max-width:640px) {
+  button,input:not([type=checkbox]),select,.tools > a,.fast-option,.file-row,
+  .status-pill,.top-right button,.filters button,.msg-toggle,.tabs button,.quick select,
+  .quick-more > summary,.past-run > summary,.fold > summary,.side-fold > summary,.search-fold > summary,
+  .request-fold > summary,.log-noise > summary,.file-tree summary,.usage-provider summary,.system-mark,.design-file,.design-file-delete {min-height:44px}
+  .filters button,#winter,#theme {min-width:44px}
+  .hint > summary::after {inset:-11px}
+}
 </style>
 <canvas id="snow" aria-hidden="true" hidden></canvas>
 <header class="top">
   <div class="brand"><img class="brand-mark" id="brandMark" src="/favicon.svg?v=4" alt="" width="28" height="28"><h1>작업실</h1><span class="workspace-name" id="workspaceName">에이전트</span></div>
-  <div class="top-right"><span id="connection">연결 확인 중</span><button class="quiet" id="guideButton" type="button">사용 가이드</button><button class="quiet" id="diagnoseButton">실행 진단</button><button class="quiet" id="winter" type="button" aria-label="겨울 테마" aria-pressed="false" title="겨울 테마">❄</button><button class="quiet" id="theme" aria-label="화면 테마 변경">◐</button></div>
+  <div class="top-status" id="topStatus" role="group" aria-label="작업 현황">
+    <button type="button" class="status-pill" id="statRunningBtn" data-stat="running" data-active="false"><span class="stat-icon stat-run" aria-hidden="true"></span><span>실행 중</span><strong id="statRunning">0</strong></button>
+    <button type="button" class="status-pill" id="statWaitingBtn" data-stat="waiting" data-active="false"><span class="stat-icon stat-wait" aria-hidden="true"></span><span>대기</span><strong id="statWaiting">0</strong></button>
+    <button type="button" class="status-pill" id="statReviewBtn" data-stat="review" data-active="false"><span class="stat-icon stat-review" aria-hidden="true"></span><span>확인 필요</span><strong id="statReview">0</strong></button>
+  </div>
+  <div class="top-right"><span id="connection">연결 확인 중</span><button class="quiet" id="guideButton" type="button">사용 가이드</button><button class="quiet" id="diagnoseButton" type="button">연결 점검</button><button class="quiet" id="winter" type="button" aria-label="겨울 테마" aria-pressed="false" title="겨울 테마">❄</button><button class="quiet" id="theme" type="button" aria-label="화면 테마 변경" title="화면 테마 변경">◐</button></div>
 </header>
 <main>
   <div id="error" class="error" role="alert" hidden></div>
@@ -444,21 +578,27 @@ dialog::backdrop {backdrop-filter:blur(3px)}
         <div class="filters" aria-label="작업 필터"><button data-filter="all" aria-pressed="true">전체</button><button data-filter="active" aria-pressed="false">진행</button><button data-filter="attention" aria-pressed="false">확인 필요</button><button data-filter="archived" aria-pressed="false">보관 <span id="archivedCount">0</span></button></div>
       </div>
       <div id="tasks"></div>
-      <div class="worker-foot"><img src="/mascot.png" alt="" width="28" height="28">워커 <span id="workerState" class="badge">확인 중</span></div>
+      <div class="worker-foot"><img src="/mascot.png" alt="" width="28" height="28">AI <span id="workerState" class="badge">확인 중</span></div>
     </section>
     <div id="agentWorkspace" class="agent-workspace">
+      <section id="detail" class="detail" aria-label="작업 상세"></section>
       <form id="quickForm" class="quick">
         <div class="quick-target" id="quickTarget" hidden><span class="quick-target-text"><span id="quickTargetLabel">이어서 지시</span> · <b id="quickTargetName"></b></span><button type="button" class="quick-icon" id="quickNew" aria-label="새 작업으로 전환" title="새 작업으로 전환"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
         <label for="quickRequest" class="sr-only" id="quickLabel">무엇을 할까요?</label>
         <input id="quickRequest" maxlength="12000" autocomplete="off" placeholder="무엇을 할까요?">
         <div class="quick-options">
-          <button class="quick-icon" id="quickSettings" type="button" aria-label="세부 설정" title="세부 설정"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-          <label for="quickProject" class="sr-only">프로젝트</label><select id="quickProject" title="프로젝트"></select>
-          <label for="quickModel" class="sr-only">모델</label><select id="quickModel" title="모델"><option value="">모델 자동 선택</option></select>
+          <label for="quickProject" class="sr-only">작업 폴더</label><select id="quickProject" title="작업 폴더"></select>
+          <details class="quick-more" id="quickMore">
+            <summary>자세히</summary>
+            <div class="quick-more-panel">
+              <label for="quickModel">AI·모델 직접 고르기</label>
+              <select id="quickModel" title="AI·모델"><option value="">자동으로 알맞은 AI 선택</option></select>
+              <button class="quiet quick-settings-btn" id="quickSettings" type="button">모든 세부 설정 열기</button>
+            </div>
+          </details>
           <button class="primary quick-send" type="submit" aria-label="작업 시작" title="작업 시작"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
         </div>
       </form>
-      <section id="detail" class="detail" aria-label="작업 상세"></section>
     </div>
     <section id="terminalStudio" class="terminal-studio" aria-label="터미널" hidden>
       <header class="terminal-toolbar"><h2>터미널</h2><button type="button" id="newLocalTerminal" disabled>＋ 로컬 터미널</button><button type="button" id="newSshTerminal" disabled>＋ SSH</button><button type="button" id="terminalSplit" aria-label="터미널 분할 방향 전환" disabled>좌우 분할</button></header>
@@ -506,8 +646,8 @@ dialog::backdrop {backdrop-filter:blur(3px)}
           <label for="designBrief">수정 요청</label><textarea id="designBrief" name="brief" maxlength="1600" placeholder="예: 제목을 ‘Git 변경 검토’로 바꾸고 배경은 흰색으로 지정"></textarea>
           <label for="designWireframe">블록별 용도</label><textarea id="designWireframe" name="wireframe" maxlength="800" aria-describedby="designWireframeHelp" placeholder="상단 문구: 제품 이름&#10;헤드라인: 고객이 얻는 것 하나&#10;설명: 어떻게 되는지 한 문장&#10;버튼: 바로 할 행동"></textarea>
           <p id="designWireframeHelp" class="design-feedback">블록마다 할 일만 적으면 문구·색·정렬은 AI가 정합니다. 수정 요청과 둘 중 하나만 써도 됩니다.</p>
-          <label for="designWorker">워커</label><select id="designWorker" name="worker"><option value="codex">Codex CLI</option><option value="claude">Claude Code</option><option value="antigravity">Antigravity CLI</option></select>
-          <label for="designModel">모델 · 추론 강도</label><select id="designModel"><option value="">워커 기본값</option></select>
+          <label for="designWorker">AI</label><select id="designWorker" name="worker"><option value="codex">Codex CLI</option><option value="claude">Claude Code</option><option value="antigravity">Antigravity CLI</option></select>
+          <label for="designModel">모델 · 추론 강도</label><select id="designModel"><option value="">AI 기본값</option></select>
           <button class="primary" id="suggestDesign" type="submit">AI에 제안 요청</button>
           <p class="design-feedback" id="designStatus" role="status"></p>
           <a id="designTaskLink" href="#agents" hidden>실행 기록 열기</a>
@@ -522,17 +662,17 @@ dialog::backdrop {backdrop-filter:blur(3px)}
     </section>
   </div>
 </main>
-<footer class="usage-bar" aria-label="워커 사용량">
+<footer class="usage-bar" aria-label="AI 사용량">
   <details name="provider-usage" class="usage-provider" data-provider="claude">
-    <summary><img src="/worker-claude.png" alt=""><strong>Claude Code</strong><span class="usage-preview">조회 중…</span></summary>
+    <summary><img src="/worker-claude.png" alt="" width="16" height="16"><strong>Claude Code</strong><span class="usage-preview">조회 중…</span></summary>
     <div class="usage-panel" aria-label="Claude Code 사용량과 연결 상태"></div>
   </details>
   <details name="provider-usage" class="usage-provider" data-provider="codex">
-    <summary><img src="/worker-codex.png" alt=""><strong>Codex</strong><span class="usage-preview">조회 중…</span></summary>
+    <summary><img src="/worker-codex.png" alt="" width="16" height="16"><strong>Codex</strong><span class="usage-preview">조회 중…</span></summary>
     <div class="usage-panel" aria-label="Codex 구독 한도"></div>
   </details>
   <details name="provider-usage" class="usage-provider" data-provider="antigravity">
-    <summary><img src="/worker-antigravity.png" alt=""><strong>Antigravity</strong><span class="usage-preview">조회 중…</span></summary>
+    <summary><img src="/worker-antigravity.png" alt="" width="16" height="16"><strong>Antigravity</strong><span class="usage-preview">조회 중…</span></summary>
     <div class="usage-panel" aria-label="Antigravity 모델별 구독 한도"></div>
   </details>
   <button type="button" class="quiet system-mark" id="systemMark" data-level="ok"><span class="system-dot" aria-hidden="true"></span><strong>자원</strong> <span id="systemPreview">확인 중…</span><span class="system-meter" aria-hidden="true"><i id="systemMeterFill"></i></span></button>
@@ -542,34 +682,36 @@ dialog::backdrop {backdrop-filter:blur(3px)}
   <form id="createForm"><h2 id="dialogTitle">새 작업</h2>
     <label for="request">할 일</label><textarea id="request" name="request" required maxlength="12000" placeholder="예: 검색 결과가 0건이면 ‘검색 결과가 없습니다’를 표시한다."></textarea>
     <label for="project">프로젝트 폴더 <small>Git 저장소의 절대 경로</small></label><input id="project" name="project" required placeholder="C:\projects\my-app" autocomplete="off">
-    <details class="fold create-more" id="createMore"><summary>세부 설정 <small>이름·완료 조건·워커·검증을 직접 정할 때</small></summary>
+    <details class="fold create-more" id="createMore"><summary>세부 설정 <small>이름·완료 조건·AI·확인을 직접 정할 때</small></summary>
     <label for="title">작업 이름 <small>비워 두면 자동으로 채웁니다</small></label><input id="title" name="title" maxlength="160" placeholder="예: 검색 결과가 0건일 때 안내 추가">
     <label for="criteria">완료 조건 <small>비워 두면 자동으로 채웁니다</small></label><textarea id="criteria" name="criteria" maxlength="12000" style="min-height:68px" placeholder="예: 검색 결과가 없을 때 안내 문구가 보이고 기존 검색은 동작한다."></textarea>
-    <label for="worker">워커</label><select id="worker" name="worker"><option value="auto">자동 · 강점표와 실행 기록으로 선택</option><option value="codex">Codex CLI</option><option value="claude">Claude Code</option><option value="antigravity">Antigravity CLI</option></select>
-    <label for="taskModel">모델 · 추론 강도</label><select id="taskModel"><option value="">워커 기본값</option></select>
-    <div id="autoOptions"><div class="label-row"><label for="judge">판단 AI <small>모든 자동 작업에 적용</small></label><details class="hint"><summary aria-label="설명 보기">?</summary><p>판단 AI는 작업 요청을 읽고 유형과 난이도만 정합니다. 워커는 강점표와 같은 유형의 검증 기록으로 고릅니다. 모델은 난이도와 같은 프로젝트의 Node 테스트 결과를 참고합니다. 실패하면 한 단계 올려 다시 실행하고, 그래도 실패하면 다른 워커가 인수인계로 이어받습니다. 자동 재실행은 작업당 2회까지입니다. 강점표는 <span id="strengthsFile" class="mono" style="overflow-wrap:anywhere"></span>에서 고칩니다.</p></details></div><select id="judge"><option value="claude">Claude Haiku</option><option value="codex">Codex · Low</option><option value="antigravity">Antigravity</option><option value="rules">AI 없이 키워드 규칙</option></select></div>
-    <details id="codexCriteria" class="fold" hidden>
-      <summary>Codex 모델 선택 기준</summary>
-      <p class="note">가벼움은 오타·간단 수정, 보통은 기능 추가·원인이 분명한 버그, 어려움은 설계·여러 모듈 수정·원인 조사입니다.</p>
-      <ul id="codexCriteriaList" class="note"></ul>
-    </details>
-    <div id="fastOption" class="label-row"><label class="fast-option" for="taskFast"><input id="taskFast" type="checkbox">Fast 모드 요청</label><details class="hint"><summary aria-label="설명 보기">?</summary><p>지원 모델과 계정에서 적용됩니다. 플랜에 따라 사용량이 더 빨리 소진될 수 있습니다.</p></details></div>
-    <div class="label-row"><label class="fast-option" for="taskIsolate"><input id="taskIsolate" type="checkbox">별도 Git 워크트리에서 실행</label><details class="hint"><summary aria-label="설명 보기">?</summary><p>저장소의 최신 커밋으로 작업 폴더를 만듭니다. 별도 폴더 작업은 최대 2개를 동시에 실행하고, 끝나면 <b>프로젝트에 반영</b>으로 옮깁니다.</p></details></div>
-    <div class="label-row"><label class="fast-option" for="fullAccess"><input id="fullAccess" type="checkbox">워커가 모든 권한 승인 <small>모든 작업에 적용</small></label><details class="hint"><summary aria-label="설명 보기">?</summary><p>켜면 Claude Code·Codex·Antigravity가 작업 폴더 안에서 명령 실행·네트워크·파일 수정을 묻지 않고 진행합니다. 테스트 실행이 막히지 않습니다. 작업 폴더 밖, 특히 원래 프로젝트 폴더는 고치지 못하게 그대로 막아 둡니다. 디자인 시안 작업에는 적용되지 않습니다.</p></details></div>
-    <label for="check">실행 후 검증</label><select id="check" name="check"><option value="project">프로젝트 검증 프로필</option><option value="diff">git diff --check · 변경 파일 형식 확인</option><option value="node">node --test · Node 테스트 실행</option><option value="first_run">첫 작업 예시 · 생성 문서 제목·설명 확인</option><option value="">검증 생략 · 확인 필요로 남김</option></select>
-    <details class="fold" id="projectVerification"><summary>프로젝트 검증 프로필 설정</summary>
-      <label for="profileCheck">프로젝트 기본 검증</label><select id="profileCheck" disabled><option value="diff">Git 변경 형식 검사</option><option value="node">Node 테스트</option><option value="spring">Spring 테스트</option><option value="">검증 생략</option></select>
-      <div id="profileHealthBox" hidden><label for="profileHealth">기동 후 헬스 경로 <small>선택</small></label><input id="profileHealth" placeholder="/actuator/health" autocomplete="off" maxlength="100"></div>
-      <button id="saveProfile" type="button" disabled>프로필 저장</button><p id="profileStatus" class="note" role="status"></p>
-    </details>
+    <label for="worker">AI 선택</label><select id="worker" name="worker"><option value="auto">자동 · 작업에 맞는 AI 고르기</option><option value="codex">Codex CLI</option><option value="claude">Claude Code</option><option value="antigravity">Antigravity CLI</option></select>
+    <div class="label-row"><label class="fast-option" for="taskIsolate"><input id="taskIsolate" type="checkbox">따로 복사본에서 작업</label><details class="hint"><summary aria-label="설명 보기">?</summary><p>원본 폴더를 바로 건드리지 않고 복사본에서 작업합니다. 최대 2개를 동시에 실행하고, 끝나면 <b>폴더에 적용</b>으로 옮깁니다.</p></details></div>
+    <label for="check">끝난 뒤 자동 확인</label><select id="check" name="check"><option value="project">폴더 기본 확인 방식</option><option value="diff">바뀐 파일 형식 확인 (git diff --check)</option><option value="node">Node 테스트 실행 (node --test)</option><option value="first_run">첫 작업 예시 · 생성 문서 확인</option><option value="">자동 확인 안 함 · 직접 확인 필요</option></select>
     <label for="notionUrl">노션 작업 링크 <small>선택 · 요구사항과 결과를 기록할 페이지</small></label><input id="notionUrl" name="notionUrl" type="url" maxlength="2000" placeholder="https://www.notion.so/…">
+    <details class="fold" id="createTech" style="margin-top:12px;border-top:1px solid var(--line);padding-top:6px"><summary>자세히 <small>모델·추론 강도·Fast·권한 설정</small></summary>
+      <label for="taskModel">모델 · 추론 강도</label><select id="taskModel"><option value="">AI 기본값</option></select>
+      <div id="autoOptions"><div class="label-row"><label for="judge">판단 AI <small>모든 자동 작업에 적용</small></label><details class="hint"><summary aria-label="설명 보기">?</summary><p>판단 AI는 요청을 읽고 유형과 난이도를 정합니다. 실패하면 단계를 올리거나 다른 AI가 이어받습니다. 강점표는 <span id="strengthsFile" class="mono" style="overflow-wrap:anywhere"></span>에서 고칩니다.</p></details></div><select id="judge"><option value="claude">Claude Haiku</option><option value="codex">Codex · Low</option><option value="antigravity">Antigravity</option><option value="rules">AI 없이 키워드 규칙</option></select></div>
+      <details id="codexCriteria" class="fold" hidden>
+        <summary>Codex 모델 선택 기준</summary>
+        <p class="note">가벼움은 오타·간단 수정, 보통은 기능 추가·원인이 분명한 버그, 어려움은 설계·여러 모듈 수정·원인 조사입니다.</p>
+        <ul id="codexCriteriaList" class="note"></ul>
+      </details>
+      <div id="fastOption" class="label-row"><label class="fast-option" for="taskFast"><input id="taskFast" type="checkbox">Fast 모드 요청</label><details class="hint"><summary aria-label="설명 보기">?</summary><p>지원 모델과 계정에서 적용됩니다. 플랜에 따라 사용량이 더 빨리 소진될 수 있습니다.</p></details></div>
+      <div class="label-row"><label class="fast-option" for="fullAccess"><input id="fullAccess" type="checkbox">AI가 모든 권한 승인 <small>모든 작업에 적용</small></label><details class="hint"><summary aria-label="설명 보기">?</summary><p>켜면 AI가 작업 폴더 안에서는 명령 실행·인터넷·파일 수정을 묻지 않고 진행합니다. 작업 폴더 밖, 특히 원래 프로젝트 폴더는 고치지 못하게 막아 둡니다. 디자인 시안 작업에는 적용되지 않습니다.</p></details></div>
+      <details class="fold" id="projectVerification"><summary>폴더별 기본 확인 방식 설정</summary>
+        <label for="profileCheck">기본 확인</label><select id="profileCheck" disabled><option value="diff">바뀐 파일 형식 확인</option><option value="node">Node 테스트</option><option value="spring">Spring 테스트</option><option value="">자동 확인 안 함</option></select>
+        <div id="profileHealthBox" hidden><label for="profileHealth">기동 후 헬스 경로 <small>선택</small></label><input id="profileHealth" placeholder="/actuator/health" autocomplete="off" maxlength="100"></div>
+        <button id="saveProfile" type="button" disabled>설정 저장</button><p id="profileStatus" class="note" role="status"></p>
+      </details>
     </details>
-    <p class="note">실행하면 작업 요청이 선택한 워커의 계정 서비스로 전달됩니다.</p><div id="formError" class="error" style="margin-top:16px" hidden></div>
+    </details>
+    <p class="note">실행하면 작업 요청이 선택한 AI의 계정 서비스로 전달됩니다.</p><div id="formError" class="error" role="alert" style="margin-top:16px" hidden></div>
     <div class="dialog-footer"><button type="button" id="cancel">취소</button><button type="submit" class="primary">작업 등록</button></div>
   </form>
 </dialog>
-<div id="toast" role="status" hidden></div>
-<dialog id="diffDialog" aria-labelledby="diffTitle"><h2 id="diffTitle">Git 변경 내용</h2><p class="muted">현재 프로젝트의 추적 파일 변경입니다. 작업 이전에 수정한 코드도 포함됩니다.</p><pre id="diffOutput" tabindex="0" aria-label="Git diff"></pre><form method="dialog" class="dialog-footer"><button>닫기</button></form></dialog>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<dialog id="diffDialog" aria-labelledby="diffTitle"><h2 id="diffTitle">바뀐 내용</h2><p class="muted">현재 폴더에서 바뀐 파일 내용입니다. 작업 이전에 수정한 내용도 포함됩니다.</p><pre id="diffOutput" tabindex="0" aria-label="바뀐 내용"></pre><form method="dialog" class="dialog-footer"><button>닫기</button></form></dialog>
 <dialog id="terminalDialog" aria-labelledby="terminalDialogTitle"><form id="terminalForm">
   <h2 id="terminalDialogTitle">새 터미널</h2><input type="hidden" name="kind" id="terminalFormKind">
   <div id="sshFields" hidden>
@@ -585,35 +727,34 @@ dialog::backdrop {backdrop-filter:blur(3px)}
 <div class="guide" tabindex="0" aria-label="사용 가이드 내용">
 <h3>기본 흐름</h3>
 <ol>
-<li><strong>작업 만들기</strong>: 화면 가운데 입력창에 할 일을 적고 프로젝트를 선택한 뒤 <b>↑</b>(작업 시작)을 누르세요. 판단 AI가 작업 이름과 완료 조건을 쓰고, 워커와 모델을 골라 실행합니다. 프로젝트 폴더를 추가하거나 이름·완료 조건·워커·검증을 직접 정하려면 <b>＋</b>(세부 설정)를 누르세요.</li>
-<li><strong>실행</strong>: 작업을 고르고 <b>▷ 실행</b>을 누릅니다. 다른 작업이 돌고 있으면 대기열에 들어가 순서대로 실행됩니다. 별도 Git 워크트리에서 도는 작업은 2개까지 동시에 돕니다. 한 줄로 맡긴 작업은 커밋이 있는 Git 저장소면 자동으로 워크트리에서 돕니다.</li>
-<li><strong>프로젝트에 반영</strong>: 워크트리에서 끝난 작업은 결과가 프로젝트 폴더에 바로 들어가지 않습니다. <b>Git 변경 내용 보기</b>로 확인한 뒤 <b>프로젝트에 반영</b>을 누르면 바뀐 파일을 복사합니다. 그사이 프로젝트에서 같은 파일이 바뀌었으면 아무것도 옮기지 않고 파일 이름을 알려줍니다.</li>
-<li><strong>결과 확인</strong>: <b>실행 로그</b>·<b>결과 보고</b> 탭과 <b>Git 변경 내용 보기</b>로 바뀐 코드를 봅니다. 검증 결과는 오른쪽 실행 정보에 나옵니다.</li>
-<li><strong>이어서 진행</strong>: 실패했거나 할 일이 남았으면 <b>↻ 이어서 실행</b>으로 같은 세션을 잇습니다. 세션을 새로 시작하려면 <b>새 세션으로 재개</b>를 눌러 인수인계만 넘깁니다.</li>
+<li><strong>작업 만들기</strong>: 화면 아래 입력창에 할 일을 적고 폴더를 선택한 뒤 <b>↑</b>(작업 시작)을 누르세요. 판단 AI가 작업 이름과 완료 조건을 쓰고, 알맞은 AI와 모델을 골라 실행합니다. 폴더를 새로 지정하거나 이름·완료 조건·AI·자동 확인을 직접 정하려면 <b>자세히</b>에서 <b>모든 세부 설정 열기</b>를 누르세요.</li>
+<li><strong>실행</strong>: 작업을 고르고 <b>실행</b>을 누릅니다. 다른 작업이 돌고 있으면 대기열에 들어가 순서대로 실행됩니다. 따로 복사본에서 도는 작업은 2개까지 동시에 돕니다. 한 줄로 맡긴 작업은 커밋이 있는 Git 저장소면 자동으로 따로 복사본에서 돕니다.</li>
+<li><strong>폴더에 적용</strong>: 따로 복사본에서 끝난 작업은 결과가 내 폴더에 바로 들어가지 않습니다. <b>바뀐 내용 보기</b>로 확인한 뒤 <b>폴더에 적용</b>을 누르면 바뀐 파일을 복사합니다. 그사이 내 폴더에서 같은 파일이 바뀌었으면 아무것도 옮기지 않고 파일 이름을 알려줍니다.</li>
+<li><strong>결과 확인</strong>: 작업 결과 맨 위의 <b>한눈에 보기</b>로 쉬운 요약을 읽고, <b>바뀐 내용 보기</b>와 아래 <b>실행 기록</b>·<b>진행 요약</b>에서 자세한 내용을 확인합니다. 자동 확인 결과는 작업 정보에 나옵니다.</li>
+<li><strong>이어서 진행</strong>: 실패했거나 고칠 게 남았으면 아래 입력창에 이어서 지시하거나 <b>이어서 실행</b>으로 같은 흐름을 잇습니다. 새 흐름으로 시작하려면 <b>처음부터 다시 시작</b>을 눌러 진행 요약만 넘깁니다.</li>
 </ol>
-<h3>워커와 모델 자동 배정</h3>
-<p>새 작업의 워커와 모델은 기본이 <b>자동</b>입니다. 판단 AI가 작업 유형과 난이도를 정하면, 강점표와 같은 유형의 검증 통과 기록으로 Codex CLI·Claude Code·Antigravity CLI 중 하나를 고릅니다. Node 테스트를 쓰면 같은 프로젝트·유형·난이도의 첫 실행 결과도 모델 선택에 반영합니다. 실패하면 한 단계 강한 설정으로 다시 실행하고, 그래도 실패하면 다른 워커가 이어받습니다. 자동 재실행은 작업당 2회까지입니다. 직접 정하려면 새 작업 창이나 실행 정보에서 워커와 모델을 고르세요.</p>
+<h3>AI와 모델 자동 배정</h3>
+<p>새 작업의 AI와 모델은 기본이 <b>자동</b>입니다. 판단 AI가 작업 유형과 난이도를 정하면, 강점표와 같은 유형의 자동 확인 통과 기록으로 Codex CLI·Claude Code·Antigravity CLI 중 하나를 고릅니다. Node 테스트를 쓰면 같은 폴더·유형·난이도의 첫 실행 결과도 모델 선택에 반영합니다. 실패하면 한 단계 강한 설정으로 다시 실행하고, 그래도 실패하면 다른 AI가 이어받습니다. 자동 재실행은 작업당 2회까지입니다. 직접 정하려면 <b>자세히</b>나 작업 정보에서 AI와 모델을 고르세요.</p>
 <h3>상태 읽기</h3>
 <dl>
-<dt>완료</dt><dd>검증까지 통과했습니다.</dd>
-<dt>검증 필요</dt><dd>검증을 생략한 작업입니다. 결과를 직접 확인하세요.</dd>
-<dt>실패</dt><dd>워커 실행이나 검증이 실패했습니다. 오류 내용과 실행 로그를 확인하세요.</dd>
-<dt>중단</dt><dd>직접 중단한 작업입니다. 이어서 실행할 수 있습니다.</dd>
-<dt>확인 필요</dt><dd>작업실이 다시 시작되어 실행이 끊겼습니다. 결과를 보고 재개하세요.</dd>
+<dt>완료</dt><dd>자동 확인까지 통과했습니다.</dd>
+<dt>확인 필요</dt><dd>자동 확인을 생략했거나 실행이 끊긴 작업입니다. 결과를 읽고 <b>확인 완료</b>를 누르거나 이어서 실행하세요.</dd>
+<dt>실패</dt><dd>AI 실행이나 자동 확인이 실패했습니다. 실패 이유와 실행 기록을 확인한 뒤 다시 실행하세요.</dd>
+<dt>중단됨</dt><dd>직접 중단한 작업입니다. 필요하면 이어서 실행할 수 있습니다.</dd>
 </dl>
-<p>목록의 <b>확인 필요</b> 필터에는 검증 필요·실패·중단·확인 필요 작업이 모입니다.</p>
+<p>목록의 <b>확인 필요</b> 필터에는 확인 필요·실패·중단됨 작업이 모입니다.</p>
 <h3>그 밖의 도구</h3>
 <ul>
 <li><b>디자인 툴</b>: 랜딩 페이지 첫 화면 시안을 편집하고 AI 제안을 받아 적용합니다. 시안은 디자인 파일로 여러 개 저장합니다.</li>
 <li><b>터미널</b>: 로컬 셸과 SSH 세션을 최대 4개까지 나눠 엽니다.</li>
-<li><b>자원</b>: 오른쪽 아래 표식이 지금 여유·보통·혼잡·보류 중 어디인지 보여 줍니다. 서버가 5초마다 확인해 알아서 처리합니다. 세션이 길어지면 다음 재개를 새 세션으로 넘기고, PC가 바쁘면 새 실행을 들어온 순서대로 대기열에 잡아 두고, 디스크가 모자라면 반영을 마쳤거나 변경이 없는 워크트리부터 지웁니다. 표식을 누르면 실행 진단에서 그래프로 자세히 봅니다.</li>
+<li><b>자원</b>: 오른쪽 아래 표식이 지금 여유·보통·혼잡·보류 중 어디인지 보여 줍니다. 서버가 5초마다 확인해 알아서 처리합니다. 대화가 길어지면 다음 실행을 새로 시작하고, PC가 바쁘면 새 실행을 들어온 순서대로 대기열에 잡아 두고, 디스크가 모자라면 적용을 마쳤거나 변경이 없는 따로 복사본부터 지웁니다. 표식을 누르면 연결 점검에서 그래프로 자세히 봅니다.</li>
 <li><b>보관</b>: <span id="guideArchive">7일 동안 변경이 없는 작업은 보관 필터로 옮겨집니다.</span> 기록은 지우지 않습니다.</li>
 </ul>
 <h3>문제가 생기면</h3>
-<p>상단 <b>실행 진단</b>으로 CLI 설치와 로그인 상태를 확인합니다. 로그인이 풀렸다면 터미널에서 해당 CLI에 다시 로그인하세요. 작업실은 자격 증명을 저장하지 않습니다.</p>
+<p>상단 <b>연결 점검</b>으로 AI 설치와 로그인 상태를 확인합니다. 로그인이 풀렸다면 터미널에서 해당 AI에 다시 로그인하세요. 작업실은 자격 증명을 저장하지 않습니다.</p>
 </div>
 <form method="dialog" class="dialog-footer"><button>닫기</button></form></dialog>
-<dialog id="diagnosticDialog" aria-labelledby="diagnosticTitle"><h2 id="diagnosticTitle">실행 진단</h2><p class="muted" style="font-size:12px;margin-bottom:14px">자원 상태와 CLI 설치·로그인을 확인합니다.</p><section class="system-panel" id="systemPanel" aria-label="자원"></section><pre id="diagnosticOutput" tabindex="0" style="max-height:50vh"></pre><div class="dialog-footer"><button id="closeDiagnostic">닫기</button><button id="copyDiagnostic" class="primary" disabled>진단 결과 복사</button></div></dialog>
+<dialog id="diagnosticDialog" aria-labelledby="diagnosticTitle"><h2 id="diagnosticTitle">연결 점검</h2><p class="muted" style="font-size:12px;margin-bottom:14px">PC 자원 상태와 AI 설치·로그인 상태를 확인합니다.</p><section class="system-panel" id="systemPanel" aria-label="자원"></section><pre id="diagnosticOutput" tabindex="0" style="max-height:50vh"></pre><div class="dialog-footer"><button id="closeDiagnostic">닫기</button><button id="copyDiagnostic" class="primary" disabled>점검 결과 복사</button></div></dialog>
 <script src="/xterm.js"></script>
 <script src="/xterm-fit.js"></script>
 <script src="/terminal-ui.js"></script>
@@ -623,8 +764,8 @@ dialog::backdrop {backdrop-filter:blur(3px)}
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const workerNames = { codex:'Codex CLI', claude:'Claude Code', antigravity:'Antigravity CLI' };
-const workerName = t => workerNames[t.worker] || workerNames.codex;
-const labels = {queued:'미실행',scheduled:'실행 대기',running:'실행 중',verifying:'검증 중',completed:'완료',failed:'실패',stopped:'중단',stopping:'중단 중',interrupted:'확인 필요',review:'검증 필요'};
+const workerName = t => (t.auto?.pick==='worker'&&!t.auto.tier)?'AI 고르는 중':(workerNames[t.worker] || workerNames.codex);
+const labels = {queued:'시작 전',scheduled:'실행 대기',running:'실행 중',verifying:'확인 중',completed:'완료',failed:'실패',stopped:'중단됨',stopping:'멈추는 중',interrupted:'확인 필요',review:'확인 필요'};
 // 워커가 쓴 마크다운을 읽기 좋게 그린다. 모든 글자를 먼저 이스케이프하므로 HTML·링크는 글자 그대로 남는다.
 // ponytail: 제목·목록·코드·굵게·인용·구분선만 다룬다. 표가 자주 나오면 그때 추가한다.
 // 로그는 줄 모양만 보고 색을 입힌다. 글자는 그대로라 복사하면 원문 그대로다.
@@ -658,18 +799,128 @@ function md(text){
 }
 const active = t => ['running','verifying','stopping'].includes(t.status);
 const attention = t => ['failed','stopped','interrupted','review'].includes(t.status);
+const isMcpNoiseLine = line => /rmcp::(?:transport|service)\S*.*(?:AuthRequired|OAuth|auth(?:entication)?\s*required|unauthorized)|(?:codex_rmcp_client|codex_core::mcp_connection_manager)\S*.*(?:AuthRequired|OAuth|auth(?:entication)?\s*required|unauthorized)|(?:mcp|oauth)[^\n]*AuthRequired/i.test(line);
+// Codex의 MCP 인증 오류 줄(rmcp::transport::worker ... AuthRequired)은 한 줄로 접어 로그 잡음을 줄인다.
+const openTechSections=new Set(),openPastRuns=new Set(),expandedMsgs=new Set(),openNoiseBlocks=new Set();
+function renderLogHtml(text,taskId=''){
+  const lines=String(text||'').split('\n'),blocks=[];
+  let mode='normal',buf=[];
+  const flush=()=>{if(!buf.length)return;blocks.push({mode,lines:buf});buf=[]};
+  for(const line of lines){
+    const noise=isMcpNoiseLine(line);
+    if(noise&&mode!=='noise'){flush();mode='noise'}
+    else if(!noise&&mode==='noise'&&line.trim()!==''){flush();mode='normal'}
+    buf.push(line);
+  }
+  flush();
+  let noiseIdx=0;
+  return blocks.map(block=>{
+    if(block.mode==='noise'){
+      const clean=block.lines.filter(l=>l.trim()!=='');
+      if(!clean.length)return '';
+      const key=`${taskId}:${noiseIdx++}`;
+      return `<details class="log-noise" data-noise-key="${esc(key)}"${openNoiseBlocks.has(key)?' open':''}><summary>MCP 연결 경고 ${clean.length}건</summary><div class="log-noise-body">${logHtml(clean.join('\n'))}</div></details>`;
+    }
+    return logHtml(block.lines.join('\n'));
+  }).filter(Boolean).join('');
+}
+// 보고서에 '## 한눈에' 칸이 있으면 쉬운 말 요약을 맨 위에 크게 보여 주고, 나머지 기술 칸은 접어 둔다.
+function splitReportOverview(text){
+  const lines=String(text||'').replace(/\r\n/g,'\n').split('\n'),sections=[];
+  let current={heading:'',body:[]},fence='';
+  for(const line of lines){
+    const f=line.match(/^\s*(`{3,}|~{3,})/);
+    if(f){
+      if(!fence)fence=f[1];
+      else if(f[1][0]===fence[0]&&f[1].length>=fence.length&&/^\s*(`{3,}|~{3,})\s*$/.test(line))fence='';
+    }
+    const h=!fence&&line.match(/^##\s+(.+?)\s*#*\s*$/);
+    if(h){sections.push(current);current={heading:h[1].trim(),body:[]}}
+    else current.body.push(line);
+  }
+  sections.push(current);
+  const idx=sections.findIndex(s=>/^한눈에(?:\s*(?:보기|요약|\(|[:—–-]|$))/.test(s.heading.replace(/^\*\*|\*\*$/g,'').trim()));
+  if(idx<0)return null;
+  const overview=sections[idx].body.join('\n').trim();
+  if(!overview)return null;
+  const rest=sections.filter((_,i)=>i!==idx).filter(s=>s.heading||s.body.join('\n').trim());
+  return {overview,rest};
+}
+function reportHtml(report,key){
+  const split=splitReportOverview(report);
+  if(!split)return `<div class="md">${md(report)}</div>`;
+  const restMd=split.rest.map(s=>(s.heading?`## ${s.heading}\n`:'')+s.body.join('\n').trim()).join('\n\n');
+  const restNames=split.rest.map(s=>s.heading).filter(Boolean);
+  return `<section class="report-summary" aria-label="한눈에 보기"><p class="report-summary-title">한눈에 보기</p><div class="md report-summary-body">${md(split.overview)}</div></section>${restMd?`<details class="fold report-tech" data-tech-key="${esc(key)}"${openTechSections.has(key)?' open':''}><summary><span>자세히 보기</span>${restNames.length?`<span class="report-tech-names">${esc(restNames.join(' · '))}</span>`:''}</summary><div class="md report-tech-body">${md(restMd)}</div></details>`:''}`;
+}
 let settingsDraft = null, archiveDays = 7;
 // 접힘 상태는 data-fold 이름별로 저장해 다시 열어도 그대로 둔다.
 let foldState={};try{foldState=JSON.parse(localStorage.getItem('agent-desk.folds'))||{}}catch{}
 const isOpen=(name,initial=false)=>foldState[name]??initial;
 const foldAttr=(name,initial=false)=>`data-fold="${name}"${isOpen(name,initial)?' open':''}`;
-document.addEventListener('toggle',e=>{const name=e.target.dataset?.fold;if(!name||foldState[name]===e.target.open)return;foldState[name]=e.target.open;try{localStorage.setItem('agent-desk.folds',JSON.stringify(foldState))}catch{}},true);
+document.addEventListener('toggle',e=>{
+  const d=e.target;
+  if(d.dataset?.pastRun){if(d.open)openPastRuns.add(d.dataset.pastRun);else openPastRuns.delete(d.dataset.pastRun);return}
+  if(d.dataset?.techKey){if(d.open)openTechSections.add(d.dataset.techKey);else openTechSections.delete(d.dataset.techKey);return}
+  if(d.dataset?.noiseKey){if(d.open)openNoiseBlocks.add(d.dataset.noiseKey);else openNoiseBlocks.delete(d.dataset.noiseKey);return}
+  const name=d.dataset?.fold;if(!name||foldState[name]===d.open)return;foldState[name]=d.open;try{localStorage.setItem('agent-desk.folds',JSON.stringify(foldState))}catch{}
+},true);
 document.querySelectorAll('[data-fold]').forEach(d=>d.open=isOpen(d.dataset.fold,d.open));
-document.addEventListener('click',e=>document.querySelectorAll('details.hint[open]').forEach(d=>d.contains(e.target)||d.removeAttribute('open')));
-const startExamples=['이 프로젝트를 실행하는 방법을 README 기준으로 설명해줘','README에서 오타를 찾아 고쳐줘','이 프로젝트에 참고할 만한 오픈소스 레퍼런스를 3개 찾아 비교해줘'];
+document.addEventListener('click',e=>document.querySelectorAll('details.hint[open],details.quick-more[open]').forEach(d=>d.contains(e.target)||d.removeAttribute('open')));
+const startExamples=[
+  {title:'이 폴더 설명해 달라고 하기',hint:'어떻게 구성되어 있고 어떻게 실행하는지 쉬운 말로 정리해요',text:'이 폴더에 어떤 파일들이 있고 어떻게 실행하는지 비개발자도 이해할 수 있게 쉽게 설명해줘'},
+  {title:'문서 오타·어색한 표현 고치기',hint:'README를 읽고 읽기 쉬운 문장으로 다듬어요',text:'README 문서에서 오타나 어색한 표현을 찾아 고쳐줘'},
+  {title:'최근 바뀐 내용 한눈에 정리하기',hint:'요즘 무엇이 바뀌었는지 요약 보고를 받아요',text:'최근 바뀐 내용을 확인해서 비개발자도 이해할 수 있게 한눈에 정리해줘'}
+];
 let tasks = [], selected = '', filter = 'all', tab = 'logs', busy = false, loading = false, toastTimer, composingNew = false, quickSending = false;
 let tabChoice = '';
-const verificationLabel = t => ({passed:'검증 통과', failed:'검증 실패', not_run:'검증 미실행'})[t.checkResult] || '검증 미실행';
+const verificationLabel = t => ({passed:'자동 확인 통과', failed:'자동 확인 실패', not_run:'자동 확인 안 함'})[t.checkResult] || '자동 확인 안 함';
+function statusGuide(t){
+  if(t.archived)return '보관된 작업이에요. 다시 이어서 하려면 보관 해제를 누르세요';
+  const canApply=Boolean(t.worktree&&['completed','review'].includes(t.status)&&t.applied!==t.runs.length);
+  if(t.status==='review')return canApply?'결과와 바뀐 내용을 보고 폴더에 적용하거나 확인 완료를 누르세요':'결과를 읽고 확인 완료를 누르세요';
+  if(t.status==='failed')return '실패 이유를 읽고 다시 실행하세요';
+  if(t.status==='interrupted')return '중간에 끊겼어요. 결과를 보고 이어서 실행하세요';
+  if(t.status==='stopped')return '직접 멈춘 작업이에요. 필요하면 이어서 실행하세요';
+  if(t.status==='running')return 'AI가 작업하고 있어요. 끝날 때까지 잠시 기다려 주세요';
+  if(t.status==='verifying')return '결과가 괜찮은지 자동으로 확인하고 있어요';
+  if(t.status==='scheduled')return '앞 작업이 끝나면 차례대로 자동 시작해요';
+  if(t.status==='stopping')return '작업을 안전하게 멈추는 중이에요';
+  if(t.status==='queued')return '실행 버튼을 누르면 AI가 작업을 시작해요';
+  if(t.status==='completed')return canApply?'작업이 끝났어요. 바뀐 내용을 보고 폴더에 적용하세요':'작업이 끝났어요. 추가로 고칠 게 있으면 아래에 적어 주세요';
+  return '';
+}
+function formatElapsed(ms){
+  const s=Math.max(0,Math.floor(ms/1000));
+  if(s<60)return s+'초';
+  const m=Math.floor(s/60),rem=s%60;
+  if(m<60)return rem?`${m}분 ${rem}초`:`${m}분`;
+  return `${Math.floor(m/60)}시간 ${m%60}분`;
+}
+function formatRelative(iso){
+  const ts=Date.parse(iso);if(!ts)return '';
+  const diff=Math.max(0,Date.now()-ts);
+  if(diff<60_000)return '방금';
+  const m=Math.floor(diff/60_000);
+  if(m<60)return m+'분 전';
+  const h=Math.floor(m/60);
+  if(h<24)return h+'시간 전';
+  const d=Math.floor(h/24);
+  if(d<7)return d+'일 전';
+  return new Intl.DateTimeFormat('ko-KR',{month:'numeric',day:'numeric'}).format(new Date(ts));
+}
+function taskTimeInfo(t){
+  const last=t.runs?.at(-1);
+  if(active(t)){
+    const since=last?.startedAt||t.updatedAt;
+    return {text:formatElapsed(Date.now()-(Date.parse(since)||Date.now())),since,live:true,prefix:''};
+  }
+  if(t.status==='scheduled'){
+    const since=t.updatedAt||t.createdAt;
+    return {text:'대기 '+formatElapsed(Date.now()-(Date.parse(since)||Date.now())),since,live:true,prefix:'대기 '};
+  }
+  return {text:formatRelative(t.updatedAt||t.createdAt),since:t.updatedAt||t.createdAt,live:false,prefix:''};
+}
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4000)}
 async function api(path, data, method='POST'){const response=await fetch('/api/'+path,data===undefined?{}:{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw Error(result.error||'요청을 처리하지 못했습니다.');return result}
 const badge = t => `<span class="badge status ${esc(t.status)}">${esc(labels[t.status]||t.status)}</span>`;
@@ -685,7 +936,7 @@ const tierNames={light:'가벼움',standard:'보통',heavy:'어려움'};
 function modelOptions(workerId,selectId,withAuto=false){
   const select=$(selectId);
   const current=select.value;
-  select.replaceChildren(...(withAuto?[new Option('자동 · 작업 난이도로 선택',autoChoice)]:[]),...($(workerId).value==='auto'?[]:[new Option('워커 기본값','')]));
+  select.replaceChildren(...(withAuto?[new Option('자동 · 작업 난이도로 선택',autoChoice)]:[]),...($(workerId).value==='auto'?[]:[new Option('AI 기본값','')]));
   if($(workerId).value==='auto'){select.value=autoChoice;if(selectId==='taskModel')syncAutoOptions();return}
   for(const group of models[$(workerId).value]||[]){
     const list=document.createElement('optgroup');list.label=group.name;
@@ -726,7 +977,7 @@ function fillModelOptions(){
 // 아래 입력창의 모델 고르기: 기본은 자동(판단 AI가 워커·모델을 고름), 아니면 워커별 모델·추론 강도.
 function fillQuickModels(){
   const select=$('quickModel');let saved='';try{saved=localStorage.getItem('agent-desk.quickModel')||''}catch{}
-  select.replaceChildren(new Option('모델 자동 선택',''));
+  select.replaceChildren(new Option('자동으로 알맞은 AI 선택',''));
   for(const [worker,name] of Object.entries(workerNames))for(const group of models[worker]||[]){
     const list=document.createElement('optgroup');list.label=`${name} · ${group.name}`;
     for(const choice of [...group.choices].sort((a,b)=>effortOrder.indexOf(a.effort)-effortOrder.indexOf(b.effort)))
@@ -751,7 +1002,7 @@ const fileTypes={
 };
 const closedFolders=new Set();
 function fileTree(task){
-  if(!task.files.length)return task.runs.length?'<p class="muted">변경 파일 없음</p>':'<p class="muted">실행이 끝나면 기록됩니다. 지금 변경은 Git 변경 내용 보기에서 확인하세요.</p>';
+  if(!task.files.length)return task.runs.length?'<p class="muted">바뀐 파일 없음</p>':'<p class="muted">작업이 끝나면 기록됩니다. 지금 상태는 바뀐 내용 보기에서 확인하세요.</p>';
   const tree={folders:new Map(),files:[]};
   for(const line of task.files){
     const status=line.slice(0,2).trim();
@@ -782,12 +1033,12 @@ function fileTree(task){
 }
 async function showDiff(task,file=''){
   const output=$('diffOutput');
-  $('diffTitle').textContent=file||'Git 변경 내용';
-  output.textContent='변경 내용을 읽고 있습니다…';
+  $('diffTitle').textContent=file||'바뀐 내용';
+  output.textContent='바뀐 내용을 읽고 있어요…';
   $('diffDialog').showModal();
   try{
     const diff=await api(`tasks/${task.id}/diff${file?'?file='+encodeURIComponent(file):''}`);
-    if(!diff.patch){output.textContent='Git에서 비교할 변경을 찾지 못했습니다.';return;}
+    if(!diff.patch){output.textContent='비교할 바뀐 내용을 찾지 못했습니다.';return;}
     output.replaceChildren(...diff.patch.trimEnd().split('\n').map(line=>{
       const row=document.createElement('span');row.textContent=line;
       if(line.startsWith('@@'))row.className='hunk';
@@ -855,7 +1106,7 @@ async function refreshUsage(){
   }catch{renderQuota({});}finally{usageLoading=false}
 }
 // 오른쪽 아래 자원 상태. 서버가 같은 기준으로 실행을 보류하거나 새 세션으로 넘긴다.
-let system=null;
+let system=null,systemFetchedAt=0,tasksFetchedAt=0;
 const gb=bytes=>new Intl.NumberFormat('ko-KR',{maximumFractionDigits:bytes<10*1024**3?1:0}).format(bytes/1024**3)+'GB';
 const sessionRuns=runs=>{let n=0;for(let i=runs.length-1;i>=0;i--){n++;if(runs[i].resume!=='session')break}return n};
 function contextState(t){
@@ -868,7 +1119,31 @@ function contextState(t){
 // 가장 바쁜 자원 하나로 여유를 정한다. 기준을 넘어 서버가 새 실행을 잡아 두면 '보류'.
 const loadLevel=percent=>percent>=85?'bad':percent>=60?'warn':'ok';
 const loadName={ok:'여유',warn:'보통',bad:'혼잡'};
+function renderTopStats(){
+  const useSystem=system&&Number.isFinite(system.running)&&Number.isFinite(system.waiting)&&systemFetchedAt>=tasksFetchedAt;
+  const runningCount=useSystem?system.running:tasks.filter(t=>!t.archived&&active(t)).length;
+  const waitingCount=useSystem?system.waiting:tasks.filter(t=>!t.archived&&t.status==='scheduled').length;
+  const reviewCount=tasks.filter(t=>!t.archived&&attention(t)).length;
+  $('statRunning').textContent=runningCount;
+  $('statWaiting').textContent=waitingCount;
+  $('statReview').textContent=reviewCount;
+  $('statRunningBtn').dataset.active=runningCount>0;
+  $('statWaitingBtn').dataset.active=waitingCount>0;
+  $('statReviewBtn').dataset.active=reviewCount>0;
+}
+function jumpFilter(nextFilter,pickFn){
+  if(location.hash&&location.hash!=='#agents')location.hash='#agents';
+  filter=nextFilter;
+  document.querySelectorAll('[data-filter]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.filter===nextFilter));
+  const hit=tasks.find(t=>!t.archived&&pickFn(t));
+  if(hit){selected=hit.id;composingNew=false;tabChoice=''}
+  render();
+}
+$('statRunningBtn').onclick=()=>jumpFilter('active',active);
+$('statWaitingBtn').onclick=()=>jumpFilter('active',t=>t.status==='scheduled'||active(t));
+$('statReviewBtn').onclick=()=>jumpFilter('attention',attention);
 function renderSystem(){
+  renderTopStats();
   if(!system)return;
   const t=tasks.find(x=>x.id===selected),c=contextState(t),l=system.limits;
   const disk=system.disk?Math.round(100*(1-system.disk.free/system.disk.total)):null;
@@ -879,63 +1154,85 @@ function renderSystem(){
   $('systemMark').dataset.level=level;
   $('systemPreview').textContent=system.hold?'보류 · 대기열에서 기다리는 중':level!==loadLevel(busy)?`디스크 ${gb(system.disk.free)} 남음`:`${loadName[level]} · 사용 ${busy}%`;
   $('systemMeterFill').style.width=busy+'%';
-  $('systemMark').setAttribute('aria-label',`자원 ${$('systemPreview').textContent}. 실행 진단에서 자세히 보기`);
+  $('systemMark').setAttribute('aria-label',`자원 ${$('systemPreview').textContent}. 연결 점검에서 자세히 보기`);
   if($('holdStatus').textContent!==system.hold)$('holdStatus').textContent=system.hold;
   const last=t?.runs.at(-1);
-  const row=(name,percent,detail,tone=loadLevel(percent))=>percent===null?'':`<div class="meter-row" data-level="${tone}"><span>${name}</span><span class="bar" aria-hidden="true"><i style="width:${percent}%"></i></span><span class="num">${percent}%</span><small class="muted">${detail}</small></div>`;
+  const row=(name,percent,detail,tone=loadLevel(percent))=>percent===null?'':`<div class="meter-row" data-level="${tone}"><span>${name}</span><span class="bar" aria-hidden="true"><i style="width:${percent}%"></i></span><span class="num">${percent}% · ${loadName[tone]}</span><small class="muted">${detail}</small></div>`;
   $('systemPanel').innerHTML=`${system.hold?`<p class="system-hold">${esc(system.hold)}</p>`:''}
-    ${row('컨텍스트',context,c?(c.percent!==null?`${workerName(t)} · ${new Intl.NumberFormat('ko-KR').format(t.runs.at(-1).context)} / ${new Intl.NumberFormat('ko-KR').format(c.window)} 토큰 · 같은 세션 ${c.runs}회째`:`세션 ${c.runs}/${l.sessionRuns}회 · 이 워커는 사용률을 알려 주지 않아 같은 세션 실행 횟수로 봅니다`)+(c.full?' · 다음 재개는 새 세션':''):'')}
+    ${row('컨텍스트',context,c?(c.percent!==null?`${workerName(t)} · ${new Intl.NumberFormat('ko-KR').format(t.runs.at(-1).context)} / ${new Intl.NumberFormat('ko-KR').format(c.window)} 토큰 · 같은 세션 ${c.runs}회째`:`세션 ${c.runs}/${l.sessionRuns}회 · 이 AI는 사용률을 알려 주지 않아 같은 세션 실행 횟수로 봅니다`)+(c.full?' · 다음 재개는 새 세션':''):'')}
     ${row('CPU',system.cpu,`실행 ${system.running} · 대기 ${system.waiting}`)}
     ${row('메모리',system.memory,'')}
-    ${row('디스크',disk,system.disk?`${gb(system.disk.free)} 남음 · 워크트리 ${system.worktrees}개`:'',diskLevel)}
-    ${system.cleaned?`<p class="muted">디스크가 모자라 워크트리 ${system.cleaned.count}개를 정리했습니다 · ${new Intl.DateTimeFormat('ko-KR',{timeStyle:'short'}).format(new Date(system.cleaned.at))}</p>`:''}
-    <div class="label-row"><small class="muted">서버가 5초마다 확인하고 알아서 처리합니다.</small>${hint(`실행 중인 작업이 있을 때 CPU ${l.cpu}%·메모리 ${l.memory}% 이상이면 새 실행을 들어온 순서대로 대기열에 잡아 두고, 여유가 생기면 시작합니다. 디스크가 ${l.minFreeGb}GB 미만이면 반영을 마쳤거나 변경이 없는 워크트리부터 지우고, 그래도 모자라면 보류합니다. 컨텍스트가 ${Math.round(l.contextRatio*100)}%를 넘거나 같은 세션을 ${l.sessionRuns}번 이어 쓰면 다음 재개는 인수인계로 새 세션에서 시작합니다.${last?.usage?` 마지막 실행 토큰: ${tokens(last.usage)}.`:''}`)}</div>`;
+    ${row('디스크',disk,system.disk?`${gb(system.disk.free)} 남음 · 따로 복사본 ${system.worktrees}개`:'',diskLevel)}
+    ${system.cleaned?`<p class="muted">디스크가 모자라 따로 복사본 ${system.cleaned.count}개를 정리했습니다 · ${new Intl.DateTimeFormat('ko-KR',{timeStyle:'short'}).format(new Date(system.cleaned.at))}</p>`:''}
+    <div class="label-row"><small class="muted">서버가 5초마다 확인하고 알아서 처리합니다.</small>${hint(`실행 중인 작업이 있을 때 CPU ${l.cpu}%·메모리 ${l.memory}% 이상이면 새 실행을 들어온 순서대로 대기열에 잡아 두고, 여유가 생기면 시작합니다. 디스크가 ${l.minFreeGb}GB 미만이면 적용을 마쳤거나 변경이 없는 따로 복사본부터 지우고, 그래도 모자라면 보류합니다. 컨텍스트가 ${Math.round(l.contextRatio*100)}%를 넘거나 같은 세션을 ${l.sessionRuns}번 이어 쓰면 다음 실행은 진행 요약으로 처음부터 시작합니다.${last?.usage?` 마지막 실행 토큰: ${tokens(last.usage)}.`:''}`)}</div>`;
 }
 const hint=text=>`<details class="hint"><summary aria-label="설명 보기">?</summary><p>${text}</p></details>`;
 $('systemMark').onclick=()=>$('diagnoseButton').click();
-async function refreshSystem(){try{system=await api('system');renderSystem()}catch{}}
+async function refreshSystem(){try{system=await api('system');systemFetchedAt=Date.now();renderSystem()}catch{}}
 function render(){
-  $('total').textContent=tasks.length;
+  $('total').textContent=tasks.filter(t=>!t.archived).length;
   const selectedTask=tasks.find(t=>t.id===selected);
   renderSystem();
   const running = tasks.filter(active);
   const waiting = tasks.filter(t=>t.status==='scheduled').length;
-  $('workerState').textContent=running.length||waiting?`실행 ${running.length} · 대기 ${waiting}`:'대기';
+  $('workerState').textContent=running.length||waiting?`실행 ${running.length} · 대기 ${waiting}`:'대기 중';
   renderDesignResult();
   const query=$('search').value.toLowerCase();
   $('archivedCount').textContent=tasks.filter(t=>t.archived).length;syncQuickProjects();
   const shown=tasks.filter(t=>(filter==='archived'?t.archived:!t.archived&&(filter==='all'||filter==='active'&&(active(t)||t.status==='scheduled')||filter==='attention'&&attention(t)))&&`${t.title} ${t.project} ${workerName(t)}`.toLowerCase().includes(query));
-  const projects = new Map();
-  for (const task of shown) {
-    const key=task.project.replaceAll('\\','/').toLowerCase();
-    if (!projects.has(key)) projects.set(key,[task.project,[]]);
-    projects.get(key)[1].push(task);
+  const byRecent=(a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0);
+  const groups=[];
+  if(filter==='archived'){
+    if(shown.length)groups.push({key:'archived',label:'보관됨',items:[...shown].sort(byRecent)});
+  }else{
+    const runningItems=shown.filter(t=>active(t)||t.status==='scheduled').sort((a,b)=>(active(b)?1:0)-(active(a)?1:0)||byRecent(a,b));
+    const attentionItems=shown.filter(attention).sort(byRecent);
+    const queuedItems=shown.filter(t=>t.status==='queued').sort(byRecent);
+    const doneItems=shown.filter(t=>t.status==='completed').sort(byRecent);
+    const known=new Set([...runningItems,...attentionItems,...queuedItems,...doneItems]);
+    const otherItems=shown.filter(t=>!known.has(t)).sort(byRecent);
+    if(runningItems.length)groups.push({key:'running',label:'실행 중',items:runningItems});
+    if(attentionItems.length)groups.push({key:'attention',label:'확인 필요',items:attentionItems});
+    if(queuedItems.length)groups.push({key:'queued',label:'시작 전',items:queuedItems});
+    if(doneItems.length)groups.push({key:'done',label:'끝남',items:doneItems});
+    if(otherItems.length)groups.push({key:'done',label:'기타',items:otherItems});
   }
-  $('tasks').innerHTML=shown.length?[...projects.values()].map(([project,group])=>`<section aria-label="${esc(folder(project))}"><h3 class="project-heading" title="${esc(project)}">${esc(folder(project))}</h3>${group.map(t=>`<button class="task" data-id="${esc(t.id)}" aria-current="${t.id===selected}"><span class="task-title">${esc(t.title)}</span><span class="task-meta"><span>${workerName(t)}</span>${t.fast?'<span class="badge">Fast 요청</span>':''}${badge(t)}</span></button>`).join('')}</section>`).join(''):`<p class="list-empty">${filter==='archived'?'보관된 작업 0건':tasks.length?'검색·필터 결과 0건':'등록된 작업 0건'}</p>`;
+  const taskCard=t=>{
+    const time=taskTimeInfo(t);
+    return `<button type="button" class="task" data-id="${esc(t.id)}" data-status="${esc(t.status)}" aria-current="${t.id===selected}"><span class="task-top">${badge(t)}<span class="task-time" data-since="${esc(time.since)}" data-live="${time.live?'1':'0'}" data-prefix="${esc(time.prefix)}">${esc(time.text)}</span></span><span class="task-title">${esc(t.title)}</span><span class="task-meta"><span class="task-worker">${esc(workerName(t))}</span><span class="task-folder" title="${esc(t.project)}">${esc(folder(t.project))}</span></span></button>`;
+  };
+  $('tasks').innerHTML=groups.length?groups.map(g=>`<section class="task-group" data-group="${g.key}" aria-label="${esc(g.label)}"><h3 class="group-heading"><span class="group-icon" aria-hidden="true"></span><span>${esc(g.label)}</span><span class="group-count">${g.items.length}</span></h3>${g.items.map(taskCard).join('')}</section>`).join(''):`<p class="list-empty">${filter==='archived'?'보관된 작업 0건':tasks.length?'검색·필터 결과 0건':'등록된 작업이 없어요'}</p>`;
   if(filter==='archived')$('tasks').insertAdjacentHTML('beforeend',`<p class="list-empty">${archiveDays>0?`${archiveDays}일 동안 변경이 없는 작업은 자동으로 보관됩니다. 기록은 지우지 않습니다.`:'자동 보관이 꺼져 있습니다.'}</p>`);
   const t=tasks.find(t=>t.id===selected);
   syncComposer(t);
   if(!t){
-    // 첫 사용 안내: 작고 확인 가능한 첫 요청 → 결과·변경 확인 → 반영. 예시는 입력창만 채우고 보내지 않는다.
-    $('detail').innerHTML=`<div class="start"><h2>${tasks.length?'새 작업':'첫 작업을 맡겨 보세요'}</h2><p>아래 입력창에 한 줄로 적으면 판단 AI가 워커와 모델을 고릅니다. 처음이라면 결과를 바로 확인할 수 있는 작은 요청부터 해 보세요.</p><div class="start-examples">${startExamples.map((text,i)=>`<button type="button" class="quiet" data-example="${i}">${esc(text)}</button>`).join('')}</div><p>끝나면 대화에서 결과를, <b>Git 변경 내용 보기</b>에서 바뀐 파일을 확인합니다. 별도 사본에서 한 작업은 <b>프로젝트에 반영</b>을 눌러야 원본 폴더에 들어갑니다.</p><p>워커가 응답하지 않으면 <button type="button" class="quiet" id="startDiagnose">실행 진단</button>으로 CLI 설치와 로그인을 확인하세요.</p></div>`;
-    $('detail').querySelectorAll('[data-example]').forEach(b=>b.onclick=()=>{$('quickRequest').value=startExamples[b.dataset.example];$('quickRequest').focus()});
+    // 첫 사용 안내: 비개발자도 바로 눌러 시작할 수 있는 예시 3개.
+    $('detail').innerHTML=`<div class="start"><h2>${tasks.length?'새 작업 시작하기':'무엇을 도와드릴까요?'}</h2><p>아래 입력창에 하고 싶은 일을 편하게 적으면, 알맞은 AI가 알아서 작업을 시작합니다. 처음이라면 아래 예시 중 하나를 눌러 보세요.</p><div class="start-examples">${startExamples.map((item,i)=>`<button type="button" class="start-example-btn" data-example="${i}"><strong>${esc(item.title)}</strong><span>${esc(item.hint)}</span></button>`).join('')}</div><p>작업이 끝나면 <b>한눈에 보기</b>로 쉬운 요약을 읽고, <b>바뀐 내용 보기</b>로 수정된 파일을 확인합니다. 따로 복사본에서 한 작업은 <b>폴더에 적용</b>을 눌러야 내 폴더에 반영됩니다.</p><p>AI가 응답하지 않으면 <button type="button" class="quiet" id="startDiagnose">연결 점검</button>으로 설치와 로그인 상태를 확인하세요.</p></div>`;
+    $('detail').querySelectorAll('[data-example]').forEach(b=>b.onclick=()=>{$('quickRequest').value=startExamples[b.dataset.example].text;$('quickRequest').focus()});
     $('startDiagnose').onclick=()=>$('diagnoseButton').click();
     return;
   }
   const canResume=attention(t);const canReuse=canResume&&t.threadId&&!t.design;
   tab=tabChoice==='context'?'context':'logs';
+  const prevBody=$('detail').querySelector('.detail-body'),bodyScroll=prevBody?.scrollTop||0,sameSelected=$('detail').dataset.taskId===t.id;
   const oldLog=$('output');const scroll=oldLog?.scrollTop||0;const nearBottom=!oldLog||oldLog.scrollHeight-oldLog.clientHeight-scroll<40;
-  $('detail').innerHTML=`<div class="detail-head"><div><div style="display:flex;align-items:center;gap:10px"><span class="mono muted" style="font-size:10px">${workerName(t)}</span>${t.auto?'<span class="badge">자동</span>':''}${t.model?`<span class="badge">${esc(t.model)}${t.effort?' · '+esc(effortLabel[t.effort]||t.effort):''}</span>`: ''}${badge(t)}${t.fast?'<span class="badge">Fast 요청</span>':''}${t.archived?'<span class="badge">보관됨</span>':''}</div><h2>${esc(t.title)}</h2><p class="project-path" title="${esc(t.project)}">${esc(folder(t.project))}${t.worktree?`<span title="${esc(t.worktree)}"> · 별도 사본에서 작업</span>`:''}</p>${t.runs.length?`<p class="verification-summary">${t.status==='verifying'?'검증 중':verificationLabel(t)}</p>`:''}${t.notionUrl?`<a href="${esc(t.notionUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-size:11px">노션 원문 ↗</a>`:''}</div><div class="actions" style="flex-wrap:wrap">${t.archived?'<button id="unarchive" type="button">보관 해제</button>':active(t)||t.status==='scheduled'?'':`<button id="archiveTask" type="button">${t.status==='review'?'확인 완료':'보관'}</button>`}<button id="copyHandoff" style="font-size:11px">인수인계 복사</button>${t.status==='scheduled'?`<button data-action="stop" ${busy?'disabled':''}>대기열에서 빼기</button>`:active(t)?`<button data-action="stop" ${busy||t.status==='stopping'?'disabled':''}>중단</button>`:t.status==='queued'||canResume?`<button class="primary" data-action="${canResume?'resume':'run'}" ${busy?'disabled':''}>${canReuse?'↻ 이어서 실행':canResume?'↻ 인수인계로 재개':'▷ 실행'}</button>`:''}${canReuse?`<button data-action="resumeFresh" ${busy?'disabled':''}>새 세션으로 재개</button>`:''}</div></div>
-  <div class="detail-body"><div class="content"><section class="chat" aria-label="대화">${chatHtml(t)}<div id="thinking" class="thinking" hidden><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span><div class="thinking-body"><p class="thinking-title"><span id="thinkingTitle" role="status"></span><span id="thinkingTime" class="thinking-time"></span></p><p id="thinkingDetail" class="thinking-detail"></p><div id="thinkingSkills"></div></div></div></section><details class="fold run-details" ${active(t)?'data-fold="runlog"':foldAttr('runlog')}><summary class="section-label">실행 기록 · 인수인계</summary><div class="tabs" role="tablist" aria-label="작업 기록"><button role="tab" data-tab="logs" aria-selected="${tab==='logs'}">실행 로그</button><button role="tab" data-tab="context" aria-selected="${tab==='context'}">인수인계</button></div>${tab==='logs'?`<pre id="output" class="log" tabindex="0" aria-label="실행 로그">${logHtml(t.logs||'실행 로그 없음')}</pre>`:`<div id="output" class="md" tabindex="0" aria-label="인수인계">${md(t.context||'인수인계 기록 없음')}</div>`}</details></div>
-  <aside class="context-panel"><div class="context-block"><details class="fold" ${foldAttr('info',true)}><summary class="section-label">실행 정보 <span class="muted">${workerName(t)}</span></summary><p>워커 <span style="float:right">${workerName(t)}</span></p>${active(t)||t.status==='scheduled'?'':`<details class="fold" ${foldAttr('settings')}><summary>실행 설정 바꾸기</summary><form id="taskSettings" class="task-settings"><label for="taskSettingsWorker">워커</label><select id="taskSettingsWorker">${t.design?'':'<option value="auto">자동 · 강점표와 실행 기록으로 선택</option>'}${Object.entries(workerNames).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select><label for="taskSettingsModel">모델 · 추론 강도</label><select id="taskSettingsModel"></select><div class="label-row"><button type="submit">실행 설정 저장</button><details class="hint"><summary aria-label="설명 보기">?</summary><p>워커를 바꾸면 다음 실행은 인수인계로 새 세션에서 시작합니다.</p></details></div></form></details>`}${t.auto?`<p class="note" role="status">${t.auto.tier?`${kindNames[t.auto.kind]?esc(kindNames[t.auto.kind])+' · ':''}난이도 ${tierNames[t.auto.tier]||esc(t.auto.tier)}${t.auto.basis?` · ${workerName(t)} ${esc(t.auto.basis)}`:''}<br>`:''}${esc(t.auto.reason)}${t.auto.modelBasis?`<br>${esc(t.auto.modelBasis)}`:''}${t.auto.note?`<br>${esc(t.auto.note)}`:''}</p>`:''}<p>실행 횟수 <span style="float:right">${t.runs.length}회</span></p><p>검증 <span style="float:right;color:var(--${t.checkResult==='passed'?'green':t.checkResult==='failed'?'red':'muted'})">${{passed:'통과',failed:'실패',not_run:'미실행'}[t.checkResult]}</span></p><p class="muted mono" style="font-size:9px">${esc(t.check==='spring'?`Spring 테스트${t.health?` · ${t.health}`:''}`:t.check==='diff'?'git diff --check':t.check==='node'?'node --test':t.check==='first_run'?'FIRST_RUN.md 확인':'검증 생략')}</p></details></div><div class="context-block"><details class="fold" ${foldAttr('files')}><summary class="section-label">마지막 실행 후 변경 파일 ${t.files.length}개</summary>${fileTree(t)}${t.runs.length?'<details class="hint"><summary aria-label="설명 보기">?</summary><p>마지막 실행이 끝난 시점의 Git 작업 트리입니다. 실행 전부터 있던 변경도 포함합니다.</p></details>':''}</details></div><div class="context-block"><details class="fold" ${foldAttr('history')}><summary class="section-label">실행 이력 ${t.runs.length}회</summary>${t.runs.length?t.runs.slice().reverse().map(r=>`<p class="muted">#${r.number} · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}${r.worker?` · ${workerNames[r.worker]||esc(r.worker)}`:''}<br>워커 ${r.workerExit===null?'진행 중':r.workerExit===0?'종료':'실패'}${r.model?` · ${esc(r.model)}${r.effort?` (${esc(effortLabel[r.effort]||r.effort)})`:''}`:''} · 검증 ${r.checkExit===null?'미실행':r.checkExit===0?'통과':'실패'}${r.healthResult?` · 헬스 ${r.healthResult==='passed'?'통과':'실패'}`:''}${r.resume?`<br>${r.resume==='session'?'이전 세션 재개':'새 세션 · 인수인계'}`:''}${r.usage?`<br>토큰 · ${tokens(r.usage)}`:''}</p>`).join(''):'<p class="muted">실행 이력 없음</p>'}</details></div></aside></div>`;
+  $('detail').dataset.taskId=t.id;
+  const guide=statusGuide(t);
+  const safeNotion=/^https?:\/\//i.test(t.notionUrl||'')?t.notionUrl:'';
+  $('detail').innerHTML=`<div class="detail-head"><div class="detail-head-main"><div class="detail-status-row">${badge(t)}${guide?`<span class="status-guide">${esc(guide)}</span>`:''}${t.archived?'<span class="badge">보관됨</span>':''}</div><h2>${esc(t.title)}</h2><div class="detail-sub"><span class="project-path" title="${esc(t.project)}">${esc(folder(t.project))}${t.worktree?`<span title="${esc(t.worktree)}"> · 따로 복사본에서 작업</span>`:''}</span><span>· ${esc(workerName(t))}</span>${t.runs.length?`<span>· ${t.status==='verifying'?'자동 확인 중':verificationLabel(t)}</span>`:''}${safeNotion?`<a href="${esc(safeNotion)}" target="_blank" rel="noopener noreferrer">노션 원문 ↗</a>`:''}</div></div><div class="actions">${t.archived?'<button id="unarchive" type="button">보관 해제</button>':active(t)||t.status==='scheduled'?'':`<button id="archiveTask" type="button"${t.status==='review'?' class="primary"':''}>${t.status==='review'?'확인 완료':'보관'}</button>`}<button id="copyHandoff" type="button" class="quiet">진행 상황 복사</button>${t.status==='scheduled'?`<button type="button" data-action="stop" ${busy?'disabled':''}>대기 취소</button>`:active(t)?`<button type="button" data-action="stop" ${busy||t.status==='stopping'?'disabled':''}>중단</button>`:t.status==='queued'||canResume?`<button type="button" class="${t.status==='review'?'':'primary'}" data-action="${canResume?'resume':'run'}" ${busy?'disabled':''}>${canReuse?'이어서 실행':canResume?'다시 실행':'실행'}</button>`:''}${canReuse?`<button type="button" class="quiet" data-action="resumeFresh" ${busy?'disabled':''}>처음부터 다시 시작</button>`:''}</div></div>
+  <div class="detail-body"><div class="content"><section class="chat" aria-label="대화">${chatHtml(t)}<div id="thinking" class="thinking" hidden><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span><div class="thinking-body"><p class="thinking-title"><span id="thinkingTitle" role="status"></span><span id="thinkingTime" class="thinking-time"></span></p><p id="thinkingDetail" class="thinking-detail"></p><div id="thinkingSkills"></div></div></div></section><details class="fold run-details" ${foldAttr('runlog',false)}><summary class="section-label">자세히 · 실행 기록과 진행 요약</summary><div class="tabs" role="tablist" aria-label="작업 기록"><button type="button" role="tab" id="tabLogs" data-tab="logs" aria-controls="output" aria-selected="${tab==='logs'}" tabindex="${tab==='logs'?0:-1}">실행 기록</button><button type="button" role="tab" id="tabContext" data-tab="context" aria-controls="output" aria-selected="${tab==='context'}" tabindex="${tab==='context'?0:-1}">진행 요약</button></div>${tab==='logs'?`<div id="output" class="log log-pre" role="tabpanel" aria-labelledby="tabLogs" tabindex="0">${renderLogHtml(t.logs||'실행 기록 없음',t.id)}</div>`:`<div id="output" class="md" role="tabpanel" aria-labelledby="tabContext" tabindex="0">${md(t.context||'진행 요약 없음')}</div>`}</details></div>
+  <aside class="context-panel"><div class="context-block"><details class="fold" ${foldAttr('info',false)}><summary class="section-label">작업 정보 <span class="muted">${workerName(t)}</span></summary><p class="context-kv"><span>담당 AI</span><span>${workerName(t)}</span></p>${t.model?`<p class="context-kv"><span>모델</span><span>${esc(t.model)}${t.effort?' · '+esc(effortLabel[t.effort]||t.effort):''}</span></p>`:''}${t.fast?'<p class="context-kv"><span>속도</span><span>Fast 요청</span></p>':''}<p class="context-kv"><span>실행 횟수</span><span>${t.runs.length}회</span></p><p class="context-kv"><span>자동 확인</span><span style="color:var(--${t.checkResult==='passed'?'green':t.checkResult==='failed'?'red':'muted'})">${{passed:'통과',failed:'실패',not_run:'안 함'}[t.checkResult]}</span></p>${t.auto?`<p class="note" role="status">${t.auto.tier?`${kindNames[t.auto.kind]?esc(kindNames[t.auto.kind])+' · ':''}난이도 ${tierNames[t.auto.tier]||esc(t.auto.tier)}${t.auto.basis?` · ${workerName(t)} ${esc(t.auto.basis)}`:''}<br>`:''}${esc(t.auto.reason)}${t.auto.modelBasis?`<br>${esc(t.auto.modelBasis)}`:''}${t.auto.note?`<br>${esc(t.auto.note)}`:''}</p>`:''}${active(t)||t.status==='scheduled'?'':`<details class="fold" ${foldAttr('settings')}><summary>자세히 · AI와 모델 바꾸기</summary><form id="taskSettings" class="task-settings"><label for="taskSettingsWorker">AI</label><select id="taskSettingsWorker">${t.design?'':'<option value="auto">자동 · 작업에 맞는 AI 선택</option>'}${Object.entries(workerNames).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select><label for="taskSettingsModel">모델 · 추론 강도</label><select id="taskSettingsModel"></select><div class="label-row"><button type="submit">설정 저장</button><details class="hint"><summary aria-label="설명 보기">?</summary><p>AI를 바꾸면 다음 실행은 지금까지 진행 요약을 넘겨 새로 시작합니다.</p></details></div></form></details>`}<p class="muted mono" style="font-size:10px;margin-top:6px">${esc(t.check==='spring'?`Spring 테스트${t.health?` · ${t.health}`:''}`:t.check==='diff'?'git diff --check':t.check==='node'?'node --test':t.check==='first_run'?'FIRST_RUN.md 확인':'자동 확인 안 함')}</p></details></div><div class="context-block"><details class="fold" ${foldAttr('files')}><summary class="section-label">바뀐 파일 ${t.files.length}개</summary>${fileTree(t)}${t.runs.length?'<details class="hint"><summary aria-label="설명 보기">?</summary><p>마지막 실행이 끝난 시점에 바뀐 파일 목록입니다. 실행 전부터 있던 변경도 포함합니다.</p></details>':''}</details></div><div class="context-block"><details class="fold" ${foldAttr('history')}><summary class="section-label">실행 이력 ${t.runs.length}회</summary>${t.runs.length?t.runs.slice().reverse().map(r=>`<p class="muted">#${r.number} · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}${r.worker?` · ${workerNames[r.worker]||esc(r.worker)}`:''}<br>AI ${r.workerExit===null?'진행 중':r.workerExit===0?'종료':'실패'}${r.model?` · ${esc(r.model)}${r.effort?` (${esc(effortLabel[r.effort]||r.effort)})`:''}`:''} · 확인 ${r.checkExit===null?'안 함':r.checkExit===0?'통과':'실패'}${r.healthResult?` · 헬스 ${r.healthResult==='passed'?'통과':'실패'}`:''}${r.resume?`<br>${r.resume==='session'?'이어서 실행':'진행 요약으로 새로 시작'}`:''}${r.usage?`<br>토큰 · ${tokens(r.usage)}`:''}</p>`).join(''):'<p class="muted">실행 이력 없음</p>'}</details></div></aside></div>`;
+  const nextBody=$('detail').querySelector('.detail-body');
+  if(sameSelected&&nextBody)nextBody.scrollTop=bodyScroll;
   if(tab==='logs')$('output').scrollTop=nearBottom?$('output').scrollHeight:scroll;
+  syncUserMsgClamps();
   paintThinking();
   document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>action(b.dataset.action));
-  $('copyHandoff').onclick=async()=>{const button=$('copyHandoff');button.disabled=true;try{const result=await api(`tasks/${t.id}/handoff`);await navigator.clipboard.writeText(result.markdown);toast('인수인계 복사 완료')}catch(e){toast('인수인계 복사 실패. 브라우저의 클립보드 권한을 확인하세요.')}finally{button.disabled=false}};
+  $('copyHandoff').onclick=async()=>{const button=$('copyHandoff');button.disabled=true;try{const result=await api(`tasks/${t.id}/handoff`);await navigator.clipboard.writeText(result.markdown);toast('진행 상황 복사 완료')}catch(e){toast('진행 상황 복사 실패. 브라우저의 클립보드 권한을 확인하세요.')}finally{button.disabled=false}};
   const diffButton=document.createElement('button');
   diffButton.type='button';
   diffButton.className='quiet';
-  diffButton.textContent='Git 변경 내용 보기';
+  diffButton.textContent='바뀐 내용 보기';
   diffButton.onclick=()=>showDiff(t);
   document.querySelectorAll('[data-file]').forEach(row=>row.onclick=()=>showDiff(t,row.dataset.file));
   document.querySelectorAll('[data-folder]').forEach(folder=>folder.querySelector('summary').onclick=()=>{
@@ -945,16 +1242,25 @@ function render(){
   if (t.worktree && ['completed','review'].includes(t.status)) {
     const applied=t.applied===t.runs.length,applyButton=document.createElement('button');
     applyButton.type='button';applyButton.className=applied?'quiet':'primary';
-    applyButton.textContent=applied?'프로젝트에 반영됨':t.status==='review'?'검토 후 반영':'프로젝트에 반영';applyButton.disabled=applied;
+    applyButton.textContent=applied?'폴더에 적용됨':t.status==='review'?'확인 후 폴더에 적용':'폴더에 적용';applyButton.disabled=applied;
     applyButton.onclick=async()=>{
-      if(t.status==='review'&&!confirm('자동 검증을 거치지 않은 변경입니다. Git 변경 내용을 확인했고 반영할까요?'))return;
+      if(t.status==='review'&&!confirm('자동 확인을 거치지 않은 변경입니다. 바뀐 내용을 확인했고 내 폴더에 적용할까요?'))return;
       applyButton.disabled=true;
-      try{const result=await api(`tasks/${t.id}/apply`,{});await refresh();toast(`프로젝트에 반영됨 · 파일 ${result.appliedFiles}개`)}
+      try{const result=await api(`tasks/${t.id}/apply`,{});await refresh();toast(`폴더에 적용됨 · 파일 ${result.appliedFiles}개`)}
       catch(e){toast(e.message);applyButton.disabled=false}
     };
     $('detail').querySelector('.actions').prepend(applyButton);
   }
-  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tabChoice=b.dataset.tab;render();document.querySelector(`[data-tab="${tab}"]`)?.focus()});
+  const tabButtons=[...document.querySelectorAll('[data-tab]')];
+  tabButtons.forEach((b,idx)=>{
+    b.onclick=()=>{tabChoice=b.dataset.tab;render();document.querySelector(`[data-tab="${tab}"]`)?.focus()};
+    b.onkeydown=e=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+      e.preventDefault();
+      const nextIdx=e.key==='Home'?0:e.key==='End'?tabButtons.length-1:(idx+(e.key==='ArrowRight'?1:-1)+tabButtons.length)%tabButtons.length;
+      tabChoice=tabButtons[nextIdx].dataset.tab;render();document.querySelector(`[data-tab="${tab}"]`)?.focus();
+    };
+  });
   if($('archiveTask'))$('archiveTask').onclick=async()=>{try{await api(`tasks/${t.id}`,{archived:true},'PATCH');selected='';await refresh();toast(t.status==='review'?'확인 완료 · 보관함으로 옮겼습니다':'보관함으로 옮겼습니다')}catch(e){toast(e.message)}};
   if($('unarchive'))$('unarchive').onclick=async()=>{try{await api(`tasks/${t.id}`,{archived:false},'PATCH');await refresh();toast('보관 해제됨')}catch(e){toast(e.message)}};
   if($('taskSettings'))setupTaskSettings(t);
@@ -989,16 +1295,18 @@ async function refresh(){
   loading=true;
   try{
     const next=await api('tasks');
+    tasksFetchedAt=Date.now();
     const changed=structure(next)!==structure(tasks);
     const lastLog=tasks.find(t=>t.id===selected)?.logs;
     tasks=next;
-    if(!selected&&!composingNew&&tasks.length)selected=(tasks.find(t=>!t.archived)||tasks[0]).id;
+    if(!selected&&!composingNew&&tasks.length)selected=(tasks.find(t=>!t.archived&&active(t))||tasks.find(t=>!t.archived&&attention(t))||tasks.find(t=>!t.archived)||tasks[0]).id;
     $('connection').textContent='● 로컬 서버 연결됨';$('error').hidden=true;
     queueMicrotask(paintThinking);
     if(changed){
       const focus=document.activeElement;
       const key=focus?.dataset.id;
       render();
+      void refreshSystem();
       if(key&&!focus.isConnected)[...document.querySelectorAll('.task')].find(button=>button.dataset.id===key)?.focus({preventScroll:true});
     }else if(tab==='logs'&&$('output')){
       const logs=next.find(t=>t.id===selected)?.logs;
@@ -1006,7 +1314,7 @@ async function refresh(){
         const output=$('output');
         const scroll=output.scrollTop;
         const nearBottom=output.scrollHeight-output.clientHeight-scroll<40;
-        output.innerHTML=logHtml(logs||'실행 로그 없음');
+        output.innerHTML=renderLogHtml(logs||'실행 기록 없음',selected);
         output.scrollTop=nearBottom?output.scrollHeight:scroll;
       }
     }
@@ -1015,11 +1323,11 @@ async function refresh(){
 async function action(name){
   if(busy)return;
   const fresh=name==='resumeFresh';
-  if(fresh && !confirm('저장된 인수인계를 새 세션으로 넘길까요?'))return;
+  if(fresh && !confirm('지금까지의 진행 요약을 넘겨 처음부터 다시 시작할까요?'))return;
   busy=true;render();
   try{
     const task=await api(`tasks/${selected}/${name==='stop'?'stop':'enqueue'}`,{fresh,resume:name!=='run'&&name!=='stop'});
-    toast(name==='stop'?'중단 또는 대기열 취소 요청 전송':task.status==='scheduled'?'실행 대기열에 추가':'워커 실행 시작');
+    toast(name==='stop'?'중단 또는 대기 취소 요청함':task.status==='scheduled'?'실행 대기열에 넣었어요':'AI 작업 시작');
     await refresh();
   }catch(e){toast(e.message)}finally{busy=false;render()}
 }
@@ -1034,7 +1342,7 @@ let profileProject='';
 async function loadProfile(){
   const project=$('project').value.trim();profileProject='';
   $('profileCheck').disabled=true;$('saveProfile').disabled=true;
-  $('profileStatus').textContent=project?'프로필 확인 중…':'프로젝트 폴더를 먼저 입력하세요.';
+  $('profileStatus').textContent=project?'확인 방식 불러오는 중…':'프로젝트 폴더를 먼저 입력하세요.';
   if(!project)return;
   try{
     const profile=await api(`verification?project=${encodeURIComponent(project)}`);
@@ -1054,18 +1362,18 @@ $('saveProfile').onclick=async()=>{
   $('saveProfile').disabled=true;
   try{
     await api('verification',{project,check,health:check==='spring'?$('profileHealth').value.trim():''},'PUT');
-    if(project===profileProject){$('check').value='project';$('profileStatus').textContent='검증 프로필이 저장됐습니다.';}
+    if(project===profileProject){$('check').value='project';$('profileStatus').textContent='기본 확인 방식이 저장됐습니다.';}
   }catch(error){if(project===profileProject)$('profileStatus').textContent=error.message;}
   finally{if(project===profileProject)$('saveProfile').disabled=false;}
 };
 function openCreate(){ $('formError').hidden=true;$('worker').value='auto';syncFastOption();modelOptions('worker','taskModel',true);$('taskModel').value=autoChoice;syncAutoOptions();loadOrchestrator();try{$('project').value=localStorage.getItem('agent-desk.project')||''}catch{}const typed=$('quickRequest').value.trim();if(typed)$('request').value=typed;if($('quickProject').value)$('project').value=$('quickProject').value;$('createMore').open=false;$('projectVerification').open=false;$('createDialog').showModal();$('request').focus() }
 $('newTask').onclick=startNewTask;
-$('quickSettings').onclick=()=>{openCreate();$('createMore').open=true};
+$('quickSettings').onclick=()=>{if($('quickMore'))$('quickMore').open=false;openCreate();$('createMore').open=true};
 let diagnosticText='';
 $('guideButton').onclick=()=>{$('guideArchive').textContent=archiveDays>0?`${archiveDays}일 동안 변경이 없는 작업은 보관 필터로 옮겨집니다.`:'자동 보관은 꺼져 있습니다. 보관 필터에서 보관된 작업을 봅니다.';$('guideDialog').showModal();$('guideDialog').querySelector('.guide').scrollTop=0};
 $('diagnoseButton').onclick=async()=>{const button=$('diagnoseButton');button.disabled=true;diagnosticText='';$('copyDiagnostic').disabled=true;$('diagnosticOutput').textContent='CLI 설치와 Codex 로그인 확인 중…';$('diagnosticDialog').showModal();renderSystem();try{const data=await api('diagnostics',{});diagnosticText=data.markdown;$('diagnosticOutput').textContent=diagnosticText;$('copyDiagnostic').disabled=false}catch(e){$('diagnosticOutput').textContent=e.message+'\n서버에 접속할 수 없다면 agent-desk/check.bat을 실행하세요.'}finally{button.disabled=false}};
 $('closeDiagnostic').onclick=()=>$('diagnosticDialog').close();
-$('copyDiagnostic').onclick=async()=>{try{await navigator.clipboard.writeText(diagnosticText);toast('진단 결과 복사 완료')}catch{toast('자동 복사 실패. 진단 텍스트를 선택해 복사하세요.')}};
+$('copyDiagnostic').onclick=async()=>{try{await navigator.clipboard.writeText(diagnosticText);toast('점검 결과 복사 완료')}catch{toast('자동 복사 실패. 점검 결과를 선택해 복사하세요.')}};
 function dirty(){return ['title','request','criteria','notionUrl'].some(id=>$(id).value.trim())}
 function cancel(){if(dirty()&&!confirm('입력한 작업을 저장하지 않고 닫을까요?'))return;$('createDialog').close();$('createForm').reset()}
 $('cancel').onclick=cancel;$('createDialog').addEventListener('cancel',e=>{e.preventDefault();if(!busy)cancel()});
@@ -1245,6 +1553,7 @@ function routeStudio() {
   try{localStorage.setItem('agent-desk.last-route',inTerminal?'#terminal':'');}catch{}
   if(inTerminal)void window.openTerminalStudio();
   if(inDesign)void loadDesignFiles();
+  if(!away)requestAnimationFrame(syncUserMsgClamps);
 }
 try {
   const saved = JSON.parse(localStorage.getItem(designKey));
@@ -1347,7 +1656,7 @@ function syncQuickProjects(){
   if(select.dataset.list===JSON.stringify(list))return;
   const current=select.value||last;
   select.dataset.list=JSON.stringify(list);
-  select.replaceChildren(...(list.length?list.map(p=>{const o=new Option(folder(p),p);o.title=p;return o}):[new Option('＋로 폴더 지정','')]));
+  select.replaceChildren(...(list.length?list.map(p=>{const o=new Option(folder(p),p);o.title=p;return o}):[new Option('자세히에서 폴더 지정','')]));
   if(list.includes(current))select.value=current;
 }
 // 작업을 대화처럼 보여준다: 내 요청·이어 지시는 오른쪽 말풍선, 실행마다 워커의 결과 보고는 답변. 실행 중인 마지막 답 자리는 '생각 중' 표시가 맡는다.
@@ -1360,30 +1669,81 @@ function pickHtml(t){
   return '<div class="msg-pick"><p class="msg-pick-title">AI 선정 <b>'+esc(workerName(t)+model)+'</b></p>'+why.map(line=>'<p>'+esc(line)+'</p>').join('')+'</div>';
 }
 const skillsHtml=list=>list?.length?'<p class="msg-skills"><span>사용한 스킬</span>'+list.map(name=>'<span class="skill">'+esc(name)+'</span>').join('')+'</p>':'';
-function chatHtml(t){
-  const verdict=r=>r.checkExit===null?'':r.checkExit===0?'검증 통과':'검증 실패';
-  const parts=[`<div class="msg user">${esc(t.request)}</div>`,pickHtml(t)];
-  t.runs.forEach((r,i)=>{
-    if(r.followUp&&r.followUp!==t.runs[i-1]?.followUp)parts.push(`<div class="msg user">${esc(r.followUp)}</div>`);
-    else if(i>0)parts.push('<p class="msg-note">다시 실행</p>');
-    const last=i===t.runs.length-1,report=r.report||(last?t.report:'');
-    if(last&&(active(t)||t.status==='stopping'))return;
-    const meta=[workerNames[r.worker]||r.worker,r.model,verdict(r)].filter(Boolean).join(' · ');
-    parts.push(`<div class="msg ai">${report?`<div class="md">${md(report)}</div>`:`<p class="muted">${r.workerExit===null?'실행이 끝나지 않았어요.':'결과 보고 없이 끝났어요. 아래 실행 기록에서 이유를 확인하세요.'}</p>`}${last&&t.error?`<div class="error">${esc(t.error)}</div>`:''}${skillsHtml(r.skills)}<p class="msg-meta">${esc(meta)}</p></div>`);
+function userMsgHtml(key,text,role=''){
+  const open=expandedMsgs.has(key);
+  return `<div class="msg user" data-msg-key="${esc(key)}">${role?`<span class="msg-role">${esc(role)}</span>`:''}<div class="msg-user-body${open?'':' clamped'}">${esc(text)}</div><button type="button" class="msg-toggle" data-toggle-msg="${esc(key)}" aria-expanded="${open}" hidden>${open?'접기':'펼치기'}</button></div>`;
+}
+function syncUserMsgClamps(){
+  $('detail').querySelectorAll('.msg.user[data-msg-key]').forEach(box=>{
+    const key=box.dataset.msgKey,body=box.querySelector('.msg-user-body'),btn=box.querySelector('.msg-toggle');
+    if(!body||!btn)return;
+    const isExpanded=expandedMsgs.has(key);
+    if(isExpanded){btn.hidden=false;btn.textContent='접기';btn.setAttribute('aria-expanded','true')}
+    else{
+      const overflows=body.scrollHeight>body.clientHeight+2;
+      btn.hidden=!overflows;btn.textContent='펼치기';btn.setAttribute('aria-expanded','false');
+    }
+    btn.onclick=()=>{
+      if(expandedMsgs.has(key)){expandedMsgs.delete(key);body.classList.add('clamped')}
+      else{expandedMsgs.add(key);body.classList.remove('clamped')}
+      syncUserMsgClamps();
+    };
   });
+}
+addEventListener('resize',syncUserMsgClamps);
+document.fonts?.ready?.then(()=>requestAnimationFrame(syncUserMsgClamps));
+const topBarEl=document.querySelector('.top');
+const syncBarHeight=()=>{if(topBarEl)document.documentElement.style.setProperty('--bar-height',Math.ceil(topBarEl.getBoundingClientRect().height)+'px')};
+if(typeof ResizeObserver==='function'&&topBarEl)new ResizeObserver(syncBarHeight).observe(topBarEl);
+addEventListener('resize',syncBarHeight);syncBarHeight();
+// 좁은 창에서 아래 사용량 막대가 두 줄로 늘어나도 입력창이 그 높이만큼 비켜 서게 실제 높이를 잰다.
+const usageBarEl=document.querySelector('.usage-bar');
+if(typeof ResizeObserver==='function'&&usageBarEl)new ResizeObserver(()=>document.documentElement.style.setProperty('--usage-real',Math.ceil(usageBarEl.getBoundingClientRect().height)+'px')).observe(usageBarEl);
+function runResultSummary(r){
+  if(r.workerExit===null)return {text:'중단됨',tone:'warn'};
+  if(r.workerExit!==0)return {text:'실패',tone:'bad'};
+  if(r.workerStatus&&r.workerStatus!=='SUCCESS')return {text:'실패',tone:'bad'};
+  if(r.checkExit===0)return {text:'확인 통과',tone:'ok'};
+  if(r.checkExit!=null)return {text:'확인 실패',tone:'bad'};
+  if(r.error)return {text:'실패',tone:'bad'};
+  return r.report?{text:'보고 완료',tone:'ok'}:{text:'결과 없음',tone:'warn'};
+}
+function chatHtml(t){
+  const verdict=r=>r.checkExit==null?'':r.checkExit===0?'자동 확인 통과':'자동 확인 실패';
+  const parts=[userMsgHtml(`${t.id}:req`,t.request,'요청'),pickHtml(t)];
+  const waitingNext=t.status==='scheduled';
+  const isLiveNow=active(t)||t.status==='stopping';
+  t.runs.forEach((r,i)=>{
+    if(r.followUp&&r.followUp!==t.runs[i-1]?.followUp)parts.push(userMsgHtml(`${t.id}:fu:${i}`,r.followUp,'이어서 지시'));
+    const last=i===t.runs.length-1,report=r.report||(last?t.report:'');
+    if(last&&isLiveNow)return;
+    const isPast=!last||waitingNext;
+    const workerAndModel=[workerNames[r.worker]||r.worker,r.model].filter(Boolean).join(' · ');
+    const meta=[workerAndModel,verdict(r)].filter(Boolean).join(' · ');
+    const runNum=r.number||i+1;
+    const err=isPast?r.error:(t.error||r.error);
+    const bodyHtml=`${report?reportHtml(report,`${t.id}:r${runNum}`):`<p class="muted">${r.workerExit===null?'실행이 중간에 멈췄어요.':'결과 보고 없이 끝났어요. 아래 실행 기록에서 이유를 확인하세요.'}</p>`}${err?`<div class="error">${esc(err)}</div>`:''}${skillsHtml(r.skills)}<p class="msg-meta">${esc(meta)}</p>`;
+    if(isPast){
+      const res=runResultSummary(r),runKey=`${t.id}:run:${runNum}`;
+      parts.push(`<details class="past-run" data-past-run="${esc(runKey)}"${openPastRuns.has(runKey)?' open':''}><summary><span class="past-run-dot" data-tone="${res.tone}" aria-hidden="true"></span><span class="past-run-label">실행 ${runNum}</span><span class="past-run-meta">${esc(workerAndModel)}</span><span class="past-run-result" data-tone="${res.tone}">${esc(res.text)}</span></summary><div class="past-run-body">${bodyHtml}</div></details>`);
+    }else{
+      parts.push(`<div class="msg ai">${bodyHtml}</div>`);
+    }
+  });
+  if(waitingNext&&t.followUp)parts.push(userMsgHtml(`${t.id}:pending-fu`,t.followUp,'이어서 지시'));
   if(!t.runs.length&&t.error)parts.push(`<div class="error">${esc(t.error)}</div>`);
   return parts.join('');
 }
-// 실행 중인 작업이 지금 무엇을 하는지 한 줄로 보여준다. 판단 → 대기 → 작업 → 검증 순서로 바뀌고, 작업 중에는 워커 로그의 마지막 줄을 생각처럼 보여준다.
-const lastThought=logs=>String(logs||'').split('\n').map(line=>line.trim()).filter(line=>line&&!/^(── 실행 \d|\{|추가 지시: )/.test(line)).at(-1)?.slice(0,200)||'';
+// 실행 중인 작업이 지금 무엇을 하는지 한 줄로 보여준다. 판단 → 대기 → 작업 → 확인 순서로 바뀌고, 작업 중에는 로그의 마지막 줄을 보여준다(MCP 잡음 제외).
+const lastThought=logs=>String(logs||'').split('\n').map(line=>line.trim()).filter(line=>line&&!isMcpNoiseLine(line)&&!/^(── 실행 \d|\{|추가 지시: )/.test(line)).at(-1)?.slice(0,200)||'';
 function thinkingState(t){
   if(!t||t.design)return null;
   const judging=t.auto&&!t.auto.tier,run=t.runs.at(-1);
-  if(judging&&['queued','scheduled'].includes(t.status))return {title:'요청을 이해하는 중',detail:'판단 AI가 할 일의 종류와 난이도를 살펴보고 있어요',since:t.createdAt};
+  if(judging&&['queued','scheduled'].includes(t.status))return {title:'요청을 이해하는 중',detail:'알맞은 AI와 작업 방식을 고르고 있어요',since:t.createdAt};
   if(t.status==='scheduled')return {title:'차례를 기다리는 중',detail:t.auto?.reason?'판단: '+t.auto.reason:'앞 작업이 끝나면 바로 시작해요',since:t.updatedAt};
   if(t.status==='running')return {title:workerName(t)+'가 작업하는 중',detail:lastThought(t.logs)||'작업 폴더를 살펴보고 있어요',since:run?.startedAt};
-  if(t.status==='verifying')return {title:'결과를 검증하는 중',detail:lastThought(t.logs)||'테스트를 돌리고 있어요',since:run?.startedAt};
-  if(t.status==='stopping')return {title:'멈추는 중',detail:'워커를 정리하고 있어요',since:run?.startedAt};
+  if(t.status==='verifying')return {title:'결과를 자동으로 확인하는 중',detail:lastThought(t.logs)||'바뀐 내용을 확인하고 있어요',since:run?.startedAt};
+  if(t.status==='stopping')return {title:'작업을 멈추는 중',detail:'AI를 정리하고 있어요',since:run?.startedAt};
   return null;
 }
 let thinkingSince=0;
@@ -1396,10 +1756,19 @@ function paintThinking(){
   const skills=skillsHtml(active(task)?task.runs.at(-1)?.skills:null);if($('thinkingSkills').innerHTML!==skills)$('thinkingSkills').innerHTML=skills;
   thinkingSince=Date.parse(state.since)||0;paintThinkingTime();
 }
+let relativeTick=0;
 function paintThinkingTime(){
-  const el=$('thinkingTime');if(!el||!thinkingSince)return;
-  const seconds=Math.max(0,Math.round((Date.now()-thinkingSince)/1000));
-  el.textContent=seconds<60?seconds+'초':Math.floor(seconds/60)+'분 '+seconds%60+'초';
+  const el=$('thinkingTime');
+  if(el&&thinkingSince)el.textContent=formatElapsed(Date.now()-thinkingSince);
+  document.querySelectorAll('.task-time[data-live="1"]').forEach(node=>{
+    const since=Date.parse(node.dataset.since);
+    if(since)node.textContent=(node.dataset.prefix||'')+formatElapsed(Date.now()-since);
+  });
+  if(++relativeTick%15===0){
+    document.querySelectorAll('.task-time[data-live="0"]').forEach(node=>{
+      if(node.dataset.since)node.textContent=formatRelative(node.dataset.since);
+    });
+  }
 }
 setInterval(paintThinkingTime,1000);
 // 아래 입력창: 끝난 작업을 고른 상태면 그 작업에 이어서 지시하고, 아니면 새 작업을 만든다.
@@ -1412,6 +1781,7 @@ function syncComposer(t){
   $('quickTargetName').textContent=follow||busyTask?t.title:'';
   $('quickRequest').disabled=busyTask;$('quickRequest').placeholder=text;$('quickLabel').textContent=text;
   $('quickProject').hidden=$('quickModel').hidden=follow||busyTask;
+  if($('quickMore')){$('quickMore').hidden=follow||busyTask;if(follow||busyTask)$('quickMore').open=false}
   const send=$('quickForm').querySelector('[type=submit]');
   send.setAttribute('aria-label',follow?'이어서 지시':'작업 시작');send.title=send.getAttribute('aria-label');
   if(busyTask)send.disabled=true;else if(!quickSending)send.disabled=false;
