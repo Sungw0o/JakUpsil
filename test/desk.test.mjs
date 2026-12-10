@@ -34,6 +34,9 @@ async function fixture(t, mode = 'success', options = {}) {
       }
       if (${JSON.stringify(mode)} === 'codex-args') {
         fs.writeFileSync('codex-args.json',JSON.stringify(process.argv.slice(2)));
+        console.log(JSON.stringify({type:'item.completed',item:{type:'mcp_tool_call',server:'agent_desk_browser',tool:'browser_navigate',status:'completed',error:null}}));
+        console.log(JSON.stringify({type:'item.completed',item:{type:'mcp_tool_call',server:'agent_desk_browser',tool:'browser_snapshot',status:'failed',error:{message:'MCP tool call requires approval'}}}));
+        console.log(JSON.stringify({type:'item.completed',item:{type:'web_search',query:'playwright mcp'}}));
       }
       if (${JSON.stringify(mode)} === 'first-run') fs.writeFileSync('FIRST_RUN.md',${JSON.stringify('# Agent Desk 첫 실행\n워커가 문서를 작성하고 검증 결과를 확인한다.\n')});
       fs.writeFileSync('sample.txt',${JSON.stringify(mode === 'bad-diff' ? 'after  \n' : 'after\n')});
@@ -61,6 +64,7 @@ async function fixture(t, mode = 'success', options = {}) {
     fs.writeFileSync('received.txt', message.message.content);
     if (${JSON.stringify(mode)} === 'agy-args') {
       fs.writeFileSync('agy-args.json', JSON.stringify(process.argv.slice(2)));
+      emit({event:'step_update',step_update:{step_type:'tool',state:'DONE',tool_name:'search_web',tool_info:{name:'search_web',parameters:{query:'q'}}}});
     }
     if (${JSON.stringify(mode)} === 'agy-context') {
       emit({event:'init',conversation_id:'01234567-89ab-cdef-0123-456789abcdef'});
@@ -414,9 +418,14 @@ test('화면 작업을 맡은 Codex 워커에 로컬 주소 브라우저 MCP가 
   assert.match(args[mcpIdx+1],/mcp_servers\.agent_desk_browser/,'MCP browser config가 붙어야 한다');
   for (const flag of ['--headless','--isolated','--block-service-workers']) assert.match(args[mcpIdx+1],new RegExp(flag),flag);
   assert.match(args[mcpIdx+1],/--allowed-origins/,'allowed-origins가 있어야 한다');
+  assert.match(args[mcpIdx+1],/default_tools_approval_mode="approve"/,'exec는 승인 정책이 never라 MCP 호출을 자동 승인해야 한다');
+  assert.ok(args.includes('mcp_servers.cua_repl={command="none",enabled=false}'),'Codex 앱의 Computer Use는 이 실행에서 끈다');
   const prompt=readFileSync(join(f.project,'received.txt'),'utf8');
   assert.match(prompt,/agent_desk_browser 도구로 로컬 주소/);
-  await f.wait(task.id);
+  const done=await f.wait(task.id);
+  assert.match(done.logs,/Codex: 도구 사용: agent_desk_browser\.browser_navigate/);
+  assert.match(done.logs,/Codex: 도구 호출 실패: agent_desk_browser\.browser_snapshot: MCP tool call requires approval/);
+  assert.match(done.logs,/Codex: 웹 검색: playwright mcp/);
 });
 test('화면 작업을 맡은 Antigravity 워커에 워크트리 브라우저 MCP가 붙고 실행 뒤 정리된다', async t => {
   const f=await fixture(t,'agy-args',{difficulty:async()=>({kind:'ui',tier:'standard',reason:'화면'})});
@@ -434,6 +443,7 @@ test('화면 작업을 맡은 Antigravity 워커에 워크트리 브라우저 MC
   assert.ok(!existsSync(join(done.worktree,'.agents','mcp_config.json')),'실행 뒤 MCP 설정 파일이 정리돼야 한다');
   const prompt=readFileSync(join(done.worktree,'received.txt'),'utf8');
   assert.match(prompt,/agent_desk_browser 도구로 로컬 주소/);
+  assert.match(done.logs,/tool: search_web/,'Antigravity 도구 단계는 도구 이름을 남긴다');
 });
 test('등록·실행·검증·보고·영구 저장', async t => {
   const f=await fixture(t); const task=await f.create();
@@ -749,7 +759,7 @@ test('자동 작업은 단계를 올리고 다른 워커에게 넘기며 변경 
 
 test('모든 권한 승인은 워커마다 승인·샌드박스 제한을 푼다', () => {
   assert.deepEqual(grantAll(['--print','--permission-mode','acceptEdits'],'claude'),['--print','--permission-mode','bypassPermissions']);
-  const agy=grantAll(['--mode','default','--sandbox','--disable-slash-commands'],'antigravity');
+  const agy=grantAll(['--sandbox','--disable-slash-commands'],'antigravity');
   assert.ok(!agy.includes('--sandbox'));assert.ok(agy.includes('--dangerously-skip-permissions'));
   assert.deepEqual(grantAll(['exec','--sandbox','workspace-write','-'],'codex'),['exec','--sandbox','danger-full-access','-']);
   assert.deepEqual(grantAll(['exec','resume','-c','sandbox_mode="workspace-write"','-'],'codex'),['exec','resume','-c','sandbox_mode="danger-full-access"','-']);

@@ -329,7 +329,7 @@ export function codexCommand(project, prompt) {
 export function antigravityCommand() {
   const installed = [join(process.env.LOCALAPPDATA || '', 'agy', 'bin', 'agy.exe'), join(process.env.USERPROFILE || '', '.gemini', 'bin', 'agy.exe')];
   const command = process.platform === 'win32' ? installed.find(existsSync) || 'agy' : 'agy';
-  return [command, ['--input-format', 'stream-json', '--output-format', 'stream-json', '--mode', 'default', '--sandbox', '--disable-slash-commands']];
+  return [command, ['--input-format', 'stream-json', '--output-format', 'stream-json', '--sandbox', '--disable-slash-commands']];
 }
 
 // 모든 권한 승인(사용자 설정): 셸·네트워크·작업 폴더 밖 쓰기까지 묻지 않고 허용한다. 디자인 작업에는 쓰지 않는다.
@@ -695,7 +695,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         '--browser', process.platform === 'win32' ? 'msedge' : 'chrome', '--allowed-origins', 'http://localhost:*;http://127.0.0.1:*;https://localhost:*;https://127.0.0.1:*',
         ...(deskPort ? ['--blocked-origins', `http://127.0.0.1:${deskPort};http://localhost:${deskPort}`] : [])];
       if (useBrowser) args.push('--mcp-config', JSON.stringify({ mcpServers: { agent_desk_browser: { command: process.execPath, args: browserArgs } } }), '--allowedTools', 'mcp__agent_desk_browser');
-      if (useCodexBrowser) args.splice(-1, 0, '-c', `mcp_servers.agent_desk_browser={command=${JSON.stringify(process.execPath)},args=${JSON.stringify(browserArgs)}}`);
+      // exec는 승인 정책이 never라 MCP 호출을 자동 승인으로 둔다. Codex 앱의 Computer Use(cua_repl)는 이 실행에서만 꺼서 작업실 브라우저를 쓰게 한다(2026-12-10 실측).
+      if (useCodexBrowser) args.splice(-1, 0, '-c', `mcp_servers.agent_desk_browser={default_tools_approval_mode="approve",command=${JSON.stringify(process.execPath)},args=${JSON.stringify(browserArgs)}}`, '-c', 'mcp_servers.cua_repl={command="none",enabled=false}');
       if (useAgyBrowser) {
         agyBrowserMcpDir = join(task.worktree, '.agents');
         mkdirSync(agyBrowserMcpDir, { recursive: true });
@@ -778,7 +779,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
                 if (context) run.context = context;
               }
               if (typeof step?.text_delta === 'string') log(task, step.text_delta);
-              else if (step?.state === 'DONE' && typeof step.step_type === 'string') log(task, `\n${step.step_type}\n`);
+              else if (step?.state === 'DONE' && typeof step.step_type === 'string') log(task, `\n${step.step_type}${step.tool_name ? `: ${String(step.tool_name).slice(0, 80)}` : ''}\n`);
             }
             return;
           }
@@ -819,9 +820,11 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           if (event.type === 'thread.started' && !task.design) task.threadId = sessionId(event.thread_id);
           if (event.type === 'item.completed' && event.item?.type === 'agent_message') {
             task.report = event.item.text; log(task, event.item.text + '\n');
-          } else if (event.item?.type === 'function_call_error') {
-            // ponytail: function_call_error 이벤트 구조는 실측 미확인. 알려진 MCP 실패 형식에 맞춰 이름만 추출한다.
-            log(task, `Codex: 도구 호출 실패: ${String(event.item?.name || '?').slice(0, 80)}\n`);
+          } else if (event.type === 'item.completed' && event.item?.type === 'mcp_tool_call') {
+            const name = `${String(event.item.server || '?').slice(0, 60)}.${String(event.item.tool || '?').slice(0, 60)}`;
+            log(task, event.item.status === 'failed' ? `Codex: 도구 호출 실패: ${name}: ${String(event.item.error?.message || '').slice(0, 200)}\n` : `Codex: 도구 사용: ${name}\n`);
+          } else if (event.type === 'item.completed' && event.item?.type === 'web_search') {
+            log(task, `Codex: 웹 검색: ${String(event.item.query || '').slice(0, 200)}\n`);
           } else if (event.item?.command) { skillsIn(event.item.command).forEach(useSkill); log(task, `${event.type}: ${event.item.command}\n${event.item.aggregated_output || ''}\n`); }
           else if (event.type === 'error' || event.type === 'turn.failed') { workerError = (workerError + JSON.stringify(event)).slice(-MAX_LOG); log(task, JSON.stringify(event) + '\n'); }
           else if (event.type === 'turn.completed') {
