@@ -1144,7 +1144,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       if (req.method === 'PATCH' && patchMatch) {
         const data = await body(req);
         const task = get(patchMatch[1]);
-        if (data.archived !== undefined && data.archived !== false) throw fail(400, '보관 해제만 할 수 있습니다.');
+        if (data.archived !== undefined && typeof data.archived !== 'boolean') throw fail(400, '보관 값을 확인하세요.');
+        if (data.archived === true && (activeStates.has(task.status) || task.status === 'scheduled')) throw fail(409, '실행 중이거나 대기열에 있는 작업은 보관할 수 없습니다.');
         if (data.worker !== undefined) {
           if (activeStates.has(task.status) || task.status === 'scheduled') throw fail(409, '실행 중이거나 대기열에 있는 작업은 실행 설정을 바꿀 수 없습니다.');
           const autoWorker = data.worker === 'auto';
@@ -1161,6 +1162,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           if (data.auto === true) judge(task, autoWorker ? 'worker' : 'model');
         }
         if (data.archived === false) delete task.archived;
+        // 확인 완료: 바로 보관하고, 반영했거나 바뀐 것이 없는 별도 사본은 자동 보관과 같은 규칙으로 지운다.
+        if (data.archived === true) { task.archived = true; if (task.worktree && !running.has(task.id)) removeWorktree(task); }
         touch(task);
         return json(res, 200, task);
       }

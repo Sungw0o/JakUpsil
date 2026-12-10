@@ -584,7 +584,7 @@ test('대기 중인 작업은 워커·모델·추론 강도를 바꾸고 워커�
   const patch=data=>f.api(`tasks/${task.id}`,data,{},'PATCH');
   assert.equal((await patch({worker:'claude',model:'opus',effort:'ultra'})).status,400);
   assert.equal((await patch({worker:'claude',model:'',effort:'max'})).status,400);
-  assert.equal((await patch({archived:true})).status,400);
+  assert.equal((await patch({archived:1})).status,400,'보관 값은 참·거짓만 받는다');
   const changed=await patch({worker:'claude',model:'opus',effort:'max'});
   assert.equal(changed.status,200);
   assert.equal(changed.data.worker,'claude');assert.equal(changed.data.model,'opus');assert.equal(changed.data.effort,'max');
@@ -618,6 +618,10 @@ test('오래 변경 없는 작업은 지우지 않고 보관하며 보관 해제
   const restored=await (await fetch(`${base}/${stale.id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({archived:false})})).json();
   assert.equal(restored.archived,undefined);
   assert.ok(Date.parse(restored.updatedAt)>Date.parse(old),'보관 해제하면 바로 다시 보관되지 않는다');
+  const patch=(id,value)=>fetch(`${base}/${id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
+  assert.equal((await patch(fresh.id,{archived:'yes'})).status,400);
+  const done=await (await patch(fresh.id,{archived:true})).json();
+  assert.equal(done.archived,true,'끝난 작업은 확인 완료로 바로 보관한다');assert.equal(done.report,'보고서');
 });
 
 test('판단 결과를 검사하고 강점표와 실행 기록으로 워커를, 단계로 모델을 고른다',async()=>{
