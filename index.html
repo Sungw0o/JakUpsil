@@ -96,20 +96,16 @@ textarea {resize:vertical;min-height:96px}
 /* 입력창은 대화 스크롤 영역 바깥 아래 칸에 고정되어 대화 내용을 절대 덮지 않는다. */
 .agent-workspace > .quick {flex:none;position:relative;z-index:2;margin:10px clamp(14px,3vw,36px) 16px}
 /* 한 덩어리 입력창: 위는 할 일, 아래 줄은 폴더·자세히(모델/세부설정)·보내기. */
-#quickRequest {flex:1 1 200px;width:auto;min-width:0;min-height:44px;padding:6px 8px;border:0;background:transparent;box-shadow:none;font-size:16px;line-height:1.45}
+#quickRequest {order:0;flex:1 1 100%;width:auto;min-width:0;min-height:52px;padding:8px 6px 4px;border:0;background:transparent;box-shadow:none;font-size:16px;line-height:1.45}
 #quickRequest:focus-visible {outline:none}
 .quick:has(#quickRequest:focus-visible) {outline:2px solid var(--focus);outline-offset:2px}
-.quick-options {display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-inline-start:auto}
+.quick-options {order:1;flex:1;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.quick-target {order:1}
+.quick-chip {display:inline-flex;align-items:center;gap:6px;min-height:40px;padding-inline-start:12px;border:1px solid var(--line);border-radius:999px;color:var(--muted)}
+.quick-chip img,.quick-chip svg {flex:none;border-radius:4px}
+.quick-chip select {padding-inline-start:0;min-height:38px}
+.quick-chip:has(select:focus-visible) {border-color:var(--focus)}
 .quick select {width:auto;min-width:0;max-width:min(260px,100%);min-height:40px;padding:6px 10px;border-color:transparent;border-radius:999px;background-color:transparent;color:var(--muted);font-size:13px;field-sizing:content}
-.quick-more {position:relative}
-.quick-more > summary {list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:5px;min-height:40px;padding:6px 11px;border-radius:999px;color:var(--muted);font-size:13px;user-select:none}
-.quick-more > summary::-webkit-details-marker {display:none}
-.quick-more > summary::after {content:'▾';font-size:11px}
-.quick-more[open] > summary {color:var(--text);background:var(--raised)}
-.quick-more-panel {position:absolute;left:0;bottom:calc(100% + 8px);z-index:12;min-width:min(300px,calc(100vw - 40px));padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--glass);backdrop-filter:var(--blur);box-shadow:0 14px 36px var(--shadow);display:grid;gap:8px}
-.quick-more-panel label {margin:0;font-size:12px;color:var(--muted)}
-.quick-more-panel select {width:100%;max-width:none;border-color:var(--line);border-radius:10px;background:var(--field);color:var(--text)}
-.quick-more-panel .quick-settings-btn {width:100%;justify-content:center;font-size:13px}
 .quick-icon,.quick-send {flex:none;width:44px;height:44px;padding:0;display:grid;place-items:center;border-radius:50%}
 .quick-icon {border-color:transparent;background:transparent;color:var(--muted)}
 .quick-send {margin-inline-start:auto}
@@ -167,7 +163,7 @@ textarea {resize:vertical;min-height:96px}
 .quick-target-text {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .quick-target b {color:var(--text);font-weight:600}
 #quickRequest:disabled {cursor:not-allowed}
-@media (hover:hover) and (pointer:fine) {.quick-icon:hover,.quick select:hover,.quick-more > summary:hover {background-color:var(--field);color:var(--text)}}
+@media (hover:hover) and (pointer:fine) {.quick-icon:hover,.quick select:hover {background-color:var(--field);color:var(--text)}}
 .verification-summary {font-size:12px;color:var(--muted);margin-top:5px}
 .list-heading button,.search {font-size:12px}
 .filters {display:flex;gap:3px;padding-top:8px;flex-wrap:wrap}
@@ -286,8 +282,6 @@ label small {margin-left:6px}
   .detail-body {overflow:visible;padding-bottom:24px}
   .start {padding-bottom:28px}
   .quick-options {flex-wrap:wrap}
-  .quick-more {position:static}
-  .quick-more-panel {left:0;right:0;min-width:0;bottom:auto;top:calc(100% + 8px)}
   .detail-head {flex-wrap:wrap;padding:16px 14px}
   .actions {justify-content:flex-start;max-width:100%}
   .task-list {border-right:0;border-bottom:1px solid var(--line)}
@@ -532,7 +526,7 @@ dialog::backdrop {backdrop-filter:blur(3px)}
 @media (max-width:640px) {
   button,input:not([type=checkbox]),select,.tools > a,.fast-option,.file-row,
   .status-pill,.top-right button,.filters button,.msg-toggle,.tabs button,.quick select,
-  .quick-more > summary,.past-run > summary,.fold > summary,.side-fold > summary,.search-fold > summary,
+  .past-run > summary,.fold > summary,.side-fold > summary,.search-fold > summary,
   .request-fold > summary,.log-noise > summary,.file-tree summary,.usage-provider summary,.system-mark,.design-file,.design-file-delete {min-height:44px}
   .filters button,#winter,#theme {min-width:44px}
   .hint > summary::after {inset:-11px}
@@ -573,15 +567,9 @@ dialog::backdrop {backdrop-filter:blur(3px)}
         <label for="quickRequest" class="sr-only" id="quickLabel">무엇을 할까요?</label>
         <input id="quickRequest" maxlength="12000" autocomplete="off" placeholder="무엇을 할까요?">
         <div class="quick-options">
-          <label for="quickProject" class="sr-only">작업 폴더</label><select id="quickProject" title="작업 폴더"></select>
-          <details class="quick-more" id="quickMore">
-            <summary>자세히</summary>
-            <div class="quick-more-panel">
-              <label for="quickModel">AI·모델 직접 고르기</label>
-              <select id="quickModel" title="AI·모델"><option value="">자동으로 알맞은 AI 선택</option></select>
-              <button class="quiet quick-settings-btn" id="quickSettings" type="button">모든 세부 설정 열기</button>
-            </div>
-          </details>
+          <label for="quickProject" class="sr-only">작업 폴더</label><span class="quick-chip" id="projectChip"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><select id="quickProject" title="작업 폴더"></select></span>
+          <label for="quickModel" class="sr-only">AI·모델</label><span class="quick-chip" id="modelChip"><img id="quickModelIcon" src="/favicon.svg?v=4" alt="" width="16" height="16"><select id="quickModel" title="AI·모델"><option value="">자동</option></select></span>
+          <button class="quick-icon" id="quickSettings" type="button" aria-label="세부 설정" title="세부 설정"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
           <button class="primary quick-send" type="submit" aria-label="작업 시작" title="작업 시작"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
         </div>
       </form>
@@ -851,7 +839,7 @@ document.addEventListener('toggle',e=>{
   const name=d.dataset?.fold;if(!name||foldState[name]===d.open)return;foldState[name]=d.open;try{localStorage.setItem('agent-desk.folds',JSON.stringify(foldState))}catch{}
 },true);
 document.querySelectorAll('[data-fold]').forEach(d=>d.open=isOpen(d.dataset.fold,d.open));
-document.addEventListener('click',e=>document.querySelectorAll('details.hint[open],details.quick-more[open]').forEach(d=>d.contains(e.target)||d.removeAttribute('open')));
+document.addEventListener('click',e=>document.querySelectorAll('details.hint[open]').forEach(d=>d.contains(e.target)||d.removeAttribute('open')));
 const startExamples=[
   {title:'이 폴더 설명해 달라고 하기',text:'이 폴더에 어떤 파일들이 있고 어떻게 실행하는지 비개발자도 이해할 수 있게 쉽게 설명해줘'},
   {title:'문서 오타·어색한 표현 고치기',text:'README 문서에서 오타나 어색한 표현을 찾아 고쳐줘'},
@@ -946,7 +934,7 @@ function fillModelOptions(){
 // 아래 입력창의 모델 고르기: 기본은 자동(판단 AI가 워커·모델을 고름), 아니면 워커별 모델·추론 강도.
 function fillQuickModels(){
   const select=$('quickModel');let saved='';try{saved=localStorage.getItem('agent-desk.quickModel')||''}catch{}
-  select.replaceChildren(new Option('자동으로 알맞은 AI 선택',''));
+  select.replaceChildren(new Option('자동',''));
   for(const [worker,name] of Object.entries(workerNames))for(const group of models[worker]||[]){
     const list=document.createElement('optgroup');list.label=`${name} · ${group.name}`;
     for(const choice of [...group.choices].sort((a,b)=>effortOrder.indexOf(a.effort)-effortOrder.indexOf(b.effort)))
@@ -954,8 +942,11 @@ function fillQuickModels(){
     select.append(list);
   }
   if([...select.options].some(o=>o.value===saved))select.value=saved;
+  syncModelIcon();
 }
-$('quickModel').onchange=()=>{try{localStorage.setItem('agent-desk.quickModel',$('quickModel').value)}catch{}};
+// 고른 AI의 아이콘을 칩에 보인다. 자동이면 작업실 아이콘.
+function syncModelIcon(){const v=$('quickModel').value;$('quickModelIcon').src=v?`/worker-${JSON.parse(v).worker}.png`:'/favicon.svg?v=4'}
+$('quickModel').onchange=()=>{syncModelIcon();try{localStorage.setItem('agent-desk.quickModel',$('quickModel').value)}catch{}};
 const chosenModel=id=>$(id).value?JSON.parse($(id).value):{};
 fillCodexCriteria();
 api('models').then(result=>{models=result;fillModelOptions();fillCodexCriteria();}).catch(()=>{
@@ -1173,7 +1164,7 @@ function render(){
   const t=tasks.find(t=>t.id===selected);
   syncComposer(t);
   if(!t){
-    $('detail').innerHTML=`<div class="start"><h2>무엇을 할까요?</h2><div class="start-examples">${startExamples.map((item,i)=>`<button type="button" class="start-example-btn" data-example="${i}">${esc(item.title)}</button>`).join('')}</div></div>`;
+    $('detail').innerHTML=`<div class="start"><div class="start-examples">${startExamples.map((item,i)=>`<button type="button" class="start-example-btn" data-example="${i}">${esc(item.title)}</button>`).join('')}</div></div>`;
     $('detail').querySelectorAll('[data-example]').forEach(b=>b.onclick=()=>{$('quickRequest').value=startExamples[b.dataset.example].text;$('quickRequest').focus()});
     return;
   }
@@ -1332,7 +1323,7 @@ $('saveProfile').onclick=async()=>{
 };
 function openCreate(){ $('formError').hidden=true;$('worker').value='auto';syncFastOption();modelOptions('worker','taskModel',true);$('taskModel').value=autoChoice;syncAutoOptions();loadOrchestrator();try{$('project').value=localStorage.getItem('agent-desk.project')||''}catch{}const typed=$('quickRequest').value.trim();if(typed)$('request').value=typed;if($('quickProject').value)$('project').value=$('quickProject').value;$('createMore').open=false;$('projectVerification').open=false;$('createDialog').showModal();$('request').focus() }
 $('newTask').onclick=startNewTask;
-$('quickSettings').onclick=()=>{if($('quickMore'))$('quickMore').open=false;openCreate();$('createMore').open=true};
+$('quickSettings').onclick=()=>{openCreate();$('createMore').open=true};
 let diagnosticText='';
 $('guideButton').onclick=()=>{$('guideArchive').textContent=archiveDays>0?`${archiveDays}일 동안 변경이 없는 작업은 보관 필터로 옮겨집니다.`:'자동 보관은 꺼져 있습니다. 보관 필터에서 보관된 작업을 봅니다.';$('guideDialog').showModal();$('guideDialog').querySelector('.guide').scrollTop=0};
 $('diagnoseButton').onclick=async()=>{const button=$('diagnoseButton');button.disabled=true;diagnosticText='';$('copyDiagnostic').disabled=true;$('diagnosticOutput').textContent='CLI 설치와 Codex 로그인 확인 중…';$('diagnosticDialog').showModal();renderSystem();try{const data=await api('diagnostics',{});diagnosticText=data.markdown;$('diagnosticOutput').textContent=diagnosticText;$('copyDiagnostic').disabled=false}catch(e){$('diagnosticOutput').textContent=e.message+'\n서버에 접속할 수 없다면 agent-desk/check.bat을 실행하세요.'}finally{button.disabled=false}};
@@ -1736,8 +1727,7 @@ function syncComposer(t){
   $('quickTarget').hidden=!(follow||busyTask);
   $('quickTargetLabel').textContent=t?.status==='scheduled'?'대기 중':busyTask?'실행 중':'이어서 지시';
   $('quickRequest').disabled=busyTask;$('quickRequest').placeholder=text;$('quickLabel').textContent=text;
-  $('quickProject').hidden=$('quickModel').hidden=follow||busyTask;
-  if($('quickMore')){$('quickMore').hidden=follow||busyTask;if(follow||busyTask)$('quickMore').open=false}
+  $('projectChip').hidden=$('modelChip').hidden=$('quickSettings').hidden=follow||busyTask;
   const send=$('quickForm').querySelector('[type=submit]');
   send.setAttribute('aria-label',follow?'이어서 지시':'작업 시작');send.title=send.getAttribute('aria-label');
   if(busyTask)send.disabled=true;else if(!quickSending)send.disabled=false;
