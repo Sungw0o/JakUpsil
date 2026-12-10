@@ -50,6 +50,8 @@ flowchart LR
 
 Node.js 22.12 이상과 Git을 설치한 뒤 저장소 루트에서 실행한다.
 
+Node.js 20으로 `npm --prefix desktop ci`를 하면 경고만 남기고 Electron 실행 파일을 받지 못해 `desktop start`가 실패한다. `node -v`가 22.12 이상인지 먼저 확인한다. 브라우저 실행(`npm start`)과 테스트는 Node.js 20에서도 된다.
+
 ```sh
 git clone https://github.com/Sungw0o/JakUpsil.git
 cd JakUpsil
