@@ -8,7 +8,7 @@ import { once } from 'node:events';
 import { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createDesk, grantAll, skillsIn, codexCommand, antigravityCommand, claudeCommand, createJudges, handoff, pickModel, parseAntigravityQuota, parseClaudeQuota, parseAntigravityModels, claudeAuthState } from '../server.mjs';
-import { parseJudgment, ruleJudgment, normalizeSettings, rankWorkers, basis, chooseVerifiedModel, nextAttempt, workerRules } from '../orchestrator.mjs';
+import { parseJudgment, ruleJudgment, normalizeSettings, rankWorkers, basis, chooseVerifiedModel, nextAttempt, workerRules, requestedWorker, withoutBlocked } from '../orchestrator.mjs';
 
 async function fixture(t, mode = 'success', options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'agent-desk-test-'));
@@ -52,6 +52,11 @@ async function fixture(t, mode = 'success', options = {}) {
     if (process.argv[2] === 'claude') {
       fs.writeFileSync('received.txt', input);
       fs.writeFileSync('claude-args.json', JSON.stringify(process.argv.slice(3)));
+      if (${JSON.stringify(mode)} === 'claude-quota') {
+        emit({type:'system',subtype:'init',session_id:'01234567-89ab-cdef-0123-456789abcdef'});
+        emit({type:'result',subtype:'error',is_error:true,result:"You've hit your session limit · resets 7pm (Asia/Seoul)"});
+        return;
+      }
       if (${JSON.stringify(mode)} === 'claude-context') emit({type:'system',subtype:'init',session_id:'01234567-89ab-cdef-0123-456789abcdef'});
       if (${JSON.stringify(mode)} === 'claude-skill') emit({type:'assistant',message:{content:[{type:'tool_use',name:'Skill',input:{skill:'frontend-design'}},{type:'tool_use',name:'Read',input:{file_path:'C:/Users/me/.claude/skills/animate/SKILL.md'}},{type:'tool_use',name:'Skill',input:{skill:'frontend-design'}}]}});
       emit({type:'assistant',message:{content:[{type:'text',text:'Claude progress'}],...(${JSON.stringify(mode)} === 'claude-context' ? {usage:{input_tokens:10,cache_read_input_tokens:150000}} : {})}});
@@ -484,6 +489,38 @@ test('이어 지시가 실패한 뒤 재개하면 같은 지시를 다시 넘긴
   await f.api(`tasks/${task.id}/resume`,{});const done=await f.wait(task.id);
   assert.deepEqual(done.runs.map(r=>r.followUp),[undefined,'공백도 지워 줘','공백도 지워 줘']);
   assert.match(readFileSync(join(f.project,'received.txt'),'utf8'),/추가 지시\(완료 조건보다 우선\): 공백도 지워 줘/);
+});
+test('자동 워커가 사용량 한도에 닿으면 같은 워커에서 재시도하지 않고 인수인계한다', async t => {
+  const f=await fixture(t,'claude-quota',{difficulty:async()=>({kind:'refactor',tier:'light',reason:'fixture'})});
+  const task=await f.create({worker:'auto',auto:true});
+  assert.equal((await f.api(`tasks/${task.id}/enqueue`,{})).status,202);
+  let done;
+  for(let i=0;i<600;i++){
+    done=(await f.api('tasks')).data.find(item=>item.id===task.id);
+    if(done.status==='completed')break;
+    await delay(25);
+  }
+  assert.equal(done.status,'completed');
+  assert.deepEqual(done.runs.map(r=>r.worker),['claude','codex']);
+  assert.equal(done.runs[0].failureCode,'quota');
+  assert.equal(done.runs[1].resume,'handoff');
+  assert.match(done.logs,/사용량 한도에 도달해 Claude Code에서 Codex CLI로/);
+});
+test('추가 지시에서 명시한 워커로 바꾸고 기존 세션 대신 인수인계를 전달한다', async t => {
+  const f=await fixture(t,'claude-quota');
+  const task=await f.create({worker:'claude',model:'sonnet'});
+  await f.api(`tasks/${task.id}/run`,{});
+  const blocked=await f.wait(task.id);
+  assert.equal(blocked.status,'failed');
+  assert.equal(blocked.runs.length,1,'고정 워커는 사용량 한도에서 멈춘다');
+  assert.equal(blocked.runs[0].failureCode,'quota');
+  assert.equal((await f.api(`tasks/${task.id}/enqueue`,{followUp:'클로드 말고 안티그래비티로 해'})).status,202);
+  const done=await f.wait(task.id);
+  assert.deepEqual(done.runs.map(r=>r.worker),['claude','antigravity']);
+  assert.equal(done.runs[1].resume,'handoff');
+  assert.equal(done.runs[1].model,undefined,'Claude 모델은 넘기지 않는다');
+  assert.match(readFileSync(join(f.project,'received.txt'),'utf8'),/인수인계:[\s\S]*클로드 말고 안티그래비티로 해/);
+  assert.match(done.logs,/Claude Code → Antigravity CLI/);
 });
 test('워커 실패 및 검증 생략', async t => {
   const f=await fixture(t,'fail');const task=await f.create();await f.api(`tasks/${task.id}/run`,{});
@@ -931,6 +968,26 @@ test('결과 보고 마크다운은 원시 HTML을 글자로 두고 http(s) 링�
   const logHtml=new Function(`${esc}\n${page.match(/^function logHtml\(text\)\{[\s\S]*?\n\}$/m)[0]}\nreturn logHtml;`)();
   assert.equal(logHtml('- 목록\ndiff --git a/x b/x\n@@ -1 +1 @@\n-<a>\n+b\n끝'),
     '- 목록\n<span class="log-dim">diff --git a/x b/x</span>\n<span class="log-dim">@@ -1 +1 @@</span>\n<span class="log-del">-&lt;a&gt;</span>\n<span class="log-add">+b</span>\n끝');
+});
+test('요청에서 말한 AI에 맡기고, 쓰지 않기로 한 모델은 자동 선택에서 뺀다', () => {
+  assert.equal(requestedWorker('안티그래비티 20분 동안 할 수 있는 작업을 병렬로'),'antigravity');
+  assert.equal(requestedWorker('클로드 말고 안티그래비티로 해'),'antigravity');
+  assert.equal(requestedWorker('이거 클로드한테 맡겨'),'claude');
+  assert.equal(requestedWorker('안티그래비티는 왜 느려?'),'','이름 뒤에 조사가 붙은 질문은 지정이 아니다');
+  assert.equal(requestedWorker('로그인 버그 고쳐'),'');
+  assert.deepEqual(normalizeSettings().blockedModels,['gpt-6-astra']);
+  const gpt=(model,...efforts)=>({name:model,choices:efforts.map(effort=>({model,effort}))});
+  const groups=[gpt('gpt-6-astra','medium','high'),gpt('gpt-6.2-sol','medium','high'),gpt('gpt-6-luna','low')];
+  assert.deepEqual(pickModel('codex',withoutBlocked(groups,['gpt-6-astra']),'heavy'),{model:'gpt-6.2-sol',effort:'high'});
+  assert.deepEqual(pickModel('codex',withoutBlocked(groups,[]),'heavy'),{model:'gpt-6-astra',effort:'high'});
+});
+test('자동 작업은 요청에서 말한 AI로 정하고 실패해도 다른 AI로 넘기지 않는다', async t => {
+  const f=await fixture(t,'success',{difficulty:async()=>({kind:'fix',tier:'light',reason:'fixture'})});
+  const settled=async id=>{for(let i=0;i<500;i++){const task=(await f.api('tasks')).data.find(x=>x.id===id);if(task.auto?.tier)return task;await delay(20)}throw Error('판단이 끝나지 않았습니다.')};
+  const named=await settled((await f.create({worker:'auto',auto:true,request:'안티그래비티로 README 정리해'})).id);
+  assert.equal(named.worker,'antigravity');assert.equal(named.auto.basis,'요청에서 지정');assert.equal(named.auto.pick,'model');
+  const ranked=await settled((await f.create({worker:'auto',auto:true,request:'README 정리해'})).id);
+  assert.equal(ranked.auto.pick,'worker');assert.notEqual(ranked.auto.basis,'요청에서 지정');
 });
 test('레퍼런스 조사는 가장 낮은 단계에서 관련 스킬과 저가 서브에이전트로 모으고 정해진 형식으로 보고한다', () => {
   const judged=ruleJudgment({request:'마크다운 렌더러 오픈소스를 찾아 비교하고 레퍼런스로 정리',criteria:''});

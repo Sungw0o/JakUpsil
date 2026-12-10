@@ -6,6 +6,8 @@ export function classifyFailure(text = '', errorCode = '') {
     return { code: 'state_access', message: 'Codex 상태 DB에 접근하지 못했습니다.', next: '직접 연 터미널에서 다시 확인하세요. 동일하면 사용자 Codex 폴더 접근 권한을 확인하세요.' };
   if (/model_not_found|model_not_in_accessible_catalog/i.test(text))
     return { code: 'model', message: '현재 계정에서 선택한 모델을 사용할 수 없습니다.', next: 'AGENT_DESK_MODEL에 계정에서 사용할 수 있는 모델을 지정하세요.' };
+  if (/you(?:['’]ve| have) hit your (?:session|usage) limit|usage_limit_reached|rate_limit_exceeded|insufficient_quota|resource_exhausted|(?:usage|quota|rate) limit (?:has been )?(?:reached|exceeded)/i.test(text))
+    return { code: 'quota', message: '워커의 사용량 한도에 도달했습니다.', next: '한도가 초기화되기를 기다리거나 다른 워커를 선택하세요.' };
   if (/not logged in|unauthorized|\b401\b|authentication.*(?:fail|required)|please.*log.?in/i.test(text))
     return { code: 'auth', message: 'Codex 로그인 확인이 필요합니다.', next: '직접 연 터미널에서 codex login을 실행하세요.' };
   if (errorCode === 'ETIMEDOUT' || /ECONNREFUSED|ENOTFOUND|ECONNRESET|ETIMEDOUT|fetch failed|network|timed out/i.test(text))

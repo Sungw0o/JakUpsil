@@ -39,7 +39,9 @@ export function normalizeSettings(value = {}) {
     const listed = Array.isArray(value.strengths?.[kind]) ? value.strengths[kind].filter(worker => workers.includes(worker)) : [];
     return [kind, [...new Set([...listed, ...defaultStrengths[kind]])]];
   }));
-  return { judge: judges.includes(value.judge) ? value.judge : 'claude', strengths, fullAccess: value.fullAccess === true };
+  // 쓰지 않을 모델(사용자 결정 2026-12-10: gpt-6-astra는 너무 무겁다). 자동 선택에서만 빼고, 직접 고른 모델은 그대로 쓴다.
+  const blockedModels = Array.isArray(value.blockedModels) ? value.blockedModels.filter(model => typeof model === 'string' && model.trim()).map(model => model.trim()) : ['gpt-6-astra'];
+  return { judge: judges.includes(value.judge) ? value.judge : 'claude', strengths, fullAccess: value.fullAccess === true, blockedModels };
 }
 
 export function judgePrompt(task) {
@@ -124,14 +126,33 @@ export function chooseVerifiedModel(task, tier, preferred, groups, tasks) {
 }
 
 export const maxRetries = 2;
+const workerAliases = { '클로드':'claude', 'claude':'claude', 'claude code':'claude', '코덱스':'codex', 'codex':'codex', 'codex cli':'codex', '안티그래비티':'antigravity', 'antigravity':'antigravity' };
+const aliases = Object.keys(workerAliases).join('|');
+const workerSwitch = new RegExp(`^(?:(?:${aliases})\\s*말고\\s*)?(${aliases})(?:으로|로)\\s*(?:해\\s*줘|해|바꿔|교체|전환|이어서|계속)(?=$|[\\s,.!?])`, 'i');
+export function followUpWorker(text) {
+  const alias = text.match(workerSwitch)?.[1];
+  return alias ? workerAliases[alias.toLowerCase()] : '';
+}
+// 요청에서 맡길 AI를 직접 말했으면 판단 없이 그 AI에 맡긴다. "안티그래비티로", "클로드한테", 요청 맨 앞의 "안티그래비티 …".
+// ponytail: 맨 앞 이름은 주제일 수도 있다("Codex 오류 고쳐"). 그때는 작업 화면에서 AI를 직접 바꾼다.
+const namedWorker = new RegExp(`(${aliases})(?:으로|로|한테|에게)(?=$|[\\s,.!?])`, 'i');
+const leadingWorker = new RegExp(`^\\s*(${aliases})(?=[\\s,:])(?!\\s*말고)`, 'i');
+export function requestedWorker(text = '') {
+  const alias = (text.match(namedWorker) || text.match(leadingWorker))?.[1];
+  return alias ? workerAliases[alias.toLowerCase()] : '';
+}
+export const withoutBlocked = (groups = [], blocked = []) => {
+  const names = new Set(blocked.map(model => model.toLowerCase()));
+  return groups.map(group => ({ ...group, choices: group.choices.filter(choice => !names.has(choice.model.toLowerCase())) })).filter(group => group.choices.length);
+};
 // 실패한 자동 작업의 다음 시도. 같은 워커에서 한 단계 올리고, 그래도 실패하면 다른 워커에게 넘긴다.
-// 설치·로그인·모델·권한 문제는 그 워커가 이 프로젝트에서 일할 수 없다는 뜻이라 바로 넘기고, 연결 문제는 바꿔도 풀리지 않아 멈춘다.
+// 설치·로그인·모델·권한·사용량 문제면 다른 워커에 바로 넘긴다. 연결 문제는 멈춘다.
 export function nextAttempt(auto, failureCode, ranking) {
   if ((auto.retries || 0) >= maxRetries) return null;
   const quality = !failureCode || failureCode === 'unknown';
   const next = tiers[tiers.indexOf(auto.tier) + 1];
   if (auto.pick !== 'worker') return quality && next ? { tier: next } : null;
-  if (!quality && !['missing', 'auth', 'model', 'permission'].includes(failureCode)) return null;
+  if (!quality && !['missing', 'auth', 'model', 'permission', 'quota'].includes(failureCode)) return null;
   if (quality && next && !auto.raised) return { tier: next };
   const choice = ranking.find(item => !(auto.tried || []).includes(item.worker));
   return choice ? { worker: choice.worker, choice } : null;

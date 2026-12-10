@@ -11,7 +11,7 @@ import { validateDesign, createDesignFiles } from './design-mcp.mjs';
 import { createTerminals } from './terminals.mjs';
 import { buildId } from './build-id.mjs';
 import { checkSpringHealth, springCheck, springCommand, validHealthPath } from './verification.mjs';
-import { kinds, workerRules, normalizeSettings, judgePrompt, parseJudgment, ruleJudgment, rankWorkers, basis, chooseVerifiedModel, nextAttempt, judges as judgeNames } from './orchestrator.mjs';
+import { kinds, workerRules, normalizeSettings, judgePrompt, parseJudgment, ruleJudgment, rankWorkers, basis, chooseVerifiedModel, followUpWorker, requestedWorker, withoutBlocked, nextAttempt, judges as judgeNames } from './orchestrator.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const activeStates = new Set(['running', 'verifying', 'stopping']);
@@ -438,7 +438,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     task.worker = worker;
   };
   const applyTier = async (task, tier) => {
-    const groups = task.worker === 'claude' ? claudeModels : (await modelCatalog())[task.worker];
+    const groups = task.worker === 'claude' ? claudeModels : withoutBlocked((await modelCatalog())[task.worker], settings().blockedModels);
     const preferred = pickModel(task.worker, groups, tier);
     const result = preferred && task.check === 'node' && !task.fast
       ? chooseVerifiedModel(task, tier, preferred, groups, tasks) : null;
@@ -462,7 +462,10 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       if (task.quick) { if (result?.title) task.title = result.title; if (result?.criteria) task.criteria = result.criteria; delete task.quick; }
       pending.kind = result?.kind || rules.kind;
       pending.reason = result ? result.reason : run ? '판단 AI가 답하지 않아 규칙으로 판단했습니다.' : rules.reason;
-      if (pick === 'worker') { const [top] = rankWorkers(pending.kind, config, tasks, task); setWorker(task, top.worker); pending.basis = basis(top); }
+      const named = pick === 'worker' ? requestedWorker(task.request) : '';
+      // 요청에서 지정한 AI는 실패해도 다른 AI로 넘기지 않는다(단계만 올린다).
+      if (named) { setWorker(task, named); pending.basis = '요청에서 지정'; pending.pick = 'model'; }
+      else if (pick === 'worker') { const [top] = rankWorkers(pending.kind, config, tasks, task); setWorker(task, top.worker); pending.basis = basis(top); }
       pending.tried = [task.worker];
       // 레퍼런스 찾기는 판단 AI가 무겁게 봐도 가장 낮은 단계로 시작한다. 실패하면 자동 재시도가 단계를 올린다.
       await applyTier(task, pending.kind === 'research' ? 'light' : result?.tier || rules.tier);
@@ -477,6 +480,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     const next = nextAttempt(auto, run.failureCode, auto.pick === 'worker' && auto.kind ? rankWorkers(auto.kind, settings(), tasks, task) : []);
     if (!next) {
       auto.note = (auto.retries || 0) >= 2 ? '자동 재시도 2회를 모두 썼습니다. 로그를 확인하고 직접 재개하세요.'
+        : run.failureCode === 'quota' ? '자동으로 넘길 워커가 없습니다. 다른 워커를 직접 선택하거나 한도 초기화 후 재개하세요.'
         : !run.failureCode || run.failureCode === 'unknown' ? '더 올릴 단계나 넘길 워커가 없어 멈췄습니다. 로그를 확인하고 직접 재개하세요.'
         : '모델이나 워커를 바꿔도 풀리지 않는 실패라 자동 재시도하지 않았습니다.';
       return false;
@@ -484,7 +488,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     auto.retries = (auto.retries || 0) + 1;
     try {
       if (next.worker) {
-        auto.note = `${run.number}번째 실행이 실패해 ${workerNames[task.worker]}에서 ${workerNames[next.worker]}로 넘겨 인수인계로 자동 재개합니다.`;
+        auto.note = `${run.number}번째 실행${run.failureCode === 'quota' ? '에서 사용량 한도에 도달해' : '이 실패해'} ${workerNames[task.worker]}에서 ${workerNames[next.worker]}로 넘겨 인수인계로 자동 재개합니다.`;
         setWorker(task, next.worker); auto.tried = [...(auto.tried || []), next.worker]; auto.basis = basis(next.choice);
         await applyTier(task, auto.tier);
       } else {
@@ -640,8 +644,17 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     if (judging.has(task.id)) await judging.get(task.id);
     const active = running.get(task.id);
     // 이어 지시: 새 지시가 있으면 그것을, 없으면 재개할 때 직전 실행의 지시를 이어받는다(자동 재시도 포함).
+    const requestedWorker = resume && task.followUp ? followUpWorker(task.followUp) : '';
     const followUp = resume ? task.followUp || task.runs.at(-1)?.followUp || '' : '';
     delete task.followUp;
+    let switchedFrom = '';
+    if (requestedWorker && requestedWorker !== task.worker) {
+      switchedFrom = task.worker || 'codex';
+      setWorker(task, requestedWorker);
+      delete task.model;
+      delete task.effort;
+      delete task.auto;
+    }
     const run = { number: task.runs.length + 1, worker: task.worker || 'codex', startedAt: now(), finishedAt: null, workerExit: null, checkExit: null };
     if (task.model) Object.assign(run, { model: task.model, effort: task.effort || '' });
     if (task.auto?.kind && task.auto.tier) Object.assign(run, { kind: task.auto.kind, tier: task.auto.tier });
@@ -668,6 +681,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     let agyBrowserMcpDir, browserOutDir;
     log(task, `\n── 실행 ${run.number} · ${now()} ──\n`);
     if (followUp) log(task, `추가 지시: ${followUp}\n`);
+    if (switchedFrom) log(task, `워커 변경: ${workerNames[switchedFrom]} → ${workerNames[task.worker]} · 인수인계로 이어갑니다.\n`);
     if (crowded) log(task, '세션 컨텍스트가 많이 찼거나 같은 세션을 오래 이어 와서 인수인계로 새 세션에서 시작합니다.\n');
     try {
       if (task.isolate) prepareWorktree(task);
