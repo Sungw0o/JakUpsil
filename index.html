@@ -212,7 +212,6 @@ textarea {resize:vertical;min-height:96px}
 .detail-head {flex:none;display:flex;align-items:flex-start;justify-content:space-between;gap:14px;border-bottom:1px solid var(--line);padding:18px clamp(16px,3vw,36px) 16px;background:color-mix(in srgb,var(--panel) 84%,transparent)}
 .detail-head-main {min-width:0;flex:1}
 .detail-status-row {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
-.status-guide {font-size:13px;font-weight:500;color:var(--text)}
 .detail-head h2 {font-size:21px;line-height:1.3;margin:0 0 4px;overflow-wrap:anywhere;text-wrap:balance}
 .detail-sub {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
 .project-path {font-size:12px;overflow-wrap:anywhere;color:var(--muted)}
@@ -247,9 +246,7 @@ pre,.log-pre {font-family:var(--font-mono);font-size:12px;color:var(--muted);whi
 .start h2 {font-size:24px;font-weight:700;margin-bottom:10px;text-wrap:balance}
 .start p {font-size:16px;line-height:1.6;text-wrap:pretty;color:var(--muted);margin-bottom:16px}
 .start-examples {display:grid;gap:10px;margin:20px 0 22px}
-.start-example-btn {display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;min-height:52px;padding:12px 16px;border-radius:14px;border:1px solid var(--line);background:var(--panel);text-align:start}
-.start-example-btn strong {font-size:14.5px;font-weight:600;color:var(--text)}
-.start-example-btn span {font-size:12.5px;color:var(--muted)}
+.start-example-btn {display:flex;align-items:center;width:100%;min-height:44px;padding:10px 16px;font-size:14.5px;color:var(--text);border-radius:14px;border:1px solid var(--line);background:var(--panel);text-align:start}
 .note {margin-top:12px}
 .error {padding:10px 14px;color:var(--bad);border:1px solid color-mix(in srgb,var(--bad) 55%,transparent);background:color-mix(in srgb,var(--bad) 10%,var(--panel));border-radius:12px;margin:12px;font-size:13px;white-space:pre-wrap}
 .content .error {margin:10px 0 0}
@@ -856,27 +853,12 @@ document.addEventListener('toggle',e=>{
 document.querySelectorAll('[data-fold]').forEach(d=>d.open=isOpen(d.dataset.fold,d.open));
 document.addEventListener('click',e=>document.querySelectorAll('details.hint[open],details.quick-more[open]').forEach(d=>d.contains(e.target)||d.removeAttribute('open')));
 const startExamples=[
-  {title:'이 폴더 설명해 달라고 하기',hint:'어떻게 구성되어 있고 어떻게 실행하는지 쉬운 말로 정리해요',text:'이 폴더에 어떤 파일들이 있고 어떻게 실행하는지 비개발자도 이해할 수 있게 쉽게 설명해줘'},
-  {title:'문서 오타·어색한 표현 고치기',hint:'README를 읽고 읽기 쉬운 문장으로 다듬어요',text:'README 문서에서 오타나 어색한 표현을 찾아 고쳐줘'},
-  {title:'최근 바뀐 내용 한눈에 정리하기',hint:'요즘 무엇이 바뀌었는지 요약 보고를 받아요',text:'최근 바뀐 내용을 확인해서 비개발자도 이해할 수 있게 한눈에 정리해줘'}
+  {title:'이 폴더 설명해 달라고 하기',text:'이 폴더에 어떤 파일들이 있고 어떻게 실행하는지 비개발자도 이해할 수 있게 쉽게 설명해줘'},
+  {title:'문서 오타·어색한 표현 고치기',text:'README 문서에서 오타나 어색한 표현을 찾아 고쳐줘'},
+  {title:'최근 바뀐 내용 한눈에 정리하기',text:'최근 바뀐 내용을 확인해서 비개발자도 이해할 수 있게 한눈에 정리해줘'}
 ];
 let tasks = [], selected = '', filter = 'all', tab = 'logs', busy = false, loading = false, toastTimer, composingNew = false, quickSending = false;
 let tabChoice = '';
-function statusGuide(t){
-  if(t.archived)return '보관된 작업이에요. 다시 이어서 하려면 보관 해제를 누르세요';
-  const canApply=Boolean(t.worktree&&['completed','review'].includes(t.status)&&t.applied!==t.runs.length);
-  if(t.status==='review')return canApply?'결과와 바뀐 내용을 보고 폴더에 적용하거나 확인 완료를 누르세요':'결과를 읽고 확인 완료를 누르세요';
-  if(t.status==='failed')return '실패 이유를 읽고 다시 실행하세요';
-  if(t.status==='interrupted')return '중간에 끊겼어요. 결과를 보고 이어서 실행하세요';
-  if(t.status==='stopped')return '직접 멈춘 작업이에요. 필요하면 이어서 실행하세요';
-  if(t.status==='running')return 'AI가 작업하고 있어요. 끝날 때까지 잠시 기다려 주세요';
-  if(t.status==='verifying')return '결과가 괜찮은지 자동으로 확인하고 있어요';
-  if(t.status==='scheduled')return '앞 작업이 끝나면 차례대로 자동 시작해요';
-  if(t.status==='stopping')return '작업을 안전하게 멈추는 중이에요';
-  if(t.status==='queued')return '실행 버튼을 누르면 AI가 작업을 시작해요';
-  if(t.status==='completed')return canApply?'작업이 끝났어요. 바뀐 내용을 보고 폴더에 적용하세요':'작업이 끝났어요. 추가로 고칠 게 있으면 아래에 적어 주세요';
-  return '';
-}
 function formatElapsed(ms){
   const s=Math.max(0,Math.floor(ms/1000));
   if(s<60)return s+'초';
@@ -1188,14 +1170,11 @@ function render(){
     return `<button type="button" class="task" data-id="${esc(t.id)}" data-status="${esc(t.status)}" aria-current="${t.id===selected}"><span class="task-top">${badge(t)}<span class="task-time" data-since="${esc(time.since)}" data-live="${time.live?'1':'0'}" data-prefix="${esc(time.prefix)}">${esc(time.text)}</span></span><span class="task-title">${esc(t.title)}</span><span class="task-meta"><span class="task-worker">${esc(workerName(t))}</span><span class="task-folder" title="${esc(t.project)}">${esc(folder(t.project))}</span></span></button>`;
   };
   $('tasks').innerHTML=groups.length?groups.map(g=>`<section class="task-group" data-group="${g.key}" aria-label="${esc(g.label)}"><h3 class="group-heading"><span class="group-icon" aria-hidden="true"></span><span>${esc(g.label)}</span><span class="group-count">${g.items.length}</span></h3>${g.items.map(taskCard).join('')}</section>`).join(''):`<p class="list-empty">${filter==='archived'?'보관된 작업 0건':tasks.length?'검색·필터 결과 0건':'등록된 작업이 없어요'}</p>`;
-  if(filter==='archived')$('tasks').insertAdjacentHTML('beforeend',`<p class="list-empty">${archiveDays>0?`${archiveDays}일 동안 변경이 없는 작업은 자동으로 보관됩니다. 기록은 지우지 않습니다.`:'자동 보관이 꺼져 있습니다.'}</p>`);
   const t=tasks.find(t=>t.id===selected);
   syncComposer(t);
   if(!t){
-    // 첫 사용 안내: 비개발자도 바로 눌러 시작할 수 있는 예시 3개.
-    $('detail').innerHTML=`<div class="start"><h2>${tasks.length?'새 작업 시작하기':'무엇을 도와드릴까요?'}</h2><p>아래 입력창에 하고 싶은 일을 편하게 적으면, 알맞은 AI가 알아서 작업을 시작합니다. 처음이라면 아래 예시 중 하나를 눌러 보세요.</p><div class="start-examples">${startExamples.map((item,i)=>`<button type="button" class="start-example-btn" data-example="${i}"><strong>${esc(item.title)}</strong><span>${esc(item.hint)}</span></button>`).join('')}</div><p>작업이 끝나면 <b>한눈에 보기</b>로 쉬운 요약을 읽고, <b>바뀐 내용 보기</b>로 수정된 파일을 확인합니다. 따로 복사본에서 한 작업은 <b>폴더에 적용</b>을 눌러야 내 폴더에 반영됩니다.</p><p>AI가 응답하지 않으면 <button type="button" class="quiet" id="startDiagnose">연결 점검</button>으로 설치와 로그인 상태를 확인하세요.</p></div>`;
+    $('detail').innerHTML=`<div class="start"><h2>무엇을 할까요?</h2><div class="start-examples">${startExamples.map((item,i)=>`<button type="button" class="start-example-btn" data-example="${i}">${esc(item.title)}</button>`).join('')}</div></div>`;
     $('detail').querySelectorAll('[data-example]').forEach(b=>b.onclick=()=>{$('quickRequest').value=startExamples[b.dataset.example].text;$('quickRequest').focus()});
-    $('startDiagnose').onclick=()=>$('diagnoseButton').click();
     return;
   }
   const canResume=attention(t);const canReuse=canResume&&t.threadId&&!t.design;
@@ -1203,9 +1182,8 @@ function render(){
   const prevBody=$('detail').querySelector('.detail-body'),bodyScroll=prevBody?.scrollTop||0,sameSelected=$('detail').dataset.taskId===t.id;
   const oldLog=$('output');const scroll=oldLog?.scrollTop||0;const nearBottom=!oldLog||oldLog.scrollHeight-oldLog.clientHeight-scroll<40;
   $('detail').dataset.taskId=t.id;
-  const guide=statusGuide(t);
   const safeNotion=/^https?:\/\//i.test(t.notionUrl||'')?t.notionUrl:'';
-  $('detail').innerHTML=`<div class="detail-head"><div class="detail-head-main"><div class="detail-status-row">${badge(t)}${guide?`<span class="status-guide">${esc(guide)}</span>`:''}${t.archived?'<span class="badge">보관됨</span>':''}</div><h2>${esc(t.title)}</h2><div class="detail-sub"><span class="project-path" title="${esc(t.project)}">${esc(folder(t.project))}</span>${safeNotion?`<a href="${esc(safeNotion)}" target="_blank" rel="noopener noreferrer">노션 원문 ↗</a>`:''}</div></div><div class="actions">${t.archived?'<button id="unarchive" type="button">보관 해제</button>':active(t)||t.status==='scheduled'?'':`<button id="archiveTask" type="button"${t.status==='review'?' class="primary"':''}>${t.status==='review'?'확인 완료':'보관'}</button>`}${t.status==='scheduled'?`<button type="button" data-action="stop" ${busy?'disabled':''}>대기 취소</button>`:active(t)?`<button type="button" data-action="stop" ${busy||t.status==='stopping'?'disabled':''}>중단</button>`:t.status==='queued'||canResume?`<button type="button" class="${t.status==='review'?'':'primary'}" data-action="${canResume?'resume':'run'}" ${busy?'disabled':''}>${canReuse?'이어서 실행':canResume?'다시 실행':'실행'}</button>`:''}${canReuse?`<button type="button" class="quiet" data-action="resumeFresh" ${busy?'disabled':''}>처음부터 다시 시작</button>`:''}</div></div>
+  $('detail').innerHTML=`<div class="detail-head"><div class="detail-head-main"><div class="detail-status-row">${badge(t)}${t.archived?'<span class="badge">보관됨</span>':''}</div><h2>${esc(t.title)}</h2><div class="detail-sub"><span class="project-path" title="${esc(t.project)}">${esc(folder(t.project))}</span>${safeNotion?`<a href="${esc(safeNotion)}" target="_blank" rel="noopener noreferrer">노션 원문 ↗</a>`:''}</div></div><div class="actions">${t.archived?'<button id="unarchive" type="button">보관 해제</button>':active(t)||t.status==='scheduled'?'':`<button id="archiveTask" type="button"${t.status==='review'?' class="primary"':''}>${t.status==='review'?'확인 완료':'보관'}</button>`}${t.status==='scheduled'?`<button type="button" data-action="stop" ${busy?'disabled':''}>대기 취소</button>`:active(t)?`<button type="button" data-action="stop" ${busy||t.status==='stopping'?'disabled':''}>중단</button>`:t.status==='queued'||canResume?`<button type="button" class="${t.status==='review'?'':'primary'}" data-action="${canResume?'resume':'run'}" ${busy?'disabled':''}>${canReuse?'이어서 실행':canResume?'다시 실행':'실행'}</button>`:''}${canReuse?`<button type="button" class="quiet" data-action="resumeFresh" ${busy?'disabled':''}>처음부터 다시 시작</button>`:''}</div></div>
   <div class="detail-body"><div class="content"><section class="chat" aria-label="대화">${chatHtml(t)}<div id="thinking" class="thinking" hidden><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span><div class="thinking-body"><p class="thinking-title"><span id="thinkingTitle" role="status"></span><span id="thinkingTime" class="thinking-time"></span></p><p id="thinkingDetail" class="thinking-detail"></p><div id="thinkingSkills"></div></div></div></section><details class="fold run-details" ${foldAttr('runlog',false)}><summary class="section-label">로그</summary><div class="tabs" role="tablist" aria-label="작업 기록"><button type="button" role="tab" id="tabLogs" data-tab="logs" aria-controls="output" aria-selected="${tab==='logs'}" tabindex="${tab==='logs'?0:-1}">실행 기록</button><button type="button" role="tab" id="tabContext" data-tab="context" aria-controls="output" aria-selected="${tab==='context'}" tabindex="${tab==='context'?0:-1}">진행 요약</button></div>${tab==='logs'?`<div id="output" class="log log-pre" role="tabpanel" aria-labelledby="tabLogs" tabindex="0">${renderLogHtml(t.logs||'실행 기록 없음',t.id)}</div>`:`<div id="output" class="md" role="tabpanel" aria-labelledby="tabContext" tabindex="0">${md(t.context||'진행 요약 없음')}</div>`}</details></div>
   <aside class="context-panel"><div class="context-block"><details class="fold" ${foldAttr('info',false)}><summary class="section-label">작업 정보 <span class="muted">${workerName(t)}</span></summary><p class="context-kv"><span>담당 AI</span><span>${workerName(t)}</span></p>${t.model?`<p class="context-kv"><span>모델</span><span>${esc(t.model)}${t.effort?' · '+esc(effortLabel[t.effort]||t.effort):''}</span></p>`:''}${t.fast?'<p class="context-kv"><span>속도</span><span>Fast 요청</span></p>':''}<p class="context-kv"><span>실행 횟수</span><span>${t.runs.length}회</span></p><p class="context-kv"><span>자동 확인</span><span style="color:var(--${t.checkResult==='passed'?'green':t.checkResult==='failed'?'red':'muted'})">${{passed:'통과',failed:'실패',not_run:'안 함'}[t.checkResult]}</span></p>${t.auto?`<p class="note" role="status">${t.auto.tier?`${kindNames[t.auto.kind]?esc(kindNames[t.auto.kind])+' · ':''}난이도 ${tierNames[t.auto.tier]||esc(t.auto.tier)}${t.auto.basis?` · ${workerName(t)} ${esc(t.auto.basis)}`:''}<br>`:''}${esc(t.auto.reason)}${t.auto.modelBasis?`<br>${esc(t.auto.modelBasis)}`:''}${t.auto.note?`<br>${esc(t.auto.note)}`:''}</p>`:''}${active(t)||t.status==='scheduled'?'':`<details class="fold" ${foldAttr('settings')}><summary>자세히 · AI와 모델 바꾸기</summary><form id="taskSettings" class="task-settings"><label for="taskSettingsWorker">AI</label><select id="taskSettingsWorker">${t.design?'':'<option value="auto">자동 · 작업에 맞는 AI 선택</option>'}${Object.entries(workerNames).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select><label for="taskSettingsModel">모델 · 추론 강도</label><select id="taskSettingsModel"></select><div class="label-row"><button type="submit">설정 저장</button><details class="hint"><summary aria-label="설명 보기">?</summary><p>AI를 바꾸면 다음 실행은 지금까지 진행 요약을 넘겨 새로 시작합니다.</p></details></div></form></details>`}<button id="copyHandoff" type="button" class="quiet">진행 상황 복사</button><p class="muted mono" style="font-size:10px;margin-top:6px">${esc(t.check==='spring'?`Spring 테스트${t.health?` · ${t.health}`:''}`:t.check==='diff'?'git diff --check':t.check==='node'?'node --test':t.check==='first_run'?'FIRST_RUN.md 확인':'자동 확인 안 함')}</p></details></div><div class="context-block"><details class="fold" ${foldAttr('files')}><summary class="section-label">바뀐 파일 ${t.files.length}개</summary>${fileTree(t)}${t.runs.length?'<details class="hint"><summary aria-label="설명 보기">?</summary><p>마지막 실행이 끝난 시점에 바뀐 파일 목록입니다. 실행 전부터 있던 변경도 포함합니다.</p></details>':''}</details></div><div class="context-block"><details class="fold" ${foldAttr('history')}><summary class="section-label">실행 이력 ${t.runs.length}회</summary>${t.runs.length?t.runs.slice().reverse().map(r=>`<p class="muted">#${r.number} · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}${r.worker?` · ${workerNames[r.worker]||esc(r.worker)}`:''}<br>AI ${r.workerExit===null?'진행 중':r.workerExit===0?'종료':'실패'}${r.model?` · ${esc(r.model)}${r.effort?` (${esc(effortLabel[r.effort]||r.effort)})`:''}`:''} · 확인 ${r.checkExit===null?'안 함':r.checkExit===0?'통과':'실패'}${r.healthResult?` · 헬스 ${r.healthResult==='passed'?'통과':'실패'}`:''}${r.resume?`<br>${r.resume==='session'?'이어서 실행':'진행 요약으로 새로 시작'}`:''}${r.usage?`<br>토큰 · ${tokens(r.usage)}`:''}</p>`).join(''):'<p class="muted">실행 이력 없음</p>'}</details></div></aside></div>`;
   const nextBody=$('detail').querySelector('.detail-body');
