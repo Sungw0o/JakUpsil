@@ -1107,7 +1107,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         if (data.quick !== undefined && !quick) throw fail(400, '한 줄 지시 값을 확인하세요.');
         if (typeof data.request === 'string') {
           const line = data.request.trim().split('\n', 1)[0].trim();
-          if (typeof data.title !== 'string' || !data.title.trim()) data.title = line.length > 60 ? line.slice(0, 59) + '…' : line;
+          if (typeof data.title !== 'string' || !data.title.trim()) data.title = line.length > 24 ? line.slice(0, 23) + '…' : line;
           if (typeof data.criteria !== 'string' || !data.criteria.trim()) data.criteria = '요청한 내용이 반영되고 기존 기능이 그대로 동작한다.';
         }
         for (const key of ['request', 'title', 'criteria']) if (typeof data[key] !== 'string' || !data[key].trim() || data[key].length > (key === 'title' ? 160 : 12_000)) throw fail(400, `${key}: 값을 확인하세요.`);

@@ -12,7 +12,7 @@
 :root {
   color-scheme:dark;
   --bg:#080a0f;--sidebar:rgb(14 16 22 / .90);--panel:rgb(20 22 30 / .92);--raised:rgb(255 255 255 / .06);--hover:rgb(255 255 255 / .11);--line:rgb(255 255 255 / .11);
-  --surface-summary:rgb(28 33 46 / .82);--surface-summary-line:rgb(130 184 255 / .32);
+  
   --text:#edf0f4;--muted:#a0a8b8;--accent:#ffffff;--accent-bg:rgb(130 184 255 / .15);
   --green:var(--ok);--red:var(--bad);--amber:var(--warn);--shadow:rgb(0 0 0 / .55);--backdrop:rgb(0 0 0 / .55);
   --glass:rgb(24 27 36 / .96);--field:rgb(0 0 0 / .34);--focus:#82b8ff;--snow:#ffffff;--ok:#78d89c;--info:#82b8ff;--bad:#f88a86;--warn:#f8ca59;
@@ -28,7 +28,7 @@
 :root[data-theme=light] {
   color-scheme:light;
   --bg:#f1f4f8;--sidebar:rgb(255 255 255 / .88);--panel:rgb(255 255 255 / .94);--raised:rgb(15 23 42 / .045);--hover:rgb(15 23 42 / .08);--line:rgb(15 23 42 / .12);
-  --surface-summary:#f5f8ff;--surface-summary-line:rgb(21 88 176 / .28);
+  
   --text:#16191f;--muted:#4f5664;--accent:#16191f;--accent-bg:rgb(21 88 176 / .11);
   --shadow:rgb(45 55 75 / .14);--backdrop:rgb(25 30 40 / .35);
   --glass:rgb(255 255 255 / .97);--field:rgb(255 255 255 / .84);--focus:#1558b0;--snow:rgb(96 136 196);--ok:#0f5f2b;--info:#1558b0;--bad:#a4161a;--warn:#824200;
@@ -115,8 +115,7 @@ textarea {resize:vertical;min-height:96px}
 .quick-send {margin-inline-start:auto}
 /* 대화: 내 말은 오른쪽 접힘 말풍선, AI의 답은 왼쪽 본문. */
 .chat {display:flex;flex-direction:column;gap:18px;margin-bottom:24px}
-.msg.user {align-self:flex-end;max-width:min(82%,58ch);padding:11px 16px;border-radius:18px 18px 6px 18px;background:var(--panel);border:1px solid var(--line);color:var(--text);font-size:15px;line-height:1.55}
-.msg-role {display:block;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:4px}
+.msg.user {align-self:flex-end;max-width:min(82%,58ch);padding:10px 16px;border-radius:18px;background:var(--raised);color:var(--text);font-size:15px;line-height:1.55}
 .msg-user-body {white-space:pre-wrap;overflow-wrap:anywhere;word-break:keep-all}
 .msg-user-body.clamped {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .msg-toggle {margin-top:6px;padding:4px 12px;min-height:40px;border-radius:999px;font-size:12px;font-weight:600;color:var(--focus);background:transparent;border:1px solid color-mix(in srgb,var(--focus) 36%,transparent)}
@@ -128,11 +127,10 @@ textarea {resize:vertical;min-height:96px}
 .msg-skills {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:var(--muted)}
 .skill {padding:2px 8px;border:1px solid var(--line);border-radius:999px;color:var(--text);font-family:var(--font-mono)}
 /* 지난 실행은 한 줄로 접어 두고, 지금 실행만 펼쳐 둔다. */
-.past-run {border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
-.past-run > summary {list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;min-height:42px;padding:8px 14px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.past-run {overflow:hidden}
+.past-run > summary {list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;min-height:40px;padding:4px 0;font-size:13px;color:var(--muted);flex-wrap:wrap}
 .past-run > summary::-webkit-details-marker {display:none}
-.past-run > summary::after {content:'▸';margin-inline-start:auto;color:var(--muted)}
-.past-run[open] > summary {border-bottom:1px solid var(--line)}
+.past-run > summary::after {content:'▸';color:var(--muted)}
 .past-run[open] > summary::after {content:'▾'}
 .past-run-dot {width:7px;height:7px;border-radius:50%;flex:none;background:var(--muted)}
 .past-run-dot[data-tone=ok] {background:var(--ok)}
@@ -144,18 +142,15 @@ textarea {resize:vertical;min-height:96px}
 .past-run-result[data-tone=ok] {color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,var(--panel))}
 .past-run-result[data-tone=bad] {color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,var(--panel))}
 .past-run-result[data-tone=warn] {color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,var(--panel))}
-.past-run-body {padding:14px 16px}
+.past-run-body {padding:6px 0 12px 15px;border-inline-start:1px solid var(--line);margin-inline-start:3px}
 /* 비개발자를 위한 '한눈에 보기' 요약 카드 + 기술 내용 접기 */
-.report-summary {padding:18px 20px;border:1px solid var(--surface-summary-line);border-left:3px solid var(--focus);border-radius:14px;background:var(--surface-summary);margin-bottom:12px}
-.report-summary-title {font-size:13px;font-weight:700;color:var(--focus);margin-bottom:8px}
+.report-summary {margin-bottom:6px}
 .report-summary-body {font-size:16px;line-height:1.65;color:var(--text);max-width:68ch}
 .report-summary-body p:last-child,.report-summary-body ul:last-child {margin-bottom:0}
-.report-tech {border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:2px 14px}
-.report-tech > summary {min-height:44px;font-size:13px;font-weight:600;color:var(--text);gap:6px 8px;justify-content:flex-start;flex-wrap:wrap}
-.report-tech > summary::after {margin-inline-start:auto}
-.report-tech-names {font-weight:400;color:var(--muted);font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.report-tech-body {padding:6px 0 14px;border-top:1px solid var(--line)}
-.run-details {margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
+.report-tech {padding:0}
+.report-tech > summary {min-height:40px;font-size:13px;color:var(--muted);gap:6px;justify-content:flex-start}
+.report-tech-body {padding:4px 0 12px}
+.run-details {margin-top:8px}
 /* AI가 생각하는 중: 점 세 개가 차례로 깜박이고, 지금 하는 일과 걸린 시간을 보여준다. */
 .thinking {display:flex;gap:12px;align-items:flex-start;margin:4px 0 18px;padding:15px 18px;border:1px solid color-mix(in srgb,var(--info) 38%,transparent);border-radius:14px;background:color-mix(in srgb,var(--info) 8%,var(--panel))}
 .thinking-dots {flex:none;display:flex;gap:4px;padding-top:8px}
@@ -196,7 +191,7 @@ textarea {resize:vertical;min-height:96px}
 .task-top {display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px}
 .task-time {font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .task[data-status=running] .task-time,.task[data-status=verifying] .task-time,.task[data-status=stopping] .task-time {color:var(--info);font-weight:600}
-.task-title {font-size:13.5px;font-weight:600;line-height:1.38;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0 0 5px;color:var(--text);overflow-wrap:anywhere}
+.task-title {font-size:13.5px;font-weight:600;line-height:1.38;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;margin:0 0 5px;color:var(--text);overflow-wrap:anywhere}
 .task-meta {display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;color:var(--muted)}
 .task-worker {flex:none;font-weight:500;white-space:nowrap}
 .task-folder {flex:1;text-align:end;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
@@ -223,7 +218,7 @@ textarea {resize:vertical;min-height:96px}
 .project-path {font-size:12px;overflow-wrap:anywhere;color:var(--muted)}
 .actions {display:flex;gap:7px;justify-content:flex-end;align-items:center;flex-wrap:wrap;max-width:52%;font-size:12.5px}
 .detail-body {flex:1;min-height:0;overflow-y:auto;padding-bottom:72px}
-.content {padding:22px clamp(16px,3vw,36px) 18px;min-width:0;width:100%;max-width:920px;margin-inline:auto}
+.content {padding:22px clamp(16px,3vw,36px) 18px;min-width:0;width:100%;max-width:780px;margin-inline:auto}
 .section-label {font-size:12px;color:var(--muted);font-weight:600;margin-bottom:9px}
 .request,.criteria {font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
 .criteria {border-left:2px solid var(--accent);padding:10px 14px;background:var(--panel);margin:16px 0 25px}
@@ -844,8 +839,7 @@ function reportHtml(report,key){
   const split=splitReportOverview(report);
   if(!split)return `<div class="md">${md(report)}</div>`;
   const restMd=split.rest.map(s=>(s.heading?`## ${s.heading}\n`:'')+s.body.join('\n').trim()).join('\n\n');
-  const restNames=split.rest.map(s=>s.heading).filter(Boolean);
-  return `<section class="report-summary" aria-label="한눈에 보기"><p class="report-summary-title">한눈에 보기</p><div class="md report-summary-body">${md(split.overview)}</div></section>${restMd?`<details class="fold report-tech" data-tech-key="${esc(key)}"${openTechSections.has(key)?' open':''}><summary><span>자세히 보기</span>${restNames.length?`<span class="report-tech-names">${esc(restNames.join(' · '))}</span>`:''}</summary><div class="md report-tech-body">${md(restMd)}</div></details>`:''}`;
+  return `<section class="report-summary" aria-label="한눈에 보기"><div class="md report-summary-body">${md(split.overview)}</div></section>${restMd?`<details class="fold report-tech" data-tech-key="${esc(key)}"${openTechSections.has(key)?' open':''}><summary>자세히</summary><div class="md report-tech-body">${md(restMd)}</div></details>`:''}`;
 }
 let settingsDraft = null, archiveDays = 7;
 // 접힘 상태는 data-fold 이름별로 저장해 다시 열어도 그대로 둔다.
@@ -1212,7 +1206,7 @@ function render(){
   const guide=statusGuide(t);
   const safeNotion=/^https?:\/\//i.test(t.notionUrl||'')?t.notionUrl:'';
   $('detail').innerHTML=`<div class="detail-head"><div class="detail-head-main"><div class="detail-status-row">${badge(t)}${guide?`<span class="status-guide">${esc(guide)}</span>`:''}${t.archived?'<span class="badge">보관됨</span>':''}</div><h2>${esc(t.title)}</h2><div class="detail-sub"><span class="project-path" title="${esc(t.project)}">${esc(folder(t.project))}</span>${safeNotion?`<a href="${esc(safeNotion)}" target="_blank" rel="noopener noreferrer">노션 원문 ↗</a>`:''}</div></div><div class="actions">${t.archived?'<button id="unarchive" type="button">보관 해제</button>':active(t)||t.status==='scheduled'?'':`<button id="archiveTask" type="button"${t.status==='review'?' class="primary"':''}>${t.status==='review'?'확인 완료':'보관'}</button>`}${t.status==='scheduled'?`<button type="button" data-action="stop" ${busy?'disabled':''}>대기 취소</button>`:active(t)?`<button type="button" data-action="stop" ${busy||t.status==='stopping'?'disabled':''}>중단</button>`:t.status==='queued'||canResume?`<button type="button" class="${t.status==='review'?'':'primary'}" data-action="${canResume?'resume':'run'}" ${busy?'disabled':''}>${canReuse?'이어서 실행':canResume?'다시 실행':'실행'}</button>`:''}${canReuse?`<button type="button" class="quiet" data-action="resumeFresh" ${busy?'disabled':''}>처음부터 다시 시작</button>`:''}</div></div>
-  <div class="detail-body"><div class="content"><section class="chat" aria-label="대화">${chatHtml(t)}<div id="thinking" class="thinking" hidden><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span><div class="thinking-body"><p class="thinking-title"><span id="thinkingTitle" role="status"></span><span id="thinkingTime" class="thinking-time"></span></p><p id="thinkingDetail" class="thinking-detail"></p><div id="thinkingSkills"></div></div></div></section><details class="fold run-details" ${foldAttr('runlog',false)}><summary class="section-label">자세히 · 실행 기록과 진행 요약</summary><div class="tabs" role="tablist" aria-label="작업 기록"><button type="button" role="tab" id="tabLogs" data-tab="logs" aria-controls="output" aria-selected="${tab==='logs'}" tabindex="${tab==='logs'?0:-1}">실행 기록</button><button type="button" role="tab" id="tabContext" data-tab="context" aria-controls="output" aria-selected="${tab==='context'}" tabindex="${tab==='context'?0:-1}">진행 요약</button></div>${tab==='logs'?`<div id="output" class="log log-pre" role="tabpanel" aria-labelledby="tabLogs" tabindex="0">${renderLogHtml(t.logs||'실행 기록 없음',t.id)}</div>`:`<div id="output" class="md" role="tabpanel" aria-labelledby="tabContext" tabindex="0">${md(t.context||'진행 요약 없음')}</div>`}</details></div>
+  <div class="detail-body"><div class="content"><section class="chat" aria-label="대화">${chatHtml(t)}<div id="thinking" class="thinking" hidden><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span><div class="thinking-body"><p class="thinking-title"><span id="thinkingTitle" role="status"></span><span id="thinkingTime" class="thinking-time"></span></p><p id="thinkingDetail" class="thinking-detail"></p><div id="thinkingSkills"></div></div></div></section><details class="fold run-details" ${foldAttr('runlog',false)}><summary class="section-label">로그</summary><div class="tabs" role="tablist" aria-label="작업 기록"><button type="button" role="tab" id="tabLogs" data-tab="logs" aria-controls="output" aria-selected="${tab==='logs'}" tabindex="${tab==='logs'?0:-1}">실행 기록</button><button type="button" role="tab" id="tabContext" data-tab="context" aria-controls="output" aria-selected="${tab==='context'}" tabindex="${tab==='context'?0:-1}">진행 요약</button></div>${tab==='logs'?`<div id="output" class="log log-pre" role="tabpanel" aria-labelledby="tabLogs" tabindex="0">${renderLogHtml(t.logs||'실행 기록 없음',t.id)}</div>`:`<div id="output" class="md" role="tabpanel" aria-labelledby="tabContext" tabindex="0">${md(t.context||'진행 요약 없음')}</div>`}</details></div>
   <aside class="context-panel"><div class="context-block"><details class="fold" ${foldAttr('info',false)}><summary class="section-label">작업 정보 <span class="muted">${workerName(t)}</span></summary><p class="context-kv"><span>담당 AI</span><span>${workerName(t)}</span></p>${t.model?`<p class="context-kv"><span>모델</span><span>${esc(t.model)}${t.effort?' · '+esc(effortLabel[t.effort]||t.effort):''}</span></p>`:''}${t.fast?'<p class="context-kv"><span>속도</span><span>Fast 요청</span></p>':''}<p class="context-kv"><span>실행 횟수</span><span>${t.runs.length}회</span></p><p class="context-kv"><span>자동 확인</span><span style="color:var(--${t.checkResult==='passed'?'green':t.checkResult==='failed'?'red':'muted'})">${{passed:'통과',failed:'실패',not_run:'안 함'}[t.checkResult]}</span></p>${t.auto?`<p class="note" role="status">${t.auto.tier?`${kindNames[t.auto.kind]?esc(kindNames[t.auto.kind])+' · ':''}난이도 ${tierNames[t.auto.tier]||esc(t.auto.tier)}${t.auto.basis?` · ${workerName(t)} ${esc(t.auto.basis)}`:''}<br>`:''}${esc(t.auto.reason)}${t.auto.modelBasis?`<br>${esc(t.auto.modelBasis)}`:''}${t.auto.note?`<br>${esc(t.auto.note)}`:''}</p>`:''}${active(t)||t.status==='scheduled'?'':`<details class="fold" ${foldAttr('settings')}><summary>자세히 · AI와 모델 바꾸기</summary><form id="taskSettings" class="task-settings"><label for="taskSettingsWorker">AI</label><select id="taskSettingsWorker">${t.design?'':'<option value="auto">자동 · 작업에 맞는 AI 선택</option>'}${Object.entries(workerNames).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select><label for="taskSettingsModel">모델 · 추론 강도</label><select id="taskSettingsModel"></select><div class="label-row"><button type="submit">설정 저장</button><details class="hint"><summary aria-label="설명 보기">?</summary><p>AI를 바꾸면 다음 실행은 지금까지 진행 요약을 넘겨 새로 시작합니다.</p></details></div></form></details>`}<button id="copyHandoff" type="button" class="quiet">진행 상황 복사</button><p class="muted mono" style="font-size:10px;margin-top:6px">${esc(t.check==='spring'?`Spring 테스트${t.health?` · ${t.health}`:''}`:t.check==='diff'?'git diff --check':t.check==='node'?'node --test':t.check==='first_run'?'FIRST_RUN.md 확인':'자동 확인 안 함')}</p></details></div><div class="context-block"><details class="fold" ${foldAttr('files')}><summary class="section-label">바뀐 파일 ${t.files.length}개</summary>${fileTree(t)}${t.runs.length?'<details class="hint"><summary aria-label="설명 보기">?</summary><p>마지막 실행이 끝난 시점에 바뀐 파일 목록입니다. 실행 전부터 있던 변경도 포함합니다.</p></details>':''}</details></div><div class="context-block"><details class="fold" ${foldAttr('history')}><summary class="section-label">실행 이력 ${t.runs.length}회</summary>${t.runs.length?t.runs.slice().reverse().map(r=>`<p class="muted">#${r.number} · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}${r.worker?` · ${workerNames[r.worker]||esc(r.worker)}`:''}<br>AI ${r.workerExit===null?'진행 중':r.workerExit===0?'종료':'실패'}${r.model?` · ${esc(r.model)}${r.effort?` (${esc(effortLabel[r.effort]||r.effort)})`:''}`:''} · 확인 ${r.checkExit===null?'안 함':r.checkExit===0?'통과':'실패'}${r.healthResult?` · 헬스 ${r.healthResult==='passed'?'통과':'실패'}`:''}${r.resume?`<br>${r.resume==='session'?'이어서 실행':'진행 요약으로 새로 시작'}`:''}${r.usage?`<br>토큰 · ${tokens(r.usage)}`:''}</p>`).join(''):'<p class="muted">실행 이력 없음</p>'}</details></div></aside></div>`;
   const nextBody=$('detail').querySelector('.detail-body');
   if(sameSelected&&nextBody)nextBody.scrollTop=bodyScroll;
@@ -1654,9 +1648,9 @@ function syncQuickProjects(){
 // 작업을 대화처럼 보여준다: 내 요청·이어 지시는 오른쪽 말풍선, 실행마다 워커의 결과 보고는 답변. 실행 중인 마지막 답 자리는 '생각 중' 표시가 맡는다.
 // 대화 첫머리의 AI 선정: 어떤 워커·모델을 왜 골랐는지. 판단 중일 때는 '생각 중' 표시가 대신한다.
 const skillsHtml=list=>list?.length?'<p class="msg-skills"><span>사용한 스킬</span>'+list.map(name=>'<span class="skill">'+esc(name)+'</span>').join('')+'</p>':'';
-function userMsgHtml(key,text,role=''){
+function userMsgHtml(key,text){
   const open=expandedMsgs.has(key);
-  return `<div class="msg user" data-msg-key="${esc(key)}">${role?`<span class="msg-role">${esc(role)}</span>`:''}<div class="msg-user-body${open?'':' clamped'}">${esc(text)}</div><button type="button" class="msg-toggle" data-toggle-msg="${esc(key)}" aria-expanded="${open}" hidden>${open?'접기':'펼치기'}</button></div>`;
+  return `<div class="msg user" data-msg-key="${esc(key)}"><div class="msg-user-body${open?'':' clamped'}">${esc(text)}</div><button type="button" class="msg-toggle" data-toggle-msg="${esc(key)}" aria-expanded="${open}" hidden>${open?'접기':'펼치기'}</button></div>`;
 }
 function syncUserMsgClamps(){
   $('detail').querySelectorAll('.msg.user[data-msg-key]').forEach(box=>{
@@ -1695,11 +1689,11 @@ function runResultSummary(r){
 }
 function chatHtml(t){
   const verdict=r=>r.checkExit==null?'':r.checkExit===0?'자동 확인 통과':'자동 확인 실패';
-  const parts=[userMsgHtml(`${t.id}:req`,t.request,'요청')];
+  const parts=[userMsgHtml(`${t.id}:req`,t.request)];
   const waitingNext=t.status==='scheduled';
   const isLiveNow=active(t)||t.status==='stopping';
   t.runs.forEach((r,i)=>{
-    if(r.followUp&&r.followUp!==t.runs[i-1]?.followUp)parts.push(userMsgHtml(`${t.id}:fu:${i}`,r.followUp,'이어서 지시'));
+    if(r.followUp&&r.followUp!==t.runs[i-1]?.followUp)parts.push(userMsgHtml(`${t.id}:fu:${i}`,r.followUp));
     const last=i===t.runs.length-1,report=r.report||(last?t.report:'');
     if(last&&isLiveNow)return;
     const isPast=!last||waitingNext;
@@ -1715,7 +1709,7 @@ function chatHtml(t){
       parts.push(`<div class="msg ai">${bodyHtml}</div>`);
     }
   });
-  if(waitingNext&&t.followUp)parts.push(userMsgHtml(`${t.id}:pending-fu`,t.followUp,'이어서 지시'));
+  if(waitingNext&&t.followUp)parts.push(userMsgHtml(`${t.id}:pending-fu`,t.followUp));
   if(!t.runs.length&&t.error)parts.push(`<div class="error">${esc(t.error)}</div>`);
   return parts.join('');
 }
