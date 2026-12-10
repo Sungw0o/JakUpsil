@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { once } from 'node:events';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { createDesk } from '../server.mjs';
 import { terminalCommand, terminalHeader } from '../terminals.mjs';
 
@@ -24,7 +24,9 @@ test('Windows 로컬 터미널은 기본 프롬프트를 zsh 모양으로 바꾼
   const script=Buffer.from(args.at(-1),'base64').toString('utf16le');
   const run=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(script+'\nprompt','utf16le').toString('base64')],{encoding:'utf8',windowsHide:true});
   assert.equal(run.status,0,run.stderr);
-  assert.match(run.stdout,/\x1b\[36magent-desk \x1b\[1;34mgit:\(\x1b\[31m.+\x1b\[1;34m\)/);
+  // 폴더 이름은 받은 위치마다 다르다(README대로 받으면 JakUpsil).
+  const folder=basename(process.cwd()).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  assert.match(run.stdout,new RegExp(`\\x1b\\[36m${folder} \\x1b\\[1;34mgit:\\(\\x1b\\[31m.+\\x1b\\[1;34m\\)`));
 });
 
 test('터미널 새로 연결 시 같은 PTY에 입력과 최근 출력이 이어진다',{timeout:20_000},async t=>{
