@@ -238,11 +238,6 @@ pre,.log-pre {font-family:var(--font-mono);font-size:12px;color:var(--muted);whi
 .file {font-size:11px;overflow-wrap:anywhere;padding:3px 6px;border-radius:4px;background:var(--raised);color:var(--text)}
 .list-empty,.note {font-size:12.5px;color:var(--muted)}
 .list-empty {padding:14px 8px}
-.start {width:100%;max-width:64ch;padding:clamp(24px,4vw,44px) clamp(16px,3vw,36px) 76px;margin-inline:auto;align-self:start;overflow-y:auto}
-.start h2 {font-size:24px;font-weight:700;margin-bottom:10px;text-wrap:balance}
-.start p {font-size:16px;line-height:1.6;text-wrap:pretty;color:var(--muted);margin-bottom:16px}
-.start-examples {display:grid;gap:10px;margin:20px 0 22px}
-.start-example-btn {display:flex;align-items:center;width:100%;min-height:44px;padding:10px 16px;font-size:14.5px;color:var(--text);border-radius:14px;border:1px solid var(--line);background:var(--panel);text-align:start}
 .note {margin-top:12px}
 .error {padding:10px 14px;color:var(--bad);border:1px solid color-mix(in srgb,var(--bad) 55%,transparent);background:color-mix(in srgb,var(--bad) 10%,var(--panel));border-radius:12px;margin:12px;font-size:13px;white-space:pre-wrap}
 .content .error {margin:10px 0 0}
@@ -280,7 +275,6 @@ label small {margin-left:6px}
   .layout:has(.agent-workspace:not([hidden])) > .task-list {grid-row:2}
   .agent-workspace > .detail {grid-column:1;grid-row:3;overflow:visible}
   .detail-body {overflow:visible;padding-bottom:24px}
-  .start {padding-bottom:28px}
   .quick-options {flex-wrap:wrap}
   .detail-head {flex-wrap:wrap;padding:16px 14px}
   .actions {justify-content:flex-start;max-width:100%}
@@ -840,11 +834,6 @@ document.addEventListener('toggle',e=>{
 },true);
 document.querySelectorAll('[data-fold]').forEach(d=>d.open=isOpen(d.dataset.fold,d.open));
 document.addEventListener('click',e=>document.querySelectorAll('details.hint[open]').forEach(d=>d.contains(e.target)||d.removeAttribute('open')));
-const startExamples=[
-  {title:'이 폴더 설명해 달라고 하기',text:'이 폴더에 어떤 파일들이 있고 어떻게 실행하는지 비개발자도 이해할 수 있게 쉽게 설명해줘'},
-  {title:'문서 오타·어색한 표현 고치기',text:'README 문서에서 오타나 어색한 표현을 찾아 고쳐줘'},
-  {title:'최근 바뀐 내용 한눈에 정리하기',text:'최근 바뀐 내용을 확인해서 비개발자도 이해할 수 있게 한눈에 정리해줘'}
-];
 let tasks = [], selected = '', filter = 'all', tab = 'logs', busy = false, loading = false, toastTimer, composingNew = false, quickSending = false;
 let tabChoice = '';
 function formatElapsed(ms){
@@ -1164,8 +1153,7 @@ function render(){
   const t=tasks.find(t=>t.id===selected);
   syncComposer(t);
   if(!t){
-    $('detail').innerHTML=`<div class="start"><div class="start-examples">${startExamples.map((item,i)=>`<button type="button" class="start-example-btn" data-example="${i}">${esc(item.title)}</button>`).join('')}</div></div>`;
-    $('detail').querySelectorAll('[data-example]').forEach(b=>b.onclick=()=>{$('quickRequest').value=startExamples[b.dataset.example].text;$('quickRequest').focus()});
+    $('detail').replaceChildren();
     return;
   }
   const canResume=attention(t);const canReuse=canResume&&t.threadId&&!t.design;
