@@ -663,7 +663,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     const expectsResult = useAgy || useClaude;
     let designDir;
     let designCwd;
-    let agyBrowserMcpDir;
+    let agyBrowserMcpDir, browserOutDir;
     log(task, `\n── 실행 ${run.number} · ${now()} ──\n`);
     if (followUp) log(task, `추가 지시: ${followUp}\n`);
     if (crowded) log(task, '세션 컨텍스트가 많이 찼거나 같은 세션을 오래 이어 와서 인수인계로 새 세션에서 시작합니다.\n');
@@ -691,7 +691,9 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       }
       // allowed-origins는 공식 문서상 보안 경계가 아니고 리디렉션에는 적용되지 않는다. 격리 프로필·헤드리스와 함께 쓰는 보조 제한이다.
       // 작업실 자신의 화면은 막는다. 워커가 실행·프로젝트 반영 버튼을 누를 수 있기 때문이다(차단 목록이 허용 목록보다 먼저 적용).
-      const browserArgs = [browserCli, '--headless', '--isolated', '--block-service-workers',
+      // 스냅샷·스크린샷은 작업 폴더 대신 실행마다 만드는 임시 폴더에 남기고 실행 뒤 지운다. 작업 폴더에 남으면 변경 파일로 잡힌다.
+      if (useBrowser || useCodexBrowser || useAgyBrowser) browserOutDir = mkdtempSync(join(tmpdir(), 'agent-desk-browser-'));
+      const browserArgs = [browserCli, '--headless', '--isolated', '--block-service-workers', ...(browserOutDir ? ['--output-dir', browserOutDir] : []),
         '--browser', process.platform === 'win32' ? 'msedge' : 'chrome', '--allowed-origins', 'http://localhost:*;http://127.0.0.1:*;https://localhost:*;https://127.0.0.1:*',
         ...(deskPort ? ['--blocked-origins', `http://127.0.0.1:${deskPort};http://localhost:${deskPort}`] : [])];
       if (useBrowser) args.push('--mcp-config', JSON.stringify({ mcpServers: { agent_desk_browser: { command: process.execPath, args: browserArgs } } }), '--allowedTools', 'mcp__agent_desk_browser');
@@ -891,6 +893,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           rmdirSync(designDir);
         } catch { console.warn('디자인 작업 임시 폴더를 정리하지 못했습니다.'); }
       }
+      if (browserOutDir) try { rmSync(browserOutDir, { recursive: true, force: true }); } catch { console.warn('브라우저 임시 폴더를 정리하지 못했습니다.'); }
       if (agyBrowserMcpDir) {
         try {
           rmSync(join(agyBrowserMcpDir, 'mcp_config.json'), { force: true });

@@ -422,7 +422,10 @@ test('화면 작업을 맡은 Codex 워커에 로컬 주소 브라우저 MCP가 
   assert.ok(args.includes('mcp_servers.cua_repl={command="none",enabled=false}'),'Codex 앱의 Computer Use는 이 실행에서 끈다');
   const prompt=readFileSync(join(f.project,'received.txt'),'utf8');
   assert.match(prompt,/agent_desk_browser 도구로 로컬 주소/);
+  const outDir=JSON.parse(args[mcpIdx+1].match(/"--output-dir",("[^"]+")/)[1]);
+  assert.ok(!outDir.startsWith(f.project),'브라우저 기록은 작업 폴더 밖에 남긴다');
   const done=await f.wait(task.id);
+  assert.ok(!existsSync(outDir),'실행 뒤 브라우저 임시 폴더를 지운다');
   assert.match(done.logs,/Codex: 도구 사용: agent_desk_browser\.browser_navigate/);
   assert.match(done.logs,/Codex: 도구 호출 실패: agent_desk_browser\.browser_snapshot: MCP tool call requires approval/);
   assert.match(done.logs,/Codex: 웹 검색: playwright mcp/);
