@@ -332,11 +332,13 @@ export function antigravityCommand() {
   return [command, ['--input-format', 'stream-json', '--output-format', 'stream-json', '--sandbox', '--disable-slash-commands']];
 }
 
-// 모든 권한 승인(사용자 설정): 셸·네트워크·작업 폴더 밖 쓰기까지 묻지 않고 허용한다. 디자인 작업에는 쓰지 않는다.
+// 모든 권한 승인(사용자 설정): 작업 폴더 안에서는 셸 명령·네트워크·파일 수정을 묻지 않고 허용한다. 디자인 작업에는 쓰지 않는다.
+// 작업 폴더 밖 쓰기는 계속 막는다. 처음에는 샌드박스까지 풀었는데, 워커가 별도 사본 대신 원래 프로젝트 폴더를 고쳤다(2026-12-10 QK-731).
+// ponytail: Claude는 셸(Bash)이 열려 있어 셸로 폴더 밖을 쓰는 것까지는 막지 못한다. 프롬프트로 작업 폴더를 못 박는 것과 함께 쓴다.
 export function grantAll(args, worker) {
-  if (worker === 'claude') { const i = args.indexOf('--permission-mode'); if (i >= 0) args[i + 1] = 'bypassPermissions'; }
-  else if (worker === 'antigravity') { const i = args.indexOf('--sandbox'); if (i >= 0) args.splice(i, 1); args.push('--dangerously-skip-permissions'); }
-  else args.forEach((arg, i) => { if (arg === 'workspace-write') args[i] = 'danger-full-access'; else if (arg === 'sandbox_mode="workspace-write"') args[i] = 'sandbox_mode="danger-full-access"'; });
+  if (worker === 'claude') args.push('--allowedTools', 'Bash', 'WebSearch', 'WebFetch');
+  else if (worker === 'antigravity') args.push('--dangerously-skip-permissions');
+  else args.splice(args.lastIndexOf('-'), 0, '-c', 'sandbox_workspace_write.network_access=true');
   return args;
 }
 
@@ -681,7 +683,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       const deskPort = server.address()?.port;
       const browserNote = (useBrowser || useCodexBrowser || useAgyBrowser) ? `\nagent_desk_browser 도구로 로컬 주소(localhost·127.0.0.1)의 화면을 열어 결과를 직접 확인할 수 있습니다. 화면 확인은 이 MCP 서버의 browser_navigate·browser_snapshot 도구로 하고, Computer Use·Browser Use 같은 다른 화면 조작 플러그인은 쓰지 마세요. 이미 실행 중인 개발 서버가 없으면 화면을 확인하지 못했다고 보고하세요.${deskPort ? ` 작업실 자신의 화면(포트 ${deskPort})은 일부러 막혀 있습니다.` : ''}` : '';
       const prompt = task.design ? 'Use only the agent_desk_design MCP tools. Call read_design_brief, follow its requirements, then call submit_design_proposal with all seven fields. Do not use shell, access project files, or delegate. Keep the final reply short.' :
-        `로컬 개발 작업을 수행하세요. 저장소 지침과 승인 정책을 준수하고 커밋·push·배포는 하지 마세요. ${rules.delegate} 기존 사용자 변경을 보존하세요.\n요청: ${task.request}\n완료 조건: ${task.criteria}\n노션 원문 링크(본문 자동 조회 없음): ${task.notionUrl || '없음'}${quack}${browserNote}\n${context}${followUp ? `\n추가 지시(완료 조건보다 우선): ${followUp}\n` : ''}\n${rules.report}`;
+        `로컬 개발 작업을 수행하세요. 저장소 지침과 승인 정책을 준수하고 커밋·push·배포는 하지 마세요. ${rules.delegate} 기존 사용자 변경을 보존하세요.\n작업 폴더: ${taskPath(task)}${task.worktree ? `\n이 폴더는 원래 프로젝트(${task.project})의 별도 사본입니다. 파일은 이 작업 폴더 안에서만 고치세요. 요청이나 참고 자료에 원래 프로젝트 경로가 나와도 그 폴더는 읽기만 하고 고치지 마세요.` : ''}\n요청: ${task.request}\n완료 조건: ${task.criteria}\n노션 원문 링크(본문 자동 조회 없음): ${task.notionUrl || '없음'}${quack}${browserNote}\n${context}${followUp ? `\n추가 지시(완료 조건보다 우선): ${followUp}\n` : ''}\n${rules.report}`;
       const [command, args] = useAgy ? agyCommand() : useClaude ? clCommand() : workerCommand(taskPath(task), prompt);
       if (useClaude && !task.design && task.auto?.kind === 'research') args.push('--allowedTools', 'WebSearch', 'WebFetch');
       // Codex 조사 작업은 --search를 exec 앞에 붙여 웹 검색 도구를 활성화한다.

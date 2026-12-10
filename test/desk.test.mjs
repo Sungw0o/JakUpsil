@@ -446,6 +446,8 @@ test('화면 작업을 맡은 Antigravity 워커에 워크트리 브라우저 MC
   assert.ok(!existsSync(join(done.worktree,'.agents','mcp_config.json')),'실행 뒤 MCP 설정 파일이 정리돼야 한다');
   const prompt=readFileSync(join(done.worktree,'received.txt'),'utf8');
   assert.match(prompt,/agent_desk_browser 도구로 로컬 주소/);
+  assert.ok(prompt.includes(`작업 폴더: ${done.worktree}`),'별도 사본을 작업 폴더로 알려 준다');
+  assert.match(prompt,/원래 프로젝트 경로가 나와도 그 폴더는 읽기만 하고 고치지 마세요/);
   assert.match(done.logs,/tool: search_web/,'Antigravity 도구 단계는 도구 이름을 남긴다');
 });
 test('등록·실행·검증·보고·영구 저장', async t => {
@@ -764,12 +766,12 @@ test('자동 작업은 단계를 올리고 다른 워커에게 넘기며 변경 
   assert.equal(granted.fullAccess,true);assert.equal(granted.judge,'antigravity','다른 설정은 그대로 둔다');
 });
 
-test('모든 권한 승인은 워커마다 승인·샌드박스 제한을 푼다', () => {
-  assert.deepEqual(grantAll(['--print','--permission-mode','acceptEdits'],'claude'),['--print','--permission-mode','bypassPermissions']);
+test('모든 권한 승인은 작업 폴더 안의 명령·네트워크만 열고 폴더 밖 쓰기 제한은 둔다', () => {
+  assert.deepEqual(grantAll(['--print','--permission-mode','acceptEdits'],'claude'),['--print','--permission-mode','acceptEdits','--allowedTools','Bash','WebSearch','WebFetch'],'Claude는 acceptEdits(작업 폴더 안 수정)를 유지한다');
   const agy=grantAll(['--sandbox','--disable-slash-commands'],'antigravity');
-  assert.ok(!agy.includes('--sandbox'));assert.ok(agy.includes('--dangerously-skip-permissions'));
-  assert.deepEqual(grantAll(['exec','--sandbox','workspace-write','-'],'codex'),['exec','--sandbox','danger-full-access','-']);
-  assert.deepEqual(grantAll(['exec','resume','-c','sandbox_mode="workspace-write"','-'],'codex'),['exec','resume','-c','sandbox_mode="danger-full-access"','-']);
+  assert.ok(agy.includes('--sandbox'),'Antigravity 샌드박스는 유지한다');assert.ok(agy.includes('--dangerously-skip-permissions'));
+  assert.deepEqual(grantAll(['exec','--sandbox','workspace-write','-'],'codex'),['exec','--sandbox','workspace-write','-c','sandbox_workspace_write.network_access=true','-']);
+  assert.deepEqual(grantAll(['exec','resume','-c','sandbox_mode="workspace-write"','id','-'],'codex').slice(-4),['id','-c','sandbox_workspace_write.network_access=true','-']);
 });
 
 test('워커 점수에는 같은 프로젝트와 검증 방식의 첫 검증 기록이 들어간다', () => {
@@ -937,6 +939,6 @@ test('레퍼런스 조사는 가장 낮은 단계에서 관련 스킬과 저가 
   assert.equal(parseJudgment('{"kind":"research","tier":"heavy","reason":"도구 비교"}').kind,'research');
   const research=workerRules('research'),fix=workerRules('fix');
   assert.match(research.delegate,/서브에이전트/);assert.match(research.delegate,/스킬.*먼저 불러/);assert.match(research.report,/## 가져올 점/);
-  assert.match(fix.delegate,/위임하지 마세요/);assert.match(fix.report,/## 한 일\n## 검증\n## 남은 일/);
+  assert.match(fix.delegate,/위임하지 마세요/);assert.match(fix.report,/## 한 일\n## 검증\n## 남은 일/);assert.match(fix.report,/^[^#]*## 한눈에 \(개발자가 아닌 사람도/,'보고는 쉬운 말 요약으로 시작한다');assert.match(research.report,/## 한눈에/);
   assert.equal(ruleJudgment({request:'로그인 실패 원인 조사',criteria:''}).kind,'debug');
 });
