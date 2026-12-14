@@ -24,7 +24,7 @@ function openWindow(url, label, options = {}) {
   if (windows.has(label)) { windows.get(label).focus(); return windows.get(label); }
   const origin = new URL(url).origin;
   const view = new BrowserWindow({title:label,width:1260,height:860,minWidth:600,minHeight:520,show:!smoke,...options,
-    autoHideMenuBar:process.platform==='win32',backgroundColor:'#0a0a0a',icon:join(here,toolIcons.get(label)||'app-icon.png'),webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
+    autoHideMenuBar:process.platform==='win32',backgroundColor:'#f7f7f5',icon:join(here,toolIcons.get(label)||'app-icon.png'),webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
   windows.set(label,view);
   view.on('closed',()=>windows.delete(label));
   function openLink(target) {

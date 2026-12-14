@@ -36,10 +36,10 @@
     close.setAttribute('aria-label',info.name+' 세션 종료');
     const viewport=document.createElement('div');viewport.className='terminal-viewport';
     bar.append(name,connection,close);pane.append(bar,viewport);grid.append(pane);
-    const terminal=new window.Terminal({fontFamily:'JetBrains Mono, Cascadia Mono, Consolas, monospace',fontSize:13,lineHeight:1.2,cursorBlink:true,
-      scrollback:5000,theme:{background:'#0c0d12',foreground:'#e8eaed',cursor:'#8ab4f8',cursorAccent:'#0c0d12',selectionBackground:'#8ab4f84d',
-        black:'#2a2c33',red:'#f28b82',green:'#81c995',yellow:'#fdd663',blue:'#8ab4f8',magenta:'#c58af9',cyan:'#78d9ec',white:'#dadce0',
-        brightBlack:'#80868b',brightRed:'#f6aea9',brightGreen:'#a8dab5',brightYellow:'#fde293',brightBlue:'#aecbfa',brightMagenta:'#d7aefb',brightCyan:'#a1e4f2',brightWhite:'#ffffff'}});
+    const terminal=new window.Terminal({fontFamily:'SFMono-Regular, JetBrains Mono, Cascadia Mono, Consolas, monospace',fontSize:13,lineHeight:1.25,cursorBlink:true,
+      scrollback:5000,theme:{background:'#191919',foreground:'#e6e6e4',cursor:'#2383e2',cursorAccent:'#191919',selectionBackground:'#2383e24d',
+        black:'#2f2f2f',red:'#f28b82',green:'#6cc08b',yellow:'#e5b567',blue:'#6eb3f7',magenta:'#b695f8',cyan:'#5bc2c7',white:'#d4d3cf',
+        brightBlack:'#8a8984',brightRed:'#ff9b93',brightGreen:'#8bd6a6',brightYellow:'#f0c980',brightBlue:'#8ec5fc',brightMagenta:'#cbb0fc',brightCyan:'#7dd6da',brightWhite:'#ffffff'}});
     const fit=new window.FitAddon.FitAddon();
     terminal.loadAddon(fit);
     terminal.open(viewport);
