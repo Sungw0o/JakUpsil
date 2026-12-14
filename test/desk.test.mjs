@@ -809,6 +809,10 @@ test('모든 권한 승인은 작업 폴더 안의 명령·네트워크만 열�
   assert.ok(agy.includes('--sandbox'),'Antigravity 샌드박스는 유지한다');assert.ok(agy.includes('--dangerously-skip-permissions'));
   assert.deepEqual(grantAll(['exec','--sandbox','workspace-write','-'],'codex'),['exec','--sandbox','workspace-write','-c','sandbox_workspace_write.network_access=true','-']);
   assert.deepEqual(grantAll(['exec','resume','-c','sandbox_mode="workspace-write"','id','-'],'codex').slice(-4),['id','-c','sandbox_workspace_write.network_access=true','-']);
+  assert.deepEqual(grantAll(['--print','--permission-mode','acceptEdits'],'claude',true),['--print','--permission-mode','bypassPermissions'],'원본 폴더 작업은 샌드박스까지 푼다');
+  assert.deepEqual(grantAll(['--x','--sandbox','--y'],'antigravity',true),['--x','--dangerously-skip-permissions','--y']);
+  assert.deepEqual(grantAll(['exec','--sandbox','workspace-write','-'],'codex',true),['exec','--sandbox','danger-full-access','-']);
+  assert.deepEqual(grantAll(['exec','resume','-c','sandbox_mode="workspace-write"','-'],'codex',true),['exec','resume','-c','sandbox_mode="danger-full-access"','-']);
 });
 
 test('워커 점수에는 같은 프로젝트와 검증 방식의 첫 검증 기록이 들어간다', () => {
@@ -899,11 +903,12 @@ test('한 줄 지시는 판단 AI가 이름·완료 조건을 채우고, 판단�
   assert.equal(fallback.title,'첫 줄은 이름이 된다 실패');assert.match(fallback.criteria,/기존 기능이 그대로 동작/);
 });
 
-test('한 줄 지시는 커밋이 있는 저장소면 워크트리에서 돌고, 프로젝트에 반영은 그사이 바뀐 파일이 있으면 아무것도 옮기지 않는다',async t=>{
+test('한 줄 지시는 기본으로 원본 폴더에서 돌고, 워크트리를 고르면 프로젝트에 반영은 그사이 바뀐 파일이 있으면 아무것도 옮기지 않는다',async t=>{
   const f=await fixture(t,'success',{difficulty:async()=>({kind:'fix',tier:'light',reason:'버그 수정',title:'샘플 수정',criteria:'샘플이 바뀐다.'})});
   assert.equal(spawnSync('git',['-C',f.project,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-m','base'],{windowsHide:true}).status,0);
+  assert.equal((await f.api('tasks',{quick:true,auto:true,worker:'auto',request:'원본에서',project:f.project,check:'diff'})).data.isolate,undefined,'기본은 원본 폴더');
   const finished=async request=>{
-    const task=(await f.api('tasks',{quick:true,auto:true,worker:'auto',request,project:f.project,check:'diff'})).data;
+    const task=(await f.api('tasks',{quick:true,auto:true,worker:'auto',request,project:f.project,check:'diff',isolate:true})).data;
     assert.equal(task.isolate,true);
     await f.api(`tasks/${task.id}/enqueue`,{});
     for(let i=0;i<500;i++){const now=(await f.api('tasks')).data.find(x=>x.id===task.id);if(now.runs.length&&['completed','failed','review'].includes(now.status))return now;await delay(20)}

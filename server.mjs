@@ -335,7 +335,14 @@ export function antigravityCommand() {
 // 모든 권한 승인(사용자 설정): 작업 폴더 안에서는 셸 명령·네트워크·파일 수정을 묻지 않고 허용한다. 디자인 작업에는 쓰지 않는다.
 // 작업 폴더 밖 쓰기는 계속 막는다. 처음에는 샌드박스까지 풀었는데, 워커가 별도 사본 대신 원래 프로젝트 폴더를 고쳤다(2026-12-10 QK-731).
 // ponytail: Claude는 셸(Bash)이 열려 있어 셸로 폴더 밖을 쓰는 것까지는 막지 못한다. 프롬프트로 작업 폴더를 못 박는 것과 함께 쓴다.
-export function grantAll(args, worker) {
+// open: 원본 폴더에서 바로 도는 작업은 샌드박스까지 풀어 폴더 밖 쓰기도 허용한다(사용자 요청 2026-12-14). 워크트리 작업은 위 이유로 계속 가둔다.
+export function grantAll(args, worker, open = false) {
+  if (open) {
+    if (worker === 'claude') args[args.indexOf('acceptEdits')] = 'bypassPermissions';
+    else if (worker === 'antigravity') args.splice(args.indexOf('--sandbox'), 1, '--dangerously-skip-permissions');
+    else args.forEach((arg, index) => { if (arg.includes('workspace-write')) args[index] = arg.replace('workspace-write', 'danger-full-access'); });
+    return args;
+  }
   if (worker === 'claude') args.push('--allowedTools', 'Bash', 'WebSearch', 'WebFetch');
   else if (worker === 'antigravity') args.push('--dangerously-skip-permissions');
   else args.splice(args.lastIndexOf('-'), 0, '-c', 'sandbox_workspace_write.network_access=true');
@@ -567,11 +574,6 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     task.base=head;
     touch(task);
   };
-  const canIsolate = project => {
-    const git = args => spawnSync('git', args, { cwd: project, encoding:'utf8', windowsHide:true, timeout:10_000 });
-    const top = git(['rev-parse','--show-toplevel']);
-    return top.status === 0 && realpathSync(top.stdout.trim()) === project && git(['rev-parse','--verify','HEAD']).status === 0;
-  };
   // 같은 파일이 양쪽에서 달라졌으면 반영을 멈추고, 나머지는 단일 패치로 검사·반영한다.
   function applyWorktree(task) {
     const git = (cwd, args, input) => spawnSync('git', ['--literal-pathspecs','-c','core.fsmonitor=false','-c','core.quotepath=false',...args], { cwd, input, encoding:'utf8', windowsHide:true, timeout:30_000, maxBuffer:16_000_000 });
@@ -744,7 +746,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         else if(!useAgy)args.splice(-1,0,'-c',`model_reasoning_effort="${task.effort}"`);
       }
       if (task.fast && !useAgy && !useClaude) args.splice(-1,0,'-c','service_tier="fast"');
-      if (!task.design && settings().fullAccess) grantAll(args, useAgy ? 'antigravity' : useClaude ? 'claude' : 'codex');
+      if (!task.design && settings().fullAccess) grantAll(args, useAgy ? 'antigravity' : useClaude ? 'claude' : 'codex', !task.worktree);
       if (task.design) {
         designDir = mkdtempSync(join(tmpdir(),'agent-desk-design-mcp-'));
         designCwd = designDir;
@@ -1132,9 +1134,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           task.model=data.model;
           if(effort)task.effort=effort;
         }
+        // 별도 워크트리는 직접 요청했을 때만 쓴다. 기본은 원본 폴더에 바로 고친다.
         if (!design && data.isolate === true) task.isolate = true;
-        // 한 줄 지시는 커밋이 있는 Git 저장소면 별도 워크트리에서 돌려 다른 작업과 병렬로 실행한다. 결과는 '프로젝트에 반영'으로 옮긴다.
-        if (quick && !design && data.isolate === undefined && canIsolate(task.project)) task.isolate = true;
         // 이름·완료 조건 다듬기는 판단 AI가 할 때만 한다. 모델을 직접 고른 한 줄 지시는 요청 첫 줄을 이름으로 쓴다.
         if (quick && data.auto === true) task.quick = true;
         tasks.unshift(task);

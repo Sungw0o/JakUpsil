@@ -681,7 +681,7 @@ dialog::backdrop {backdrop-filter:blur(3px)}
         <ul id="codexCriteriaList" class="note"></ul>
       </details>
       <div id="fastOption" class="label-row"><label class="fast-option" for="taskFast"><input id="taskFast" type="checkbox">Fast 모드 요청</label><details class="hint"><summary aria-label="설명 보기">?</summary><p>지원 모델과 계정에서 적용됩니다. 플랜에 따라 사용량이 더 빨리 소진될 수 있습니다.</p></details></div>
-      <div class="label-row"><label class="fast-option" for="fullAccess"><input id="fullAccess" type="checkbox">AI가 모든 권한 승인 <small>모든 작업에 적용</small></label><details class="hint"><summary aria-label="설명 보기">?</summary><p>켜면 AI가 작업 폴더 안에서는 명령 실행·인터넷·파일 수정을 묻지 않고 진행합니다. 작업 폴더 밖, 특히 원래 프로젝트 폴더는 고치지 못하게 막아 둡니다. 디자인 시안 작업에는 적용되지 않습니다.</p></details></div>
+      <div class="label-row"><label class="fast-option" for="fullAccess"><input id="fullAccess" type="checkbox">AI가 모든 권한 승인 <small>모든 작업에 적용</small></label><details class="hint"><summary aria-label="설명 보기">?</summary><p>켜면 AI가 명령 실행·인터넷·파일 수정을 묻지 않고 진행하며, 작업 폴더 밖도 고칠 수 있습니다. 별도 사본(워크트리)에서 도는 작업만 그 사본 안으로 가둡니다. 디자인 시안 작업에는 적용되지 않습니다.</p></details></div>
       <details class="fold" id="projectVerification"><summary>폴더별 기본 확인 방식 설정</summary>
         <label for="profileCheck">기본 확인</label><select id="profileCheck" disabled><option value="diff">바뀐 파일 형식 확인</option><option value="node">Node 테스트</option><option value="spring">Spring 테스트</option><option value="">자동 확인 안 함</option></select>
         <div id="profileHealthBox" hidden><label for="profileHealth">기동 후 헬스 경로 <small>선택</small></label><input id="profileHealth" placeholder="/actuator/health" autocomplete="off" maxlength="100"></div>
