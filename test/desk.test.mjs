@@ -110,6 +110,18 @@ async function fixture(t, mode = 'success', options = {}) {
   return { api,create,wait,project,dataDir,root,limits,base:`http://127.0.0.1:${server.address().port}` };
 }
 
+test('붙여넣은 이미지는 로컬 파일로 저장해 경로를 워커에 넘기고, 형식·개수가 틀리면 받지 않는다', async t => {
+  const f = await fixture(t);
+  const png = 'data:image/png;base64,' + Buffer.from('fake-png').toString('base64');
+  assert.equal((await f.api('tasks',{title:'x',project:f.project,request:'r',criteria:'c',attachments:[{name:'a.txt',data:'data:text/plain;base64,YQ=='}]})).status,400);
+  assert.equal((await f.api('tasks',{title:'x',project:f.project,request:'r',criteria:'c',attachments:Array(5).fill({data:png})})).status,400);
+  const task = await f.create({ attachments:[{name:'붙여넣은 이미지',data:png}] });
+  assert.equal(task.attachments.length,1);
+  assert.equal(readFileSync(task.attachments[0].path,'utf8'),'fake-png');
+  assert.equal((await f.api(`tasks/${task.id}/run`,{})).status,202);
+  await f.wait(task.id);
+  assert.ok(readFileSync(join(f.project,'received.txt'),'utf8').includes(task.attachments[0].path),'워커 입력에 첨부 경로가 들어간다');
+});
 test('Codex 명령은 셸 없이 표준 입력과 workspace-write를 사용한다', () => {
   const [command,args] = codexCommand('C:\\project','request');
   assert.ok(command);assert.ok(args.includes('workspace-write'));assert.equal(args.at(-1),'-');
@@ -696,11 +708,16 @@ test('오래 변경 없는 작업은 지우지 않고 보관하며 보관 해제
   git(repo,'worktree','add','--detach',clean,'HEAD');git(repo,'worktree','add','--detach',dirty,'HEAD');writeFileSync(join(dirty,'a.txt'),'changed\n');
   const archived=(id,worktree)=>({...record(id,'completed',old),project:repo,archived:true,worktree});
   writeFileSync(join(dataDir,'tasks.json'),JSON.stringify([record('00000000-0000-4000-8000-000000000001','completed',old),record('00000000-0000-4000-8000-000000000002','failed',recent),archived('00000000-0000-4000-8000-000000000003',clean),archived('00000000-0000-4000-8000-000000000004',dirty)]));
+  const twoDays=new Date(Date.now()-2*86_400_000).toISOString();
+  const tasksFile=join(dataDir,'tasks.json');
+  writeFileSync(tasksFile,JSON.stringify([...JSON.parse(readFileSync(tasksFile,'utf8')),record('00000000-0000-4000-8000-000000000005','completed',twoDays),record('00000000-0000-4000-8000-000000000006','review',twoDays)]));
   const server=createDesk({dataDir,archiveDays:7});
   server.listen(0,'127.0.0.1');await once(server,'listening');
   t.after(()=>new Promise(resolve=>server.close(resolve)));
   const base=`http://127.0.0.1:${server.address().port}/api/tasks`;
-  const [stale,fresh,cleaned,kept]=await (await fetch(base)).json();
+  const [stale,fresh,cleaned,kept,doneTwoDays,reviewTwoDays]=await (await fetch(base)).json();
+  assert.equal(doneTwoDays.archived,true,'확인까지 끝난 완료 작업은 하루 지나면 보관한다');
+  assert.equal(reviewTwoDays.archived,undefined,'검토가 남은 작업은 archiveDays까지 둔다');
   assert.equal(cleaned.worktree,undefined);assert.equal(existsSync(clean),false,'변경 없는 워크트리는 지운다');
   assert.equal(kept.worktree,dirty);assert.equal(existsSync(dirty),true,'변경이 남은 워크트리는 둔다');
   assert.equal(stale.archived,true);assert.equal(stale.report,'보고서','보관해도 기록은 남는다');

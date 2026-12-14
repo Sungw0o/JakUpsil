@@ -249,10 +249,6 @@ textarea {resize:vertical;min-height:92px}
 .empty-page {padding-top:18px}
 .empty-page-icon {width:42px;height:42px;border-radius:8px;background:var(--callout);border:1px solid var(--line);display:grid;place-items:center;color:var(--muted);margin-bottom:16px}
 .empty-page h2 {font-size:clamp(26px,3vw,32px);font-weight:700;letter-spacing:-.025em;margin-bottom:8px;word-break:keep-all}
-.empty-page-lead {color:var(--muted);font-size:14.5px;line-height:1.6;margin-bottom:24px;word-break:keep-all}
-.empty-guides {display:grid;gap:8px;border-top:1px solid var(--line);padding-top:18px}
-.empty-guide-item {display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:6px;background:var(--callout);font-size:13.5px;line-height:1.5}
-.empty-guide-mark {flex:none;font-family:var(--font-mono);font-size:11.5px;font-weight:600;padding:1px 6px;border-radius:4px;background:var(--bg);border:1px solid var(--line);color:var(--muted)}
 
 /* 노션 작업 페이지 헤더 + 속성(Properties) 표 + 페이지 액션 막대 */
 .detail-head {margin-bottom:6px}
@@ -417,6 +413,12 @@ pre,.log-pre {font-family:var(--font-mono);font-size:12px;color:var(--muted);whi
 .quick-target {order:0;flex:1 1 100%;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:2px 4px 4px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
 .quick-target-text {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
 .quick-options {order:2;flex:1;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.quick-attachments {order:1;display:flex;flex:1 1 100%;flex-wrap:wrap;gap:6px;padding:0 4px 4px}
+.quick-attachments[hidden] {display:none}
+.quick-attachment {display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:220px;padding:3px 2px 3px 3px;border:1px solid var(--line);border-radius:8px;background:var(--raised);font-size:12px;color:var(--muted)}
+.quick-attachment img {flex:none;width:36px;height:36px;object-fit:cover;border-radius:5px;outline:1px solid oklch(0 0 0 / 0.1);outline-offset:-1px}
+.quick-attachment-name {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quick-attachment-remove {flex:none;width:32px;height:32px;min-height:32px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--muted);font-size:16px}
 .chip-menu {position:relative;min-width:0}
 .quick-chip {display:inline-flex;align-items:center;gap:6px;min-height:30px;max-width:100%;padding:0 8px 0 9px;border:1px solid transparent;border-radius:5px;background:var(--raised);color:var(--muted);font-size:12.5px;font-weight:500}
 @media (hover:hover) and (pointer:fine) {.quick-chip:hover {background:var(--hover);color:var(--text)}}
@@ -744,7 +746,10 @@ label small {margin-left:5px;font-weight:400}
           <div class="quick-target" id="quickTarget" hidden><span class="quick-target-text"><span id="quickTargetLabel">이어서 지시</span></span><button type="button" class="quick-icon" id="quickNew" aria-label="새 작업으로 전환" title="새 작업으로 전환"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
           <label for="quickRequest" class="sr-only" id="quickLabel">무엇을 할까요?</label>
           <input id="quickRequest" maxlength="12000" autocomplete="off" placeholder="무엇을 할까요?">
+          <div id="quickAttachments" class="quick-attachments" role="list" aria-label="첨부 이미지" hidden></div>
           <div class="quick-options">
+            <button class="quick-icon" id="quickAttach" type="button" aria-label="이미지 첨부" title="이미지 첨부 · 붙여넣기도 됩니다"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-9 9"/></svg></button>
+            <input id="quickFiles" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
             <div class="chip-menu" id="projectChip"><button type="button" class="quick-chip" id="projectChipBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="projectMenu"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="sr-only">작업 폴더: </span><span class="chip-label" id="projectLabel"></span><svg class="chip-chev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><select id="quickProject" hidden></select><div class="menu" role="menu" id="projectMenu" aria-label="작업 폴더"></div></div>
             <div class="chip-menu" id="modelChip"><button type="button" class="quick-chip" id="modelChipBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="modelMenu"><img id="quickModelIcon" src="/favicon.svg?v=4" alt="" width="14" height="14"><span class="sr-only">AI·모델: </span><span class="chip-label" id="modelLabel">자동</span><svg class="chip-chev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><select id="quickModel" hidden><option value="">자동</option></select><div class="menu" role="menu" id="modelMenu" aria-label="AI·모델"></div></div>
             <button class="quick-icon" id="quickSettings" type="button" aria-label="세부 설정" title="세부 설정"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
@@ -1139,6 +1144,33 @@ function taskTimeInfo(t){
 }
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4000)}
 async function api(path, data, method='POST'){const response=await fetch('/api/'+path,data===undefined?{}:{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw Error(result.error||'요청을 처리하지 못했습니다.');return result}
+// 입력창 이미지 첨부: 파일 선택이나 클립보드 붙여넣기. 900KB가 넘으면 긴 변 1600px JPEG로 줄인다. 서버도 같은 한도를 검사한다.
+let quickAttachments=[];
+const blobData=blob=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('이미지를 읽지 못했습니다.'));reader.readAsDataURL(blob)});
+async function imageAttachment(file){
+  if(!/^image\/(?:png|jpeg|webp|gif)$/i.test(file?.type||''))throw Error('PNG, JPEG, WebP, GIF 이미지만 첨부할 수 있습니다.');
+  let blob=file;
+  if(file.size>900_000){
+    const bitmap=await createImageBitmap(file),scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
+    const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+    canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+    blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.78));
+  }
+  if(!blob||blob.size>900_000)throw Error('이미지를 900KB 이하로 줄이지 못했습니다. 더 작은 이미지를 붙여 넣으세요.');
+  return {name:file.name||'붙여넣은 이미지',type:blob.type,data:await blobData(blob)};
+}
+function renderQuickAttachments(){
+  const box=$('quickAttachments');box.replaceChildren();box.hidden=!quickAttachments.length;
+  quickAttachments.forEach((item,index)=>{const row=document.createElement('span');row.className='quick-attachment';row.setAttribute('role','listitem');const image=document.createElement('img');image.src=item.data;image.alt='';image.width=36;image.height=36;const name=document.createElement('span');name.className='quick-attachment-name';name.textContent=item.name;const remove=document.createElement('button');remove.type='button';remove.className='quick-attachment-remove';remove.setAttribute('aria-label',`${item.name} 첨부 빼기`);remove.textContent='×';remove.onclick=()=>{quickAttachments.splice(index,1);renderQuickAttachments();$('quickRequest').focus()};row.append(image,name,remove);box.append(row)});
+}
+async function addImageFiles(files){
+  for(const file of files){if(quickAttachments.length>=4){toast('이미지는 4장까지 첨부할 수 있습니다.');break}try{quickAttachments.push(await imageAttachment(file));renderQuickAttachments()}catch(error){toast(error.message)}}
+}
+const attachmentPayload=()=>quickAttachments.length?{attachments:quickAttachments.map(({name,type,data})=>({name,type,data}))}:{};
+const clearAttachments=()=>{quickAttachments=[];renderQuickAttachments()};
+$('quickAttach').onclick=()=>$('quickFiles').click();
+$('quickFiles').onchange=e=>{void addImageFiles([...e.target.files]);e.target.value=''};
+$('quickRequest').addEventListener('paste',e=>{const files=[...e.clipboardData.items].filter(item=>item.kind==='file'&&item.type.startsWith('image/')).map(item=>item.getAsFile()).filter(Boolean);if(files.length){e.preventDefault();void addImageFiles(files)}});
 const badge = t => `<span class="badge status ${esc(t.status)}">${esc(labels[t.status]||t.status)}</span>`;
 const folder = path => path.split(/[\\/]/).filter(Boolean).pop() || path;
 const numberFormat=new Intl.NumberFormat('ko-KR');
@@ -1430,7 +1462,7 @@ function render(){
   syncComposer(t);
   if(!t){
     delete $('detail').dataset.taskId;
-    $('detail').innerHTML=`<div class="detail-body"><div class="notion-page empty-page"><div class="empty-page-icon" aria-hidden="true">${pageDocIcon}</div><h2>새 작업 페이지</h2><p class="empty-page-lead">아래 입력 블록에 맡길 일을 적고 프로젝트 폴더를 고르면 새 작업 페이지가 만들어집니다.</p><div class="empty-guides"><div class="empty-guide-item"><span class="empty-guide-mark">한 줄 지시</span><span>할 일만 적으면 판단 AI가 페이지 제목과 완료 조건을 붙이고 알맞은 AI·모델을 배정합니다.</span></div><div class="empty-guide-item"><span class="empty-guide-mark">AI 지정</span><span>“안티그래비티로”, “클로드한테”, “Codex로”처럼 적으면 해당 AI가 바로 맡습니다.</span></div><div class="empty-guide-item"><span class="empty-guide-mark">변경 검토</span><span>AI가 고른 폴더를 바로 고칩니다. 바뀐 파일은 작업 화면에서 Git diff로 확인합니다.</span></div></div></div></div>`;
+    $('detail').innerHTML=`<div class="detail-body"><div class="notion-page empty-page"><div class="empty-page-icon" aria-hidden="true">${pageDocIcon}</div><h2>새 작업 페이지</h2></div></div>`;
     return;
   }
   const canResume=attention(t);const canReuse=canResume&&t.threadId&&!t.design;
@@ -2196,15 +2228,15 @@ function startNewTask(){selected='';composingNew=true;tabChoice='';closeMobileNa
 $('quickNew').onclick=startNewTask;
 $('quickForm').onsubmit=async e=>{
   e.preventDefault();
-  const request=$('quickRequest').value.trim(),project=$('quickProject').value,target=tasks.find(t=>t.id===selected);
+  const request=$('quickRequest').value.trim()||(quickAttachments.length?'첨부한 이미지를 보고 작업하세요.':''),project=$('quickProject').value,target=tasks.find(t=>t.id===selected);
   if(!request){$('quickRequest').focus();return}
   if(runningTask(target))return;
   const button=e.target.querySelector('[type=submit]');
   if(followable(target)){
     button.disabled=true;quickSending=true;
     try{
-      await api(`tasks/${target.id}/enqueue`,{followUp:request});
-      $('quickRequest').value='';tabChoice='logs';
+      await api(`tasks/${target.id}/enqueue`,{followUp:request,...attachmentPayload()});
+      $('quickRequest').value='';clearAttachments();tabChoice='logs';
       await refresh();toast('이어서 지시함 · 차례가 오면 실행합니다');
     }catch(error){toast(error.message)}finally{quickSending=false;button.disabled=false;render()}
     return;
@@ -2213,10 +2245,10 @@ $('quickForm').onsubmit=async e=>{
   button.disabled=true;quickSending=true;
   try{
     const pick=$('quickModel').value?JSON.parse($('quickModel').value):null;
-    const t=await api('tasks',{quick:true,...(pick||{auto:true,worker:'auto'}),request,project,check:'project'});
+    const t=await api('tasks',{quick:true,...(pick||{auto:true,worker:'auto'}),request,project,check:'project',...attachmentPayload()});
     await api(`tasks/${t.id}/enqueue`,{});
     try{localStorage.setItem('agent-desk.project',project)}catch{}
-    $('quickRequest').value='';selected=t.id;composingNew=false;tabChoice='';filter='all';$('search').value='';
+    $('quickRequest').value='';clearAttachments();selected=t.id;composingNew=false;tabChoice='';filter='all';$('search').value='';
     document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.filter==='all'));
     await refresh();toast(pick?'작업 맡김 · 차례가 오면 실행합니다':'작업 맡김 · 판단이 끝나면 실행합니다');
   }catch(error){toast(error.message)}finally{quickSending=false;button.disabled=false}
