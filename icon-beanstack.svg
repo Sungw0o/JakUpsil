@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- BeanStack app icon: the BeanStack favicon sprout on a rounded app tile (source for 작업실 button, window icon, BeanStack.exe) -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F6FCEE"/><stop offset="1" stop-color="#D3EFB8"/></linearGradient>
+    <radialGradient id="shine" cx="30%" cy="25%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".8"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#tile)"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="14.5" fill="none" stroke="#2F7D32" stroke-opacity=".18"/>
+  <g transform="translate(32 33) scale(.82) translate(-27.5 -34)">
+    <path d="M19 22 C19 9 46 8 46 21 C46 30 34 29 34 38" stroke="#2F7D32" stroke-width="7.5" fill="none" stroke-linecap="round"/>
+    <path d="M19 22 C11 23 7 17 9 11 C15 11 20 15 19 22 Z" fill="#D4F09A" stroke="#2F7D32" stroke-width="1.6"/>
+    <path d="M22 51 C22 44 29 42 36 43 C43 44 47 47 46 52 C45 58 38 60 32 59 C26 58 22 56 22 51 Z" fill="#A8E07E" stroke="#2F7D32" stroke-width="1.2"/>
+    <path d="M22 51 C22 44 29 42 36 43 C43 44 47 47 46 52 C45 58 38 60 32 59 C26 58 22 56 22 51 Z" fill="url(#shine)"/>
+    <circle cx="31" cy="50" r="1.9" fill="#1F2433"/><circle cx="38.5" cy="49.5" r="1.9" fill="#1F2433"/>
+  </g>
+</svg>

@@ -343,7 +343,7 @@ test('디자인 작업의 블록별 용도는 브리프에 들어가고, 일반 
   assert.ok(existsSync(copy), `${ran.status} ${ran.error} ${ran.logs.slice(-400)}`);
   const brief = JSON.parse(readFileSync(copy, 'utf8'));
   assert.equal(brief.wireframe, wireframe);
-  assert.match(brief.guidelines, /Wireframe: the human fixed the purpose of each block/);
+  assert.match(brief.guidelines, /wireframe[^.]*purpose[^.]*block/i);
   assert.equal((await f.api('tasks', { title:'일반', project:f.project, request:'수정', criteria:'변경', check:'', wireframe })).status, 400);
   assert.equal((await f.api('tasks', { title:'디자인', request:'수정', criteria:'제출', design, check:'', wireframe:'가'.repeat(801) })).status, 400);
 });
@@ -481,6 +481,57 @@ test('끝난 작업에 이어서 지시하면 같은 작업을 재개하며 지�
   assert.match(readFileSync(join(f.project,'received.txt'),'utf8'),/추가 지시\(완료 조건보다 우선\): 버튼 문구도 바꿔 줘/);
   assert.match(done.logs,/추가 지시: 버튼 문구도 바꿔 줘/);
   assert.equal(done.followUp,undefined);
+});
+test('자동 작업은 새 이어 지시의 크기에 맞춰 같은 세션에서 light와 heavy 모델을 쓴다', async t => {
+  const judgments=[];
+  const f=await fixture(t,'claude-context',{
+    limits:{contextTokens:1_000_000},
+    difficulty:async ({request,criteria})=>{
+      judgments.push([request,criteria]);
+      return request.includes('오타') ? {kind:'docs',tier:'light',reason:'오타 하나'} : {kind:'debug',tier:'heavy',reason:'동시성 문제'};
+    }
+  });
+  const request='클로드로 전체 시스템의 동시성 문제를 찾아 줘', criteria='모듈 전체의 설계와 성능 확인';
+  const task=await f.create({worker:'auto',auto:true,request,criteria});
+  assert.equal((await f.api(`tasks/${task.id}/run`,{})).status,202);
+  const initial=await f.wait(task.id);
+  assert.equal(initial.status,'completed');
+  assert.equal(initial.auto.pick,'model');
+  assert.equal(initial.runs[0].model,'opus');
+  const args=()=>JSON.parse(readFileSync(join(f.project,'claude-args.json'),'utf8'));
+  const follow=async followUp=>{
+    assert.equal((await f.api(`tasks/${task.id}/enqueue`,{followUp})).status,202);
+    const done=await f.wait(task.id);
+    assert.equal(done.status,'completed');
+    assert.equal(done.threadId,initial.threadId);
+    assert.equal(done.runs.at(-1).resume,'session');
+    return done;
+  };
+  const light='오타 하나만 고쳐', heavy='모든 모듈의 동시성 문제를 재설계해';
+  const lighter=await follow(light);
+  assert.deepEqual([lighter.worker,lighter.auto.tier,lighter.runs[1].model],['claude','light','haiku']);
+  assert.deepEqual(args(),['--resume',initial.threadId,'--model','haiku']);
+  const heavier=await follow(heavy);
+  assert.deepEqual([heavier.worker,heavier.auto.tier,heavier.runs[2].model],['claude','heavy','opus']);
+  assert.deepEqual(args(),['--resume',initial.threadId,'--model','opus','--effort','high']);
+  assert.deepEqual(judgments,[[request,criteria],[light,''],[heavy,'']]);
+  assert.deepEqual([heavier.request,heavier.criteria],[request,criteria]);
+});
+test('수동 모델을 고른 작업은 이어 지시로 재판단하지 않는다', async t => {
+  let judgments=0;
+  const f=await fixture(t,'claude-context',{
+    limits:{contextTokens:1_000_000}, difficulty:async ()=>{judgments++;return {kind:'docs',tier:'light',reason:'오타 하나'};}
+  });
+  const task=await f.create({worker:'claude',model:'opus',effort:'high'});
+  assert.equal((await f.api(`tasks/${task.id}/run`,{})).status,202);
+  const initial=await f.wait(task.id);
+  assert.equal(initial.status,'completed');
+  assert.equal((await f.api(`tasks/${task.id}/enqueue`,{followUp:'오타 하나만 고쳐'})).status,202);
+  const done=await f.wait(task.id);
+  assert.equal(done.status,'completed');
+  assert.equal(judgments,0);
+  assert.deepEqual([done.runs[1].worker,done.runs[1].model,done.runs[1].effort,done.runs[1].resume],['claude','opus','high','session']);
+  assert.deepEqual(JSON.parse(readFileSync(join(f.project,'claude-args.json'),'utf8')),['--resume',initial.threadId,'--model','opus','--effort','high']);
 });
 test('이어 지시가 실패한 뒤 재개하면 같은 지시를 다시 넘긴다', async t => {
   const f=await fixture(t,'bad-diff');const task=await f.create();

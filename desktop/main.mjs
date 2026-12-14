@@ -17,8 +17,8 @@ app.setAppUserModelId('local.workbench.desktop');
 
 let backend, window, address, terminalKey;
 const windows = new Map();
-const localTools=new Map([[8765,'꽥'],[4343,'리쥬메']]);
-const toolIcons=new Map([['꽥','icon-quack.png'],['리쥬메','icon-resume.png']]);
+const localTools=new Map([[8765,'꽥'],[4343,'리쥬메'],[8082,'BeanStack']]);
+const toolIcons=new Map([['꽥','icon-quack.png'],['리쥬메','icon-resume.png'],['BeanStack','icon-beanstack.png']]);
 
 function openWindow(url, label, options = {}) {
   if (windows.has(label)) { windows.get(label).focus(); return windows.get(label); }
@@ -105,8 +105,8 @@ async function startBackend() {
 // 꽥·리쥬메를 작업실과 함께 켠다. Resume.exe·Quack.exe 실행기와 같은 방식: 이미 켜져 있으면 두고, 끌 때도 같이 끄지 않는다.
 // ponytail: 경로는 이 PC 배치(다운로드\이력서 & 포트폴리오, 바탕화면\Queck)에 고정. 다른 PC면 이 두 줄만 고친다.
 const answers=url=>fetch(url,{signal:AbortSignal.timeout(1500),redirect:'manual'}).then(()=>true,()=>false);
-const exitCode=(command,args,cwd)=>new Promise(resolve=>{
-  const child=spawn(command,args,{cwd,windowsHide:true,stdio:'ignore'});
+const exitCode=(command,args,cwd,env)=>new Promise(resolve=>{
+  const child=spawn(command,args,{cwd,windowsHide:true,stdio:'ignore',...(env?{env:{...process.env,...env}}:{})});
   child.once('error',()=>resolve(-1)); child.once('exit',code=>resolve(code));
 });
 async function startTools(){
@@ -116,15 +116,19 @@ async function startTools(){
     const log=openSync(join(logDir,'server.log'),'a');
     spawn('node',['scripts/career-workspace.mjs'],{cwd:resume,windowsHide:true,detached:true,stdio:['ignore',log,log]}).on('error',()=>{}).unref();
   }
-  const queck=join(app.getPath('desktop'),'Queck');
-  if(!existsSync(join(queck,'docker-compose.yml')) || await answers('http://localhost:8765/api/stages'))return;
-  if(await exitCode('docker',['info'],queck)!==0){
+  // 꽥과 BeanStack은 Docker로 돈다. BeanStack은 8080을 이 PC의 다른 Java 앱이 써서 APP_PORT=8082로 띄운다(BeanStack.exe와 같음).
+  const desk=app.getPath('desktop');
+  const stacks=[{dir:join(desk,'Queck'),url:'http://localhost:8765/api/stages'},{dir:join(desk,'BeanStack'),url:'http://localhost:8082/',env:{APP_PORT:'8082'}}];
+  const down=[];
+  for(const s of stacks)if(existsSync(join(s.dir,'docker-compose.yml')) && !await answers(s.url))down.push(s);
+  if(!down.length)return;
+  if(await exitCode('docker',['info'],down[0].dir)!==0){
     const docker=join(process.env.ProgramFiles||'C:\\Program Files','Docker','Docker','Docker Desktop.exe');
     if(process.platform!=='win32' || !existsSync(docker))return;
     spawn(docker,[],{detached:true,stdio:'ignore'}).on('error',()=>{}).unref();
-    for(let i=0;i<120 && await exitCode('docker',['info'],queck)!==0;i++)await delay(2000);
+    for(let i=0;i<120 && await exitCode('docker',['info'],down[0].dir)!==0;i++)await delay(2000);
   }
-  await exitCode('docker',['compose','up','-d'],queck);
+  for(const s of down)await exitCode('docker',['compose','up','-d'],s.dir,s.env);
 }
 
 if (!smoke && !app.requestSingleInstanceLock()) app.quit();

@@ -161,7 +161,15 @@ textarea {resize:vertical;min-height:96px}
 .report-tech {padding:0}
 .report-tech > summary {min-height:40px;font-size:13px;color:var(--muted);gap:6px;justify-content:flex-start}
 .report-tech-body {padding:4px 0 12px}
-.run-details {margin-top:8px}
+.report-result {margin:10px 0 6px;font-size:15px;line-height:1.65}
+/* 로그는 대화 아래가 아니라 오른쪽 서랍. 오른쪽 가장자리 탭을 눌러 연다. 열린 상태는 data-fold로 유지된다. */
+.log-drawer > summary {list-style:none;cursor:pointer;position:fixed;top:50%;right:0;z-index:8;transform:translateY(-50%);writing-mode:vertical-rl;min-width:44px;min-height:72px;display:flex;align-items:center;justify-content:center;padding:12px 0;border:1px solid var(--line);border-right:0;border-radius:12px 0 0 12px;background:var(--panel);color:var(--muted);font-size:13px;font-weight:600;box-shadow:0 8px 24px var(--shadow)}
+.log-drawer > summary::-webkit-details-marker {display:none}
+.log-drawer[open] > summary {right:min(560px,92vw);color:var(--text)}
+.log-drawer-panel {position:fixed;top:var(--bar-height);right:0;bottom:0;z-index:8;width:min(560px,92vw);overflow-y:auto;padding:14px 16px 24px;border-left:1px solid var(--line);background:var(--panel);backdrop-filter:var(--blur);box-shadow:-12px 0 32px var(--shadow)}
+.log-drawer-panel .log-pre {max-height:none}
+.info-panel h2 {font-size:14px;margin:18px 0 8px}.info-panel h2:first-child {margin-top:4px}.info-panel .task-settings {margin-top:10px}
+@media (hover:hover) and (pointer:fine) {.log-drawer > summary:hover {color:var(--text)}}
 /* AI가 생각하는 중: 점 세 개가 차례로 깜박이고, 지금 하는 일과 걸린 시간을 보여준다. */
 .thinking {display:flex;gap:12px;align-items:flex-start;margin:4px 0 18px;padding:15px 18px;border:1px solid color-mix(in srgb,var(--info) 38%,transparent);border-radius:14px;background:color-mix(in srgb,var(--info) 8%,var(--panel))}
 .thinking-dots {flex:none;display:flex;gap:4px;padding-top:8px}
@@ -302,16 +310,42 @@ label small {margin-left:6px}
   .status-pill {padding:6px 10px;font-size:12.5px}
   #winter,#theme {width:44px}
 }
-.design-studio {display:grid;grid-template-columns:minmax(0,1fr) 300px;align-items:start;min-width:0}
-.design-stage {min-width:0;padding:clamp(16px,3.5vw,44px);display:grid;gap:16px}
-.design-stage-head {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.design-stage-head h2 {font-size:22px}
+.layout:has(.design-studio:not([hidden])) {grid-template-columns:228px minmax(0,1fr)}
+.design-studio,.design-sidebar {
+  --studio-bg:#121518;--studio-panel:#1b1f23;--studio-grid:#292e33;
+  --studio-selection:#303b28;--studio-key:#c3f46a;
+}
+:root[data-theme=light] :is(.design-studio,.design-sidebar) {
+  --studio-bg:#f1f3ee;--studio-panel:#fafbf7;--studio-grid:#e0e4da;
+  --studio-selection:#e4edda;--studio-key:#355a13;
+}
+.design-sidebar {padding:14px 12px;background:var(--studio-bg);flex:1}
+.design-sidebar nav p,.design-component-list p {margin:12px 8px 4px;color:var(--muted);font-size:12px}
+.design-sidebar nav button,.design-component-list button {display:block;width:100%;background:transparent;border-color:transparent;text-align:left}
+.design-studio button,.design-studio :is(input,select,textarea),.design-sidebar button,.design-sidebar input {border-radius:6px}
+.design-sidebar nav button[aria-current],.design-studio button[aria-pressed=true] {background:var(--studio-selection);color:var(--studio-key)}
+.design-studio {display:grid;grid-template-columns:minmax(0,1fr) 292px;grid-template-rows:auto 1fr;align-items:start;min-width:0;background:var(--studio-bg)}
+.design-header {grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 18px;border-bottom:1px solid var(--line)}
+.design-header h2 {font-size:18px}
+.design-toolbar {display:flex;gap:4px;flex-wrap:wrap}
+.design-stage {min-width:0;padding:14px;display:grid;gap:10px}
+.design-stage-head {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;min-height:44px}
 .design-stage-head label {display:flex;align-items:center;gap:7px;margin:0;color:var(--muted)}
 .design-stage-head select {width:auto}
-.design-meta {display:flex;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:12px}
-.design-stage[data-frame=compact] .design-canvas {width:min(100%,390px);margin-inline:auto;padding:24px}
+.design-board {display:flex;gap:12px;min-width:0}
+.design-component-list {flex:0 0 136px;min-width:0;background:var(--studio-panel);padding:5px;border:1px solid var(--line);border-radius:8px}
+.design-sheet {flex:1;min-width:0;padding:clamp(10px,2vw,24px);border:1px solid var(--line);border-radius:8px;background:radial-gradient(circle,var(--studio-grid) 1px,transparent 1px) 0 0/16px 16px,var(--studio-bg)}
+.design-meta {display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:9px}
+.design-stage[data-frame=compact] :is(.design-canvas,.wireframe-canvas) {width:min(100%,390px);margin-inline:auto;padding:24px}
 .design-stage[data-frame=compact] .design-canvas h3 {font-size:34px}
-.design-canvas {position:relative;isolation:isolate;display:grid;align-content:center;gap:16px;min-height:420px;padding:clamp(22px,5vw,66px);overflow:hidden;border:1px solid var(--line);border-radius:9px;background:var(--art-bg);color:var(--art-fg)}
+.wireframe-canvas,.design-canvas {display:grid;align-content:center;gap:16px;min-height:420px;padding:clamp(18px,4vw,50px);border:1px solid var(--line);border-radius:8px}
+.wireframe-canvas {background:var(--studio-panel)}
+.wireframe-canvas button {min-width:0;width:100%;display:grid;gap:3px;justify-items:start;text-align:left;padding:9px 12px;background:transparent;border-style:dashed;overflow-wrap:anywhere;word-break:keep-all}
+.wireframe-canvas button[aria-pressed=true] {border-color:var(--studio-key);border-style:solid}
+.wireframe-canvas button small {white-space:pre-wrap;color:var(--muted)}
+.wireframe-canvas button[data-block=eyebrow] {max-width:68%}
+.wireframe-canvas button[data-block=cta] {max-width:78%}
+.design-canvas {position:relative;isolation:isolate;overflow:hidden;background:var(--art-bg);color:var(--art-fg)}
 .design-canvas::after {content:"";position:absolute;z-index:-1;right:-8%;bottom:-19%;width:min(54%,420px);aspect-ratio:1.25;transform:skewY(-16deg);border:1px solid var(--art-accent);background:repeating-linear-gradient(0deg,var(--art-accent) 0 1px,transparent 1px 21px);opacity:.18;pointer-events:none}
 .design-canvas[data-layout=center] {text-align:center;justify-items:center}
 .design-canvas[data-layout=center]::after {right:3%;bottom:-36%;transform:skewY(-16deg)}
@@ -320,18 +354,23 @@ label small {margin-left:6px}
 .design-eyebrow {font-size:11px;font-weight:600;line-height:1.4;letter-spacing:.06em}
 .design-canvas .design-cta {position:relative;justify-self:start;border-radius:99px;background:var(--art-accent);color:var(--art-cta);padding:8px 16px;max-width:100%;overflow-wrap:anywhere;font-size:13px;font-weight:600}
 .design-canvas[data-layout=center] .design-cta {justify-self:center}
-.design-inspector {min-width:0;min-height:100%;padding:20px 16px 28px;background:var(--panel);border-left:1px solid var(--line)}
-.design-inspector h2 {font-size:14px}
+.design-studio[data-view=components] .design-canvas {min-height:320px;justify-items:center;text-align:center}
+.design-studio[data-view=components] .design-canvas::after {display:none}
+.design-studio[data-view=components] .design-canvas .design-cta {justify-self:center}
+.design-inspector {min-width:0;min-height:100%;padding:16px;background:var(--studio-panel);border-left:1px solid var(--line)}
+.design-inspector h2 {font-size:15px}
 .design-inspector textarea {min-height:68px}
-.design-inspector #designWireframe {min-height:112px}
-.design-inspector .design-colors {display:grid;grid-template-columns:1fr 1fr;gap:9px}
-.design-colors input {height:40px;padding:3px}
-.design-ai {border-top:1px solid var(--line);padding-top:17px;margin-top:24px}
+.design-inspector #designPurpose {min-height:88px}
+.design-inspector fieldset {min-width:0;margin:14px 0 0;padding:0 10px 10px;border:1px solid var(--line);border-radius:6px}
+.design-inspector legend {padding-inline:4px;font-size:13px}
+.design-inspector input[type=color] {height:40px;padding:3px}
+.design-ai {border-top:1px solid var(--line);padding-top:14px;margin-top:16px}
 .design-ai button {margin-top:10px}
 .design-feedback {margin-top:9px;color:var(--muted);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .design-proposal {margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}
 .design-proposal p+p {margin-top:5px}
-.design-files {margin-bottom:24px;padding-bottom:20px;border-bottom:1px solid var(--line)}
+.design-files {margin-top:18px;padding-top:10px;border-top:1px solid var(--line)}
+.design-files summary {cursor:pointer;padding:8px}
 .design-file-list {list-style:none;margin:10px 0 0;padding:0;display:grid;gap:2px}
 .design-file-list li {display:flex;gap:4px;min-width:0}
 .design-file {flex:1;min-width:0;min-height:40px;display:flex;align-items:center;gap:9px;text-align:left;background:transparent;border-color:transparent;font-size:13px}
@@ -340,15 +379,32 @@ label small {margin-left:6px}
 .design-swatch {flex:none;width:20px;height:20px;border:1px solid var(--line);border-radius:5px;background:linear-gradient(135deg,var(--sw-bg) 50%,var(--sw-accent) 50%)}
 .design-file-delete {min-height:40px;background:transparent;border-color:transparent;color:var(--muted);font-size:12px}
 .design-save-row {display:flex;gap:6px}
+.design-save-row input {min-width:0}
 .design-save-row button {flex:none}
 #diffDialog {width:min(900px,calc(100% - 24px))}
 #diffOutput {margin-top:12px}
-@media (min-width:961px) and (min-height:680px) { .design-stage {position:sticky;top:0} }
-@media (max-width:960px) {
+@media (max-width:1000px) {
   .design-studio {grid-template-columns:minmax(0,1fr)}
   .design-inspector {border-left:0;border-top:1px solid var(--line)}
 }
-@media (max-width:640px) { .design-canvas {min-height:330px} }
+@media (max-width:760px) {
+  body:has(.design-studio:not([hidden])) .top {min-height:58px}
+  body:has(.design-studio:not([hidden])) .top-status {display:none}
+  .layout:has(.design-studio:not([hidden])) {grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
+  .design-sidebar nav {display:flex;gap:4px;flex-wrap:wrap}
+  .design-sidebar nav p {display:none}
+  .design-sidebar nav button {width:auto}
+  .design-files {margin-top:4px;padding-top:4px}
+  .design-files:not([open]) summary {padding-block:4px}
+}
+@media (max-width:530px) {
+  .design-board {flex-direction:column}
+  .design-component-list {display:flex;flex:initial;flex-wrap:wrap;gap:3px}
+  .design-component-list button {width:auto}
+  .design-component-list p {flex-basis:100%}
+  .wireframe-canvas,.design-canvas {min-height:320px}
+  .wireframe-canvas button[data-block] {max-width:100%}
+}
 .usage-bar {position:sticky;bottom:0;z-index:3;min-height:34px;display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;padding:4px 12px;border-top:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
 .usage-bar strong {color:var(--text);font-weight:600}
 /* 마우스가 있는 화면에서는 아래 막대를 숨겨 두고, 화면 맨 아래로 내리면 올라온다.
@@ -558,10 +614,29 @@ dialog::backdrop {backdrop-filter:blur(3px)}
             <nav class="tools" aria-label="관리 도구">
         <a href="#quack" id="quackLink" title="꽥"><img class="tool-mark" src="/icon-quack.svg?v=6" alt="" width="24" height="24"><span class="sr-only">꽥</span></a>
         <a href="#resume" id="resumeLink" title="리쥬메"><img class="tool-mark" src="/icon-resume.svg?v=6" alt="" width="24" height="24"><span class="sr-only">리쥬메</span></a>
+        <a href="#beanstack" id="beanstackLink" title="BeanStack"><img class="tool-mark" src="/icon-beanstack.svg?v=1" alt="" width="24" height="24"><span class="sr-only">BeanStack</span></a>
         <a href="#design" id="designLink" title="디자인 툴"><img class="tool-mark" src="/icon-design.svg?v=6" alt="" width="24" height="24"><span class="sr-only">디자인 툴</span></a>
         <a href="#agents" id="agentsLink" aria-current="page" title="에이전트"><img class="tool-mark" src="/favicon.svg?v=4" alt="" width="24" height="24"><span class="sr-only">에이전트</span></a>
         <a href="#terminal" id="terminalLink" title="터미널"><span class="tool-mark" aria-hidden="true">›_</span><span class="sr-only">터미널</span></a>
       </nav>
+      <div id="designSidebar" class="design-sidebar" hidden>
+        <nav aria-label="디자인 편집 영역">
+          <p>설계</p>
+          <button type="button" data-design-view="wireframe" aria-current="page">와이어프레임</button>
+          <p>라이브러리</p>
+          <button type="button" data-design-view="components">컴포넌트</button>
+          <button type="button" data-design-view="theme">테마</button>
+        </nav>
+        <details class="design-files">
+          <summary>디자인 파일</summary>
+          <ul id="designFileList" class="design-file-list"><li class="list-empty">불러오는 중…</li></ul>
+          <form id="designSave">
+            <label for="designFileName">현재 시안 이름</label>
+            <div class="design-save-row"><input id="designFileName" maxlength="60" required autocomplete="off"><button type="submit">저장</button></div>
+          </form>
+          <p id="designFileStatus" class="design-feedback" role="status"></p>
+        </details>
+      </div>
       <div class="list-toolbar" id="taskToolbar">
         <div class="list-heading" id="agents"><h2>작업 <span id="total" class="muted">0</span></h2><button class="primary" id="newTask">＋ 새 작업</button></div>
         <details class="fold search-fold" data-fold="search"><summary>검색</summary><input id="search" class="search" aria-label="작업 검색" placeholder="작업 검색…"></details>
@@ -591,44 +666,80 @@ dialog::backdrop {backdrop-filter:blur(3px)}
       <header class="terminal-toolbar"><h2 id="toolTitle"></h2><button type="button" id="toolRetry" hidden>다시 연결</button><a id="toolExternal" href="#" target="_blank" rel="noopener noreferrer">새 창으로 열기</a></header>
       <p id="toolStatus" class="terminal-status" role="status" aria-live="polite"></p>
     </section>
-    <section id="designStudio" class="design-studio" aria-label="디자인 작업실" hidden>
+    <section id="designStudio" class="design-studio" data-view="wireframe" aria-label="디자인 작업실" hidden>
+      <header class="design-header">
+        <h2 id="designViewTitle">와이어프레임</h2>
+        <div class="design-toolbar">
+          <button id="newWireframe" class="quiet" type="button">＋ 새 와이어프레임</button>
+          <button id="downloadDesign" class="quiet" type="button">JSON 내보내기</button>
+        </div>
+      </header>
       <div class="design-stage">
-        <div class="design-stage-head"><h2>랜딩 페이지 미리보기</h2><label for="designFrame">화면 <select id="designFrame"><option value="wide">넓게</option><option value="compact">모바일</option></select></label><button id="downloadDesign" class="quiet" type="button">디자인 JSON 저장</button></div>
-        <article id="designCanvas" class="design-canvas" aria-label="랜딩 페이지 시안">
-          <p class="design-eyebrow" id="previewEyebrow"></p>
-          <h3 id="previewHeading"></h3>
-          <p id="previewDescription"></p>
-          <span class="design-cta" id="previewCta"></span>
-        </article>
-        <div class="design-meta"><span id="designVariant">현재 시안</span><span id="designContrast"></span></div>
+        <div class="design-stage-head">
+          <div id="designModes" class="design-toolbar" role="group" aria-label="보기 방식">
+            <button id="showWireframe" type="button" aria-pressed="true">구조</button>
+            <button id="showDesign" type="button" aria-pressed="false">시안</button>
+          </div>
+          <p id="designComponentCaption" hidden>컴포넌트 미리보기</p>
+          <label id="designFrameLabel" for="designFrame">화면 <select id="designFrame"><option value="wide">데스크톱</option><option value="compact">모바일</option></select></label>
+        </div>
+        <div class="design-board">
+          <nav id="designComponentList" class="design-component-list" aria-label="컴포넌트 목록" hidden>
+            <p>콘텐츠</p>
+            <button type="button" data-block="eyebrow"></button>
+            <button type="button" data-block="heading"></button>
+            <button type="button" data-block="description"></button>
+            <p>행동</p>
+            <button type="button" data-block="cta"></button>
+          </nav>
+          <div class="design-sheet">
+            <div id="wireframeCanvas" class="wireframe-canvas" role="group" aria-label="랜딩 페이지 구조">
+              <button type="button" data-block="eyebrow"><span></span><small></small></button>
+              <button type="button" data-block="heading"><span></span><small></small></button>
+              <button type="button" data-block="description"><span></span><small></small></button>
+              <button type="button" data-block="cta"><span></span><small></small></button>
+            </div>
+            <article id="designCanvas" class="design-canvas" aria-label="랜딩 페이지 시안" tabindex="-1" hidden>
+              <p class="design-eyebrow" id="previewEyebrow" data-sample="eyebrow"></p>
+              <h3 id="previewHeading" data-sample="heading"></h3>
+              <p id="previewDescription" data-sample="description"></p>
+              <span class="design-cta" id="previewCta" data-sample="cta"></span>
+            </article>
+            <div id="designMeta" class="design-meta" hidden><span id="designVariant" role="status">현재 시안</span><span id="designContrast"></span></div>
+          </div>
+        </div>
       </div>
       <aside class="design-inspector">
-        <section class="design-files" aria-labelledby="designFilesTitle">
-          <h2 id="designFilesTitle">디자인 파일</h2>
-          <ul id="designFileList" class="design-file-list"><li class="list-empty">불러오는 중…</li></ul>
-          <form id="designSave">
-            <label for="designFileName">현재 시안 이름</label>
-            <div class="design-save-row"><input id="designFileName" maxlength="60" required autocomplete="off"><button type="submit">파일로 저장</button></div>
-          </form>
-          <p id="designFileStatus" class="design-feedback" role="status"></p>
+        <section id="designPurposePanel" aria-labelledby="designPurposeTitle">
+          <h2 id="designPurposeTitle">블록 용도</h2>
+          <label for="designPurpose" id="designPurposeLabel"></label>
+          <textarea id="designPurpose" maxlength="170" aria-describedby="designPurposeHelp"></textarea>
+          <p id="designPurposeHelp" class="design-feedback">캔버스에서 블록을 골라 독자에게 어떤 역할을 할지 적으세요.</p>
         </section>
-        <form id="designFields">
-          <h2>디자인 편집</h2>
-          <label for="designEyebrow">상단 문구</label><input id="designEyebrow" name="eyebrow" maxlength="36">
-          <label for="designHeading">헤드라인</label><input id="designHeading" name="heading" maxlength="80">
-          <label for="designDescription">설명</label><textarea id="designDescription" name="description" maxlength="220"></textarea>
-          <label for="designCta">버튼 문구</label><input id="designCta" name="cta" maxlength="24">
-          <div class="design-colors">
-            <div><label for="designBackground">배경색</label><input id="designBackground" name="background" type="color"></div>
-            <div><label for="designAccent">강조색</label><input id="designAccent" name="accent" type="color"></div>
+        <form id="designFields" hidden>
+          <h2 id="designFieldsTitle">옵션</h2>
+          <div data-field="eyebrow"><label for="designEyebrow">상단 문구</label><input id="designEyebrow" name="eyebrow" maxlength="36"></div>
+          <div data-field="heading"><label for="designHeading">헤드라인</label><input id="designHeading" name="heading" maxlength="80"></div>
+          <div data-field="description"><label for="designDescription">설명</label><textarea id="designDescription" name="description" maxlength="220"></textarea></div>
+          <div data-field="cta"><label for="designCta">버튼 문구</label><input id="designCta" name="cta" maxlength="24"></div>
+          <div id="designThemeFields">
+            <fieldset><legend>표면</legend>
+              <label for="designSurfacePreset">배경 프리셋</label><select id="designSurfacePreset" data-color="background"><option value="">사용자 지정</option><option value="#0a0a0a">잉크</option><option value="#f5f4ed">페이퍼</option><option value="#0f172a">슬레이트</option></select>
+              <label for="designBackground">배경색</label><input id="designBackground" name="background" type="color">
+            </fieldset>
+            <fieldset><legend>행동</legend>
+              <label for="designActionPreset">강조 프리셋</label><select id="designActionPreset" data-color="accent"><option value="">사용자 지정</option><option value="#ffffff">화이트</option><option value="#c3f46a">라임</option><option value="#38bdf8">스카이</option><option value="#047857">포레스트</option></select>
+              <label for="designAccent">강조색</label><input id="designAccent" name="accent" type="color">
+            </fieldset>
+            <fieldset><legend>배치</legend>
+              <label for="designLayout">본문 정렬</label><select id="designLayout" name="layout"><option value="left">왼쪽</option><option value="center">가운데</option></select>
+            </fieldset>
           </div>
-          <label for="designLayout">정렬</label><select id="designLayout" name="layout"><option value="left">왼쪽</option><option value="center">가운데</option></select>
         </form>
         <form id="designAi" class="design-ai">
-          <h2><img src="/icon-design.svg?v=6" alt="" width="28" height="28">AI 디자인 제안 <span class="badge">MCP</span></h2>
-          <label for="designBrief">수정 요청</label><textarea id="designBrief" name="brief" maxlength="1600" placeholder="예: 제목을 ‘Git 변경 검토’로 바꾸고 배경은 흰색으로 지정"></textarea>
-          <label for="designWireframe">블록별 용도</label><textarea id="designWireframe" name="wireframe" maxlength="800" aria-describedby="designWireframeHelp" placeholder="상단 문구: 제품 이름&#10;헤드라인: 고객이 얻는 것 하나&#10;설명: 어떻게 되는지 한 문장&#10;버튼: 바로 할 행동"></textarea>
-          <p id="designWireframeHelp" class="design-feedback">블록마다 할 일만 적으면 문구·색·정렬은 AI가 정합니다. 수정 요청과 둘 중 하나만 써도 됩니다.</p>
+          <h2>AI 디자인 제안</h2>
+          <p class="design-feedback">블록 용도를 바탕으로 문구, 색상, 정렬을 AI에 맡깁니다.</p>
+          <label for="designBrief">추가 요청 <small>선택</small></label><textarea id="designBrief" name="brief" maxlength="1600" placeholder="대상 독자, 사용할 실제 자료, 원하는 분위기"></textarea>
           <label for="designWorker">AI</label><select id="designWorker" name="worker"><option value="codex">Codex CLI</option><option value="claude">Claude Code</option><option value="antigravity">Antigravity CLI</option></select>
           <label for="designModel">모델 · 추론 강도</label><select id="designModel"><option value="">AI 기본값</option></select>
           <button class="primary" id="suggestDesign" type="submit">AI에 제안 요청</button>
@@ -638,7 +749,7 @@ dialog::backdrop {backdrop-filter:blur(3px)}
             <p id="proposalHeading"></p>
             <p id="proposalDescription" class="muted"></p>
             <button id="previewProposal" type="button">제안 미리보기</button>
-            <button id="applyProposal" type="button">적용</button>
+            <button id="applyProposal" type="button">시안에 적용</button>
           </section>
         </form>
       </aside>
@@ -832,8 +943,11 @@ function splitReportOverview(text){
 function reportHtml(report,key){
   const split=splitReportOverview(report);
   if(!split)return `<div class="md">${md(report)}</div>`;
-  const restMd=split.rest.map(s=>(s.heading?`## ${s.heading}\n`:'')+s.body.join('\n').trim()).join('\n\n');
-  return `<section class="report-summary" aria-label="한눈에 보기"><div class="md report-summary-body">${md(split.overview)}</div></section>${restMd?`<details class="fold report-tech" data-tech-key="${esc(key)}"${openTechSections.has(key)?' open':''}><summary>자세히</summary><div class="md report-tech-body">${md(restMd)}</div></details>`:''}`;
+  // 결과 칸(목록·답·글)은 접지 않고 대화처럼 바로 보인다. 한 일·검증·남은 일만 자세히에 접는다.
+  const isResult=s=>/^결과(?:\s|\(|$)/.test(s.heading.replace(/^\*\*|\*\*$/g,'').trim());
+  const resultMd=split.rest.filter(isResult).map(s=>s.body.join('\n').trim()).join('\n\n');
+  const restMd=split.rest.filter(s=>!isResult(s)).map(s=>(s.heading?`## ${s.heading}\n`:'')+s.body.join('\n').trim()).join('\n\n');
+  return `<section class="report-summary" aria-label="한눈에 보기"><div class="md report-summary-body">${md(split.overview)}</div></section>${resultMd?`<section class="report-result" aria-label="결과"><div class="md">${md(resultMd)}</div></section>`:''}${restMd?`<details class="fold report-tech" data-tech-key="${esc(key)}"${openTechSections.has(key)?' open':''}><summary>자세히</summary><div class="md report-tech-body">${md(restMd)}</div></details>`:''}`;
 }
 let settingsDraft = null, archiveDays = 7;
 // 접힘 상태는 data-fold 이름별로 저장해 다시 열어도 그대로 둔다.
@@ -991,6 +1105,24 @@ const fileTypes={
   png:['◇','image'],jpg:['◇','image'],ico:['◇','image']
 };
 const closedFolders=new Set();
+
+// 작업 정보는 오른쪽 서랍의 "작업 정보" 탭에서 마크다운으로 보인다.
+function infoHtml(t){
+  const plain=v=>String(v??'').replace(/[\\`*_[\]<>|#]/g,m=>'\\'+m);
+  const check=t.check==='spring'?`Spring 테스트${t.health?` · ${t.health}`:''}`:t.check==='diff'?'git diff --check':t.check==='node'?'node --test':t.check==='first_run'?'FIRST_RUN.md 확인':'자동 확인 안 함';
+  const a=t.auto;
+  const lines=['## 작업 정보',
+    `- **담당 AI**: ${plain(workerName(t))}`,
+    ...(t.model?[`- **모델**: ${plain(t.model)}${t.effort?' · '+plain(effortLabel[t.effort]||t.effort):''}`]:[]),
+    ...(t.fast?['- **속도**: Fast 요청']:[]),
+    `- **실행 횟수**: ${t.runs.length}회`,
+    `- **자동 확인**: ${{passed:'통과',failed:'실패',not_run:'안 함'}[t.checkResult]} (${plain(check)})`,
+    ...(a?[`- **고른 이유**: ${[a.tier?`${kindNames[a.kind]?plain(kindNames[a.kind])+' · ':''}난이도 ${plain(tierNames[a.tier]||a.tier)}${a.basis?` · ${plain(workerName(t))} ${plain(a.basis)}`:''}`:'',a.reason,a.modelBasis,a.note].filter(Boolean).map(plain).join(' / ')}`]:[]),
+    '', `## 실행 이력 ${t.runs.length}회`,
+    ...(t.runs.length?t.runs.slice().reverse().map(r=>`- **#${r.number}** · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}${r.worker?` · ${plain(workerNames[r.worker]||r.worker)}`:''} · AI ${r.workerExit===null?'진행 중':r.workerExit===0?'종료':'실패'}${r.model?` · ${plain(r.model)}${r.effort?` (${plain(effortLabel[r.effort]||r.effort)})`:''}`:''} · 확인 ${r.checkExit===null?'안 함':r.checkExit===0?'통과':'실패'}${r.healthResult?` · 헬스 ${r.healthResult==='passed'?'통과':'실패'}`:''}${r.resume?` · ${r.resume==='session'?'이어서 실행':'진행 요약으로 새로 시작'}`:''}${r.usage?` · 토큰 ${plain(tokens(r.usage))}`:''}`):['- 실행 이력 없음']),
+    '', `## 바뀐 파일 ${t.files.length}개`];
+  return `${md(lines.join('\n'))}${t.files.length?fileTree(t):'<p class="muted">바뀐 파일 없음</p>'}<h2>설정</h2>${active(t)||t.status==='scheduled'?'':`<details class="fold" ${foldAttr('settings')}><summary>자세히 · AI와 모델 바꾸기</summary><form id="taskSettings" class="task-settings"><label for="taskSettingsWorker">AI</label><select id="taskSettingsWorker">${t.design?'':'<option value="auto">자동 · 작업에 맞는 AI 선택</option>'}${Object.entries(workerNames).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select><label for="taskSettingsModel">모델 · 추론 강도</label><select id="taskSettingsModel"></select><div class="label-row"><button type="submit">설정 저장</button><details class="hint"><summary aria-label="설명 보기">?</summary><p>AI를 바꾸면 다음 실행은 지금까지 진행 요약을 넘겨 새로 시작합니다.</p></details></div></form></details>`}<button id="copyHandoff" type="button" class="quiet">진행 상황 복사</button>`;
+}
 function fileTree(task){
   if(!task.files.length)return task.runs.length?'<p class="muted">바뀐 파일 없음</p>':'<p class="muted">작업이 끝나면 기록됩니다. 지금 상태는 바뀐 내용 보기에서 확인하세요.</p>';
   const tree={folders:new Map(),files:[]};
@@ -1198,21 +1330,21 @@ function render(){
     return;
   }
   const canResume=attention(t);const canReuse=canResume&&t.threadId&&!t.design;
-  tab=tabChoice==='context'?'context':'logs';
+  tab=tabChoice==='context'?'context':tabChoice==='info'?'info':'logs';
   const prevBody=$('detail').querySelector('.detail-body'),bodyScroll=prevBody?.scrollTop||0,sameSelected=$('detail').dataset.taskId===t.id;
   const oldLog=$('output');const scroll=oldLog?.scrollTop||0;const nearBottom=!oldLog||oldLog.scrollHeight-oldLog.clientHeight-scroll<40;
   $('detail').dataset.taskId=t.id;
   const safeNotion=/^https?:\/\//i.test(t.notionUrl||'')?t.notionUrl:'';
   $('detail').innerHTML=`<div class="detail-head"><div class="detail-head-main"><div class="detail-status-row">${badge(t)}${t.archived?'<span class="badge">보관됨</span>':''}</div><h2>${esc(t.title)}</h2><div class="detail-sub"><span class="project-path" title="${esc(t.project)}">${esc(folder(t.project))}</span>${safeNotion?`<a href="${esc(safeNotion)}" target="_blank" rel="noopener noreferrer">노션 원문 ↗</a>`:''}</div></div><div class="actions">${t.archived?'<button id="unarchive" type="button">보관 해제</button>':active(t)||t.status==='scheduled'?'':`<button id="archiveTask" type="button"${t.status==='review'?' class="primary"':''}>${t.status==='review'?'확인 완료':'보관'}</button>`}${t.status==='scheduled'?`<button type="button" data-action="stop" ${busy?'disabled':''}>대기 취소</button>`:active(t)?`<button type="button" data-action="stop" ${busy||t.status==='stopping'?'disabled':''}>중단</button>`:t.status==='queued'||canResume?`<button type="button" class="${t.status==='review'?'':'primary'}" data-action="${canResume?'resume':'run'}" ${busy?'disabled':''}>${canReuse?'이어서 실행':canResume?'다시 실행':'실행'}</button>`:''}${canReuse?`<button type="button" class="quiet" data-action="resumeFresh" ${busy?'disabled':''}>처음부터 다시 시작</button>`:''}</div></div>
-  <div class="detail-body"><div class="content"><section class="chat" aria-label="대화">${chatHtml(t)}<div id="thinking" class="thinking" hidden><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span><div class="thinking-body"><p class="thinking-title"><span id="thinkingTitle" role="status"></span><span id="thinkingTime" class="thinking-time"></span></p><p id="thinkingDetail" class="thinking-detail"></p><div id="thinkingSkills"></div></div></div></section><details class="fold run-details" ${foldAttr('runlog',false)}><summary class="section-label">로그</summary><div class="tabs" role="tablist" aria-label="작업 기록"><button type="button" role="tab" id="tabLogs" data-tab="logs" aria-controls="output" aria-selected="${tab==='logs'}" tabindex="${tab==='logs'?0:-1}">실행 기록</button><button type="button" role="tab" id="tabContext" data-tab="context" aria-controls="output" aria-selected="${tab==='context'}" tabindex="${tab==='context'?0:-1}">진행 요약</button></div>${tab==='logs'?`<div id="output" class="log log-pre" role="tabpanel" aria-labelledby="tabLogs" tabindex="0">${renderLogHtml(t.logs||'실행 기록 없음',t.id)}</div>`:`<div id="output" class="md" role="tabpanel" aria-labelledby="tabContext" tabindex="0">${md(t.context||'진행 요약 없음')}</div>`}</details></div>
-  <aside class="context-panel"><div class="context-block"><details class="fold" ${foldAttr('info',false)}><summary class="section-label">작업 정보 <span class="muted">${workerName(t)}</span></summary><p class="context-kv"><span>담당 AI</span><span>${workerName(t)}</span></p>${t.model?`<p class="context-kv"><span>모델</span><span>${esc(t.model)}${t.effort?' · '+esc(effortLabel[t.effort]||t.effort):''}</span></p>`:''}${t.fast?'<p class="context-kv"><span>속도</span><span>Fast 요청</span></p>':''}<p class="context-kv"><span>실행 횟수</span><span>${t.runs.length}회</span></p><p class="context-kv"><span>자동 확인</span><span style="color:var(--${t.checkResult==='passed'?'green':t.checkResult==='failed'?'red':'muted'})">${{passed:'통과',failed:'실패',not_run:'안 함'}[t.checkResult]}</span></p>${t.auto?`<p class="note" role="status">${t.auto.tier?`${kindNames[t.auto.kind]?esc(kindNames[t.auto.kind])+' · ':''}난이도 ${tierNames[t.auto.tier]||esc(t.auto.tier)}${t.auto.basis?` · ${workerName(t)} ${esc(t.auto.basis)}`:''}<br>`:''}${esc(t.auto.reason)}${t.auto.modelBasis?`<br>${esc(t.auto.modelBasis)}`:''}${t.auto.note?`<br>${esc(t.auto.note)}`:''}</p>`:''}${active(t)||t.status==='scheduled'?'':`<details class="fold" ${foldAttr('settings')}><summary>자세히 · AI와 모델 바꾸기</summary><form id="taskSettings" class="task-settings"><label for="taskSettingsWorker">AI</label><select id="taskSettingsWorker">${t.design?'':'<option value="auto">자동 · 작업에 맞는 AI 선택</option>'}${Object.entries(workerNames).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select><label for="taskSettingsModel">모델 · 추론 강도</label><select id="taskSettingsModel"></select><div class="label-row"><button type="submit">설정 저장</button><details class="hint"><summary aria-label="설명 보기">?</summary><p>AI를 바꾸면 다음 실행은 지금까지 진행 요약을 넘겨 새로 시작합니다.</p></details></div></form></details>`}<button id="copyHandoff" type="button" class="quiet">진행 상황 복사</button><p class="muted mono" style="font-size:10px;margin-top:6px">${esc(t.check==='spring'?`Spring 테스트${t.health?` · ${t.health}`:''}`:t.check==='diff'?'git diff --check':t.check==='node'?'node --test':t.check==='first_run'?'FIRST_RUN.md 확인':'자동 확인 안 함')}</p></details></div><div class="context-block"><details class="fold" ${foldAttr('files')}><summary class="section-label">바뀐 파일 ${t.files.length}개</summary>${fileTree(t)}${t.runs.length?'<details class="hint"><summary aria-label="설명 보기">?</summary><p>마지막 실행이 끝난 시점에 바뀐 파일 목록입니다. 실행 전부터 있던 변경도 포함합니다.</p></details>':''}</details></div><div class="context-block"><details class="fold" ${foldAttr('history')}><summary class="section-label">실행 이력 ${t.runs.length}회</summary>${t.runs.length?t.runs.slice().reverse().map(r=>`<p class="muted">#${r.number} · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}${r.worker?` · ${workerNames[r.worker]||esc(r.worker)}`:''}<br>AI ${r.workerExit===null?'진행 중':r.workerExit===0?'종료':'실패'}${r.model?` · ${esc(r.model)}${r.effort?` (${esc(effortLabel[r.effort]||r.effort)})`:''}`:''} · 확인 ${r.checkExit===null?'안 함':r.checkExit===0?'통과':'실패'}${r.healthResult?` · 헬스 ${r.healthResult==='passed'?'통과':'실패'}`:''}${r.resume?`<br>${r.resume==='session'?'이어서 실행':'진행 요약으로 새로 시작'}`:''}${r.usage?`<br>토큰 · ${tokens(r.usage)}`:''}</p>`).join(''):'<p class="muted">실행 이력 없음</p>'}</details></div></aside></div>`;
+  <div class="detail-body"><div class="content"><section class="chat" aria-label="대화">${chatHtml(t)}<div id="thinking" class="thinking" hidden><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span><div class="thinking-body"><p class="thinking-title"><span id="thinkingTitle" role="status"></span><span id="thinkingTime" class="thinking-time"></span></p><p id="thinkingDetail" class="thinking-detail"></p><div id="thinkingSkills"></div></div></div></section><details class="log-drawer" ${foldAttr('runlog',false)}><summary aria-label="작업 정보와 로그 열기·닫기">정보 · 로그</summary><div class="log-drawer-panel"><div class="tabs" role="tablist" aria-label="작업 기록"><button type="button" role="tab" id="tabLogs" data-tab="logs" aria-controls="output" aria-selected="${tab==='logs'}" tabindex="${tab==='logs'?0:-1}">실행 기록</button><button type="button" role="tab" id="tabContext" data-tab="context" aria-controls="output" aria-selected="${tab==='context'}" tabindex="${tab==='context'?0:-1}">진행 요약</button><button type="button" role="tab" id="tabInfo" data-tab="info" aria-controls="output" aria-selected="${tab==='info'}" tabindex="${tab==='info'?0:-1}">작업 정보</button></div>${tab==='logs'?`<div id="output" class="log log-pre" role="tabpanel" aria-labelledby="tabLogs" tabindex="0">${renderLogHtml(t.logs||'실행 기록 없음',t.id)}</div>`:tab==='context'?`<div id="output" class="md" role="tabpanel" aria-labelledby="tabContext" tabindex="0">${md(t.context||'진행 요약 없음')}</div>`:`<div id="output" class="md info-panel" role="tabpanel" aria-labelledby="tabInfo" tabindex="0">${infoHtml(t)}</div>`}</div></details></div>
+  </div>`;
   const nextBody=$('detail').querySelector('.detail-body');
   if(sameSelected&&nextBody)nextBody.scrollTop=bodyScroll;
   if(tab==='logs')$('output').scrollTop=nearBottom?$('output').scrollHeight:scroll;
   syncUserMsgClamps();
   paintThinking();
   document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>action(b.dataset.action));
-  $('copyHandoff').onclick=async()=>{const button=$('copyHandoff');button.disabled=true;try{const result=await api(`tasks/${t.id}/handoff`);await navigator.clipboard.writeText(result.markdown);toast('진행 상황 복사 완료')}catch(e){toast('진행 상황 복사 실패. 브라우저의 클립보드 권한을 확인하세요.')}finally{button.disabled=false}};
+  if($('copyHandoff'))$('copyHandoff').onclick=async()=>{const button=$('copyHandoff');button.disabled=true;try{const result=await api(`tasks/${t.id}/handoff`);await navigator.clipboard.writeText(result.markdown);toast('진행 상황 복사 완료')}catch(e){toast('진행 상황 복사 실패. 브라우저의 클립보드 권한을 확인하세요.')}finally{button.disabled=false}};
   const diffButton=document.createElement('button');
   diffButton.type='button';
   diffButton.className='quiet';
@@ -1422,8 +1554,22 @@ const designDefaults = {
   background:'#0a0a0a', accent:'#ffffff', layout:'left'
 };
 const designLimits = {eyebrow:36, heading:80, description:220, cta:24};
+const designBlocks = {
+  eyebrow:['상단 문구','어느 제품의 화면인지 알린다.'],
+  heading:['헤드라인','이 화면에서 사용자가 할 수 있는 일을 한 문장으로 알린다.'],
+  description:['설명','변경 파일 목록과 Git diff를 확인할 수 있다고 설명한다.'],
+  cta:['행동 버튼','변경 파일 목록을 열도록 안내한다.']
+};
+const designViews = {wireframe:'와이어프레임',components:'컴포넌트',theme:'테마'};
 const designKey = 'agent-desk.design';
 let design = {...designDefaults}, designTaskId = '', designBusy = false, designError = '', showingProposal = false;
+let designPurposes = Object.fromEntries(Object.entries(designBlocks).map(([key,[,purpose]])=>[key,purpose]));
+let designView = 'wireframe', designBlock = 'heading', designMode = 'structure', appliedProposal = false, draftVersion = 0;
+
+function readPurposes(value) {
+  return Object.fromEntries(Object.keys(designBlocks).flatMap(key=>
+    typeof value?.[key] === 'string' ? [[key,value[key].slice(0,170)]] : []));
+}
 
 function validatedDesign(value, allowEmptyHeading = false) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -1446,7 +1592,7 @@ function designSuggestion(report) {
   try { return validatedDesign(JSON.parse(fenced?.[1] || text)); } catch { return null; }
 }
 function saveDesign() {
-  try { localStorage.setItem(designKey,JSON.stringify({draft:design,taskId:designTaskId})); } catch {}
+  try { localStorage.setItem(designKey,JSON.stringify({draft:design,purposes:designPurposes,taskId:designTaskId,appliedProposal})); } catch {}
 }
 function luminance(hex) {
   const rgb = hex.slice(1).match(/../g).map(channel=>parseInt(channel,16)/255);
@@ -1468,11 +1614,72 @@ function drawDesign(value) {
   $('previewHeading').textContent=value.heading || '헤드라인';
   $('previewDescription').textContent=value.description;
   $('previewCta').textContent=value.cta;
-  $('previewCta').hidden=!value.cta;
+  for (const sample of canvas.querySelectorAll('[data-sample]')) {
+    const key=sample.dataset.sample;
+    sample.hidden=(!value[key] && key!=='heading') || (designView==='components' && key!==designBlock);
+  }
+  const emptyComponent=designView==='components' && !value[designBlock] && designBlock!=='heading';
+  if (emptyComponent) {
+    const sample=canvas.querySelector(`[data-sample="${designBlock}"]`);
+    sample.hidden=false;
+    sample.textContent=designBlocks[designBlock][0];
+  }
+}
+function syncDesignPresets() {
+  for (const preset of $('designThemeFields').querySelectorAll('[data-color]')) {
+    const value=design[preset.dataset.color].toLowerCase();
+    preset.value=Array.from(preset.options).some(o=>o.value===value)?value:'';
+  }
 }
 function showDesignFields() {
   for (const [key,value] of Object.entries(design)) $('designFields').elements.namedItem(key).value=value;
+  syncDesignPresets();
   drawDesign(design);
+}
+function renderWireframeBlocks() {
+  for (const button of $('wireframeCanvas').querySelectorAll('[data-block]')) {
+    const key=button.dataset.block;
+    button.firstElementChild.textContent=designBlocks[key][0];
+    button.lastElementChild.textContent=designPurposes[key]?.trim() || '용도 입력';
+  }
+}
+function renderDesignStudio() {
+  const wireframe=designView==='wireframe', component=designView==='components';
+  const structure=wireframe && designMode==='structure';
+  $('designStudio').dataset.view=designView;
+  $('designViewTitle').textContent=designViews[designView];
+  for (const button of $('designSidebar').querySelectorAll('[data-design-view]')) {
+    if (button.dataset.designView===designView) button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  }
+  for (const button of $('designStudio').querySelectorAll('[data-block]')) {
+    button.setAttribute('aria-pressed',String(button.dataset.block===designBlock));
+  }
+  $('designModes').hidden=!wireframe;
+  $('designComponentCaption').hidden=!component;
+  $('designFrameLabel').hidden=component;
+  $('showWireframe').setAttribute('aria-pressed',String(structure));
+  $('showDesign').setAttribute('aria-pressed',String(!structure));
+  $('wireframeCanvas').hidden=!structure;
+  $('designCanvas').hidden=structure;
+  $('designMeta').hidden=structure || component;
+  $('designPurposePanel').hidden=!wireframe;
+  $('designPurposeLabel').textContent=designBlocks[designBlock][0];
+  $('designPurpose').value=designPurposes[designBlock] || '';
+  $('designFields').hidden=wireframe;
+  $('designFieldsTitle').textContent=component?'컴포넌트 옵션':'테마 옵션';
+  $('designThemeFields').hidden=component;
+  $('designComponentList').hidden=!component;
+  $('designAi').hidden=!wireframe;
+  for (const field of $('designFields').querySelectorAll('[data-field]')) {
+    field.hidden=!component || field.dataset.field!==designBlock;
+  }
+  renderWireframeBlocks();
+  drawDesign(showingProposal ? designSuggestion(tasks.find(t=>t.id===designTaskId)?.report) || design : design);
+}
+function showCurrentDesign() {
+  showingProposal=false;
+  $('previewProposal').textContent='제안 미리보기';
 }
 function renderDesignResult() {
   const task = tasks.find(item=>item.id===designTaskId);
@@ -1480,25 +1687,32 @@ function renderDesignResult() {
   const candidate = task && ['review','completed'].includes(task.status) ? designSuggestion(task.report) : null;
   const status = $('designStatus');
   const message = designError || (designBusy?'제안 요청 등록 중':task?.status==='scheduled'?'실행 대기열에 추가됨':task?.status==='queued'?'실행 기록에서 시작하세요.':
-    pending?'AI 제안 생성 중':candidate?'제안 수신 완료':
+    pending?'AI 제안 생성 중':candidate?(appliedProposal?'제안을 현재 시안에 적용했습니다.':'제안 수신 완료'):
     task?task.error || (task.status==='review'?'제안을 읽을 수 없습니다. 실행 기록에서 응답을 확인하세요.':labels[task.status]):'');
   if (status.textContent!==message) status.textContent=message;
   $('suggestDesign').disabled=designBusy || !!pending;
   $('designTaskLink').hidden=!task;
-  $('designProposal').hidden=!candidate;
+  $('designProposal').hidden=!candidate || appliedProposal;
   if (candidate) {
     $('proposalHeading').textContent=candidate.heading;
     $('proposalDescription').textContent=candidate.description;
   }
 }
 let designFiles=[];
-const sameDesign=(a,b)=>Object.keys(designDefaults).every(key=>a[key]===b[key]);
+const matchesDraft=file=>Object.keys(designDefaults).every(key=>file.design[key]===design[key]) &&
+  Object.keys(designBlocks).every(key=>(file.purposes?.[key]||'')===(designPurposes[key]?.trim()||''));
 function renderDesignFiles(){
-  $('designFileList').innerHTML=designFiles.length?designFiles.map(f=>`<li><button type="button" class="design-file" data-load="${esc(f.id)}" aria-current="${sameDesign(f.design,design)}"><span class="design-swatch" style="--sw-bg:${esc(f.design.background)};--sw-accent:${esc(f.design.accent)}" aria-hidden="true"></span><span class="design-file-name">${esc(f.name)}</span></button><button type="button" class="design-file-delete" data-delete="${esc(f.id)}" aria-label="${esc(f.name)} 삭제">삭제</button></li>`).join(''):'<li class="list-empty">저장된 파일이 없습니다. 현재 시안을 파일로 저장하세요.</li>';
+  $('designFileList').innerHTML=designFiles.length?designFiles.map(f=>`<li><button type="button" class="design-file" data-load="${esc(f.id)}" aria-current="${matchesDraft(f)}"><span class="design-swatch" style="--sw-bg:${esc(f.design.background)};--sw-accent:${esc(f.design.accent)}" aria-hidden="true"></span><span class="design-file-name" title="${esc(f.name)}">${esc(f.name)}</span></button><button type="button" class="design-file-delete" data-delete="${esc(f.id)}" aria-label="${esc(f.name)} 삭제">삭제</button></li>`).join(''):'<li class="list-empty">저장된 파일이 없습니다.</li>';
+}
+function refreshDesignFileSelection() {
+  for (const button of $('designFileList').querySelectorAll('[data-load]')) {
+    const file=designFiles.find(f=>f.id===button.dataset.load);
+    if (file) button.setAttribute('aria-current',String(matchesDraft(file)));
+  }
 }
 async function loadDesignFiles(){try{designFiles=await api('designs');renderDesignFiles()}catch(e){$('designFileStatus').textContent=e.message}}
 // 꽥·리쥬메는 각자 로컬 서버를 그대로 iframe으로 띄운다. 한 번 연 화면은 다른 화면에 다녀와도 유지한다.
-const toolRoutes={'#quack':{name:'꽥',url:'http://localhost:8765/',icon:'/icon-quack.svg?v=6',link:'quackLink'},'#resume':{name:'리쥬메',url:'http://127.0.0.1:4343/',icon:'/icon-resume.svg?v=6',link:'resumeLink'}};
+const toolRoutes={'#quack':{name:'꽥',url:'http://localhost:8765/',icon:'/icon-quack.svg?v=6',link:'quackLink'},'#resume':{name:'리쥬메',url:'http://127.0.0.1:4343/',icon:'/icon-resume.svg?v=6',link:'resumeLink'},'#beanstack':{name:'BeanStack',url:'http://localhost:8082/',icon:'/icon-beanstack.svg?v=1',link:'beanstackLink'}};
 const toolFrames={};let toolOpening='';
 async function openTool(route){
   const {name,url}=toolRoutes[route];
@@ -1527,11 +1741,12 @@ function routeStudio() {
   $('tasks').hidden=away;
   $('agentWorkspace').hidden=away;
   $('designStudio').hidden=!inDesign;
+  $('designSidebar').hidden=!inDesign;
   $('terminalStudio').hidden=!inTerminal;
   $('toolStudio').hidden=!tool;
   if(tool)void openTool(location.hash);
   const selectedNav=inDesign?'designLink':inTerminal?'terminalLink':tool?tool.link:'agentsLink';
-  for(const id of ['designLink','terminalLink','quackLink','resumeLink','agentsLink']){
+  for(const id of ['designLink','terminalLink','quackLink','resumeLink','beanstackLink','agentsLink']){
     if(id===selectedNav)$(id).setAttribute('aria-current','page');else $(id).removeAttribute('aria-current');
   }
   try{localStorage.setItem('agent-desk.last-route',inTerminal?'#terminal':'');}catch{}
@@ -1541,19 +1756,82 @@ function routeStudio() {
 }
 try {
   const saved = JSON.parse(localStorage.getItem(designKey));
-  design = validatedDesign(saved?.draft,true) || design;
+  const draft = validatedDesign(saved?.draft,true);
+  if (draft) {
+    if (saved.purposes || Object.keys(designDefaults).some(key=>draft[key]!==designDefaults[key])) {
+      designPurposes = readPurposes(saved.purposes);
+    }
+    design = draft;
+  }
   designTaskId = typeof saved?.taskId==='string' ? saved.taskId : '';
+  appliedProposal = saved?.appliedProposal===true;
 } catch {}
 $('designFrame').onchange=e=>{$('designStudio').querySelector('.design-stage').dataset.frame=e.target.value};
+for (const button of $('designSidebar').querySelectorAll('[data-design-view]')) {
+  button.onclick=()=>{
+    designView=button.dataset.designView;
+    if (designView!=='wireframe') showCurrentDesign();
+    renderDesignStudio();
+  };
+}
+for (const button of $('designStudio').querySelectorAll('[data-block]')) {
+  const key=button.dataset.block;
+  if (button.closest('#designComponentList')) button.textContent=designBlocks[key][0];
+  button.onclick=()=>{
+    designBlock=key;
+    renderDesignStudio();
+  };
+}
+$('showWireframe').onclick=()=>{
+  designMode='structure';
+  showCurrentDesign();
+  renderDesignStudio();
+};
+$('showDesign').onclick=()=>{designMode='preview';renderDesignStudio()};
+$('designPurpose').oninput=e=>{
+  designPurposes[designBlock]=e.target.value;
+  renderWireframeBlocks();
+  saveDesign();
+  refreshDesignFileSelection();
+};
+function openDesignDraft(next, purposes) {
+  draftVersion++;
+  design={...next};
+  designPurposes=readPurposes(purposes);
+  designTaskId='';
+  designError='';
+  appliedProposal=false;
+  designView='wireframe';
+  designMode='structure';
+  designBlock='heading';
+  $('designBrief').value='';
+  showCurrentDesign();
+  showDesignFields();
+  renderDesignStudio();
+  renderDesignResult();
+  saveDesign();
+  refreshDesignFileSelection();
+}
+function confirmDesignSwitch() {
+  return designFiles.some(matchesDraft) || confirm('현재 편집본을 바꿀까요? 보관하려면 먼저 디자인 파일로 저장하세요.');
+}
+$('newWireframe').onclick=()=>{
+  if (!confirmDesignSwitch()) return;
+  openDesignDraft({...designDefaults,eyebrow:'',heading:'새 랜딩 페이지',description:'',cta:''},{});
+  $('designFileName').value='';
+  $('designFileStatus').textContent='';
+  $('designPurpose').focus();
+};
 $('designFields').onsubmit=e=>e.preventDefault();
 $('designFileList').onclick=async e=>{
   const load=e.target.closest('[data-load]'), remove=e.target.closest('[data-delete]');
   const file=designFiles.find(f=>f.id===(load?.dataset.load||remove?.dataset.delete));
   if(!file)return;
   if(load){
-    if(!designFiles.some(f=>sameDesign(f.design,design))&&!confirm('저장하지 않은 현재 시안을 이 파일로 바꿀까요?'))return;
-    design={...file.design};showingProposal=false;$('previewProposal').textContent='제안 미리보기';
-    showDesignFields();saveDesign();renderDesignFiles();$('designFileStatus').textContent=`${file.name} 불러옴`;
+    if (!matchesDraft(file) && !confirmDesignSwitch()) return;
+    openDesignDraft(file.design,file.purposes);
+    $('designFileName').value=file.name;
+    $('designFileStatus').textContent=`${file.name} 불러옴`;
     return;
   }
   if(!confirm(`${file.name} 파일을 삭제할까요? 되돌릴 수 없습니다.`))return;
@@ -1567,35 +1845,47 @@ $('designSave').onsubmit=async e=>{
   e.preventDefault();
   const name=$('designFileName').value.trim();
   if(!name)return;
-  try{await api('designs',{name,design});$('designFileName').value='';$('designFileStatus').textContent=`${name} 저장됨`;await loadDesignFiles();}
+  try{await api('designs',{name,design,purposes:designPurposes});$('designFileStatus').textContent=`${name} 저장됨`;await loadDesignFiles();}
   catch(error){$('designFileStatus').textContent=error.message}
 };
-$('designFields').oninput=()=>{
+$('designFields').oninput=e=>{
+  const key=e.target.dataset.color;
+  if (key && !e.target.value) {
+    $(key==='background'?'designBackground':'designAccent').focus();
+    syncDesignPresets();
+    return;
+  }
+  if (key) $('designFields').elements.namedItem(key).value=e.target.value;
   design=Object.fromEntries(new FormData($('designFields')));
-  showingProposal=false;
-  $('previewProposal').textContent='제안 미리보기';
+  showCurrentDesign();
+  syncDesignPresets();
   drawDesign(design);
   saveDesign();
-  renderDesignFiles();
+  refreshDesignFileSelection();
 };
 $('designAi').onsubmit=async e=>{
   e.preventDefault();
   if (designBusy) return;
-  const brief=$('designBrief').value.trim(), wireframe=$('designWireframe').value.trim();
-  if (!brief && !wireframe) { designError='수정 요청이나 블록별 용도 중 하나를 적어 주세요.'; renderDesignResult(); $('designBrief').focus(); return; }
+  const brief=$('designBrief').value.trim();
+  const wireframe=Object.keys(designBlocks).filter(key=>designPurposes[key]?.trim())
+    .map(key=>`${key}: ${designPurposes[key].trim()}`).join('\n');
+  if (!brief && !wireframe) { designError='블록 용도나 추가 요청 중 하나를 적어 주세요.'; renderDesignResult(); $('designPurpose').focus(); return; }
+  const version=draftVersion;
   designBusy=true;
   designError='';
-  showingProposal=false;
-  $('previewProposal').textContent='제안 미리보기';
+  showCurrentDesign();
   drawDesign(design);
   renderDesignResult();
   try {
     const title=`디자인 제안 · ${design.heading || '랜딩 페이지'}`;
-    const task=await api('tasks',{title,worker:$('designWorker').value,...chosenModel('designModel'),request:brief||'블록별 용도에 맞춰 시안을 다시 짜 주세요.',...(wireframe?{wireframe}:{}),criteria:'시안을 읽고 MCP에 검토용 제안을 제출한다.',design,check:''});
-    designTaskId=task.id;
-    saveDesign();
+    const task=await api('tasks',{title,worker:$('designWorker').value,...chosenModel('designModel'),request:brief||'블록별 용도를 지키며 이 화면의 문구, 색상, 정렬을 결정해 주세요.',...(wireframe?{wireframe}:{}),criteria:'시안을 읽고 MCP에 검토용 제안을 제출한다.',design:{...design,heading:design.heading.trim()||'새 랜딩 페이지'},check:''});
+    if (version===draftVersion) {
+      designTaskId=task.id;
+      appliedProposal=false;
+      saveDesign();
+    }
     await api(`tasks/${task.id}/enqueue`,{});
-  } catch (error) { designError=error.message; }
+  } catch (error) { if (version===draftVersion) designError=error.message; }
   finally { designBusy=false; await refresh(); renderDesignResult(); }
 };
 $('designTaskLink').onclick=()=>{selected=designTaskId;tabChoice='';render()};
@@ -1603,33 +1893,39 @@ $('previewProposal').onclick=()=>{
   const candidate=designSuggestion(tasks.find(task=>task.id===designTaskId)?.report);
   if (!candidate) return;
   showingProposal=!showingProposal;
-  drawDesign(showingProposal?candidate:design);
+  designMode='preview';
+  renderDesignStudio();
   $('previewProposal').textContent=showingProposal?'현재 시안 보기':'제안 미리보기';
+  $('designCanvas').focus();
 };
 $('applyProposal').onclick=()=>{
   const candidate=designSuggestion(tasks.find(task=>task.id===designTaskId)?.report);
   if (!candidate) return;
   design=candidate;
-  showingProposal=false;
-  $('previewProposal').textContent='제안 미리보기';
+  appliedProposal=true;
+  designMode='preview';
+  showCurrentDesign();
   showDesignFields();
+  renderDesignStudio();
+  renderDesignResult();
   saveDesign();
-  renderDesignFiles();
-  toast('제안을 편집본에 적용했습니다.');
+  refreshDesignFileSelection();
+  $('designCanvas').focus();
 };
 $('downloadDesign').onclick=()=>{
   const anchor=document.createElement('a');
-  anchor.href=URL.createObjectURL(new Blob([JSON.stringify(design,null,2)+'\n'],{type:'application/json'}));
+  anchor.href=URL.createObjectURL(new Blob([JSON.stringify({...design,purposes:designPurposes},null,2)+'\n'],{type:'application/json'}));
   anchor.download='landing-design.json';
   anchor.click();
   setTimeout(()=>URL.revokeObjectURL(anchor.href),1000);
 };
 showDesignFields();
+renderDesignStudio();
 try{if(!location.hash&&localStorage.getItem('agent-desk.last-route')==='#terminal')history.replaceState(null,'','#terminal');}catch{}
 routeStudio();
 window.addEventListener('hashchange',routeStudio);
 $('toolRetry').addEventListener('click',()=>{if(toolRoutes[location.hash])void openTool(location.hash)});
-document.addEventListener('keydown',e=>{if(['#design','#terminal','#quack','#resume'].includes(location.hash)||document.querySelector('dialog[open]')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))return;if(e.key==='n'){e.preventDefault();startNewTask()}if(e.key==='/'){e.preventDefault();$('search').focus()}});
+document.addEventListener('keydown',e=>{if(['#design','#terminal','#quack','#resume','#beanstack'].includes(location.hash)||document.querySelector('dialog[open]')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))return;if(e.key==='n'){e.preventDefault();startNewTask()}if(e.key==='/'){e.preventDefault();$('search').focus()}});
 let defaultProject='';
 api('health').then(h=>{if(Number.isFinite(h.archiveDays))archiveDays=h.archiveDays;defaultProject=h.defaultProject||'';syncQuickProjects()}).catch(()=>{});
 // 한 줄 지시의 프로젝트 후보: 마지막으로 쓴 폴더, 등록된 작업의 폴더, 기본 폴더.

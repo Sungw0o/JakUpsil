@@ -445,7 +445,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     task.worker = worker;
   };
   const applyTier = async (task, tier) => {
-    const groups = task.worker === 'claude' ? claudeModels : withoutBlocked((await modelCatalog())[task.worker], settings().blockedModels);
+    const groups = task.worker === 'claude' ? claudeModels : withoutBlocked((await modelCatalog().catch(() => ({})))[task.worker], settings().blockedModels);
     const preferred = pickModel(task.worker, groups, tier);
     const result = preferred && task.check === 'node' && !task.fast
       ? chooseVerifiedModel(task, tier, preferred, groups, tasks) : null;
@@ -457,25 +457,32 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     if (!choice?.model) task.auto.note = `${task.auto.note ? task.auto.note + ' ' : ''}모델 목록을 읽지 못해 워커 기본값을 씁니다.`;
   };
   const judging = new Map();
-  const judge = (task, pick) => {
+  const judge = async (task, config = settings()) => {
+    const run = difficulty || (config.judge === 'rules' ? null : judgeRunners[config.judge]);
+    const result = run ? await Promise.resolve().then(() => run(task)).catch(() => null) : null;
+    const rules = ruleJudgment(task);
+    const kind = result?.kind || rules.kind;
+    return {
+      kind, tier: kind === 'research' ? 'light' : result?.tier || rules.tier,
+      reason: result ? result.reason : run ? '판단 AI가 답하지 않아 규칙으로 판단했습니다.' : rules.reason,
+      title: result?.title, criteria: result?.criteria
+    };
+  };
+  const assign = (task, pick) => {
     const pending = {pick, tier:'', reason:'작업 판단 중…', tried:[], retries:0};
     task.auto = pending; delete task.model; delete task.effort;
     const job = (async () => {
       const config = settings();
-      const run = difficulty || (config.judge === 'rules' ? null : judgeRunners[config.judge]);
-      const result = run ? await run(task).catch(() => null) : null;
+      const { kind, tier, reason, title, criteria } = await judge(task, config);
       if (task.auto !== pending) return; // 그사이 사용자가 직접 설정을 바꿨다.
-      const rules = ruleJudgment(task);
-      if (task.quick) { if (result?.title) task.title = result.title; if (result?.criteria) task.criteria = result.criteria; delete task.quick; }
-      pending.kind = result?.kind || rules.kind;
-      pending.reason = result ? result.reason : run ? '판단 AI가 답하지 않아 규칙으로 판단했습니다.' : rules.reason;
+      if (task.quick) { if (title) task.title = title; if (criteria) task.criteria = criteria; delete task.quick; }
+      Object.assign(pending, { kind, reason });
       const named = pick === 'worker' ? requestedWorker(task.request) : '';
       // 요청에서 지정한 AI는 실패해도 다른 AI로 넘기지 않는다(단계만 올린다).
       if (named) { setWorker(task, named); pending.basis = '요청에서 지정'; pending.pick = 'model'; }
       else if (pick === 'worker') { const [top] = rankWorkers(pending.kind, config, tasks, task); setWorker(task, top.worker); pending.basis = basis(top); }
       pending.tried = [task.worker];
-      // 레퍼런스 찾기는 판단 AI가 무겁게 봐도 가장 낮은 단계로 시작한다. 실패하면 자동 재시도가 단계를 올린다.
-      await applyTier(task, pending.kind === 'research' ? 'light' : result?.tier || rules.tier);
+      await applyTier(task, tier);
       touch(task);
     })().catch(() => {}).finally(() => judging.delete(task.id));
     judging.set(task.id, job);
@@ -646,17 +653,37 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     if (judging.has(task.id)) await judging.get(task.id);
     const active = running.get(task.id);
     // 이어 지시: 새 지시가 있으면 그것을, 없으면 재개할 때 직전 실행의 지시를 이어받는다(자동 재시도 포함).
-    const requestedWorker = resume && task.followUp ? followUpWorker(task.followUp) : '';
-    const followUp = resume ? task.followUp || task.runs.at(-1)?.followUp || '' : '';
-    delete task.followUp;
+    const newFollowUp = resume ? task.followUp : '';
+    const followUp = resume ? newFollowUp || task.runs.at(-1)?.followUp || '' : '';
+    const namedWorker = newFollowUp ? followUpWorker(newFollowUp) : '';
+    const auto = newFollowUp && task.auto;
     let switchedFrom = '';
-    if (requestedWorker && requestedWorker !== task.worker) {
+    if (namedWorker && namedWorker !== task.worker) {
       switchedFrom = task.worker || 'codex';
-      setWorker(task, requestedWorker);
+      setWorker(task, namedWorker);
       delete task.model;
       delete task.effort;
-      delete task.auto;
     }
+    if (auto) {
+      task.status = 'running';
+      touch(task);
+      const { kind, tier, reason } = await judge({ request: newFollowUp, criteria: '', check: task.check });
+      if (!active.cancelled) {
+        Object.assign(auto, { kind, reason, tried: [task.worker], retries: 0 });
+        delete auto.raised;
+        delete auto.note;
+        if (namedWorker) Object.assign(auto, { pick: 'model', basis: '요청에서 지정' });
+        await applyTier(task, tier);
+      }
+      if (active.cancelled) {
+        task.status = 'stopped';
+        touch(task);
+        running.delete(task.id);
+        queueMicrotask(drain);
+        return;
+      }
+    }
+    delete task.followUp;
     const run = { number: task.runs.length + 1, worker: task.worker || 'codex', startedAt: now(), finishedAt: null, workerExit: null, checkExit: null };
     if (task.model) Object.assign(run, { model: task.model, effort: task.effort || '' });
     if (task.auto?.kind && task.auto.tier) Object.assign(run, { kind: task.auto.kind, tier: task.auto.tier });
@@ -754,7 +781,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           draft:task.design, request:task.request,
           ...(task.wireframe ? {wireframe:task.wireframe} : {}),
           guidelines:'Hallmark: make the benefit specific and choose a single action. Do not invent facts. Impeccable: keep copy concise, preserve exact wording if requested, and account for mobile wrapping and contrast.'+
-            (task.wireframe ? ' Wireframe: the human fixed the purpose of each block (eyebrow, heading, description, cta). Keep every block serving exactly that purpose. Wording, colors and layout are yours to decide.' : '')
+            (task.wireframe ? ' The wireframe defines the purpose of its specified blocks. Preserve those purposes and decide the wording, colors, and layout for the whole screen.' : '')
         }),'utf8');
         const mcpArgs = [join(root,'design-mcp.mjs'),designDir];
         const mcpConfig = {mcpServers:{agent_desk_design:{command:process.execPath,args:mcpArgs}}};
@@ -992,10 +1019,10 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         const nonce = randomBytes(18).toString('base64');
         const html = readFileSync(join(root, url.pathname === '/kit' ? 'kit.html' : 'index.html'), 'utf8')
           .replaceAll('<script src=',`<script nonce="${nonce}" src=`).replace('<script>', `<script nonce="${nonce}">`);
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': `default-src 'self'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://localhost:8765 http://127.0.0.1:4343; frame-src http://localhost:8765 http://127.0.0.1:4343; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` });
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': `default-src 'self'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://localhost:8765 http://127.0.0.1:4343 http://localhost:8082; frame-src http://localhost:8765 http://127.0.0.1:4343 http://localhost:8082; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` });
         return res.end(html);
       }
-      if (req.method === 'GET' && ['/favicon.svg','/icon-design.svg','/icon-quack.svg','/icon-resume.svg','/mascot.png','/worker-claude.png','/worker-codex.png','/worker-antigravity.png','/fonts/google-sans-flex-latin-wght.woff2'].includes(url.pathname)) {
+      if (req.method === 'GET' && ['/favicon.svg','/icon-design.svg','/icon-quack.svg','/icon-resume.svg','/icon-beanstack.svg','/mascot.png','/worker-claude.png','/worker-codex.png','/worker-antigravity.png','/fonts/google-sans-flex-latin-wght.woff2'].includes(url.pathname)) {
         const asset = readFileSync(join(root, url.pathname.slice(1)));
         res.writeHead(200, { 'Content-Type': url.pathname.endsWith('.svg')?'image/svg+xml':url.pathname.endsWith('.woff2')?'font/woff2':'image/png', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
         return res.end(asset);
@@ -1094,8 +1121,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       if (req.method === 'GET' && url.pathname === '/api/designs') return json(res, 200, designs.list());
       if (req.method === 'POST' && url.pathname === '/api/designs') {
         const data = await body(req);
-        const record = designs.create(data.name, data.design);
-        if (!record) throw fail(400, '파일 이름(60자 이내)과 헤드라인을 확인하세요.');
+        const record = designs.create(data.name, data.design, data.purposes);
+        if (!record) throw fail(400, '파일 이름(60자 이내), 헤드라인, 블록별 용도(각 170자 이내)를 확인하세요.');
         return json(res, 201, record);
       }
       if (req.method === 'DELETE' && url.pathname.startsWith('/api/designs/')) {
@@ -1139,7 +1166,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         // 이름·완료 조건 다듬기는 판단 AI가 할 때만 한다. 모델을 직접 고른 한 줄 지시는 요청 첫 줄을 이름으로 쓴다.
         if (quick && data.auto === true) task.quick = true;
         tasks.unshift(task);
-        if (data.auto === true) judge(task, autoWorker ? 'worker' : 'model');
+        if (data.auto === true) assign(task, autoWorker ? 'worker' : 'model');
         save(); return json(res, 201, task);
       }
       if (url.pathname === '/api/system' && req.method === 'GET') {
@@ -1176,7 +1203,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           if (model) task.model = model; else delete task.model;
           if (effort) task.effort = effort; else delete task.effort;
           delete task.auto;
-          if (data.auto === true) judge(task, autoWorker ? 'worker' : 'model');
+          if (data.auto === true) assign(task, autoWorker ? 'worker' : 'model');
         }
         if (data.archived === false) delete task.archived;
         // 확인 완료: 바로 보관하고, 반영했거나 바뀐 것이 없는 별도 사본은 자동 보관과 같은 규칙으로 지운다.
@@ -1240,7 +1267,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   // 포트 충돌로 시작하지 못한 두 번째 서버가 실행 중 작업의 저장 파일을 바꾸지 않게 한다.
   server.once('listening', () => {
     try {
-      for (const task of tasks) if (task.auto && !task.auto.tier) judge(task, task.auto.pick || 'model');
+      for (const task of tasks) if (task.auto && !task.auto.tier) assign(task, task.auto.pick || 'model');
       sampleSystem(); archiveIdle(); save(); drain();
     } catch (error) { server.close(); server.emit('error', error); }
   });
