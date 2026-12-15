@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, renameSync, realpathSync, statSync, statfsSync, rmSync, rmdirSync } from 'node:fs';
 import { tmpdir, cpus, freemem, totalmem, homedir } from 'node:os';
-import { resolve, dirname, join, isAbsolute, relative, sep } from 'node:path';
+import { resolve, dirname, join, isAbsolute, relative, sep, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -597,7 +597,28 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     task.updatedAt = now();
     task.logs = (task.logs || '') + '\n서버가 다시 시작되었습니다. 기존 결과를 확인한 뒤 재개하세요.\n';
   }
-  const touch = task => { task.updatedAt = now(); save(); };
+  const touch = task => { task.updatedAt = now(); save(); quackSync(task); };
+  // 일반 작업마다 꽥 이슈를 하나 만들고 작업 상태(대기 todo · 진행 doing · 완료 done)를 따라 옮긴다.
+  // 요청에 적힌 기존 QK 이슈는 참고로만 링크하고 고치지 않는다. 꽥이 꺼져 있으면 로그만 남기고 다음 상태 변화에 다시 시도한다.
+  const quackBusy = new Set();
+  const quackCall = (path, method, data) => fetch(`${quackUrl}/api/${path}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(data), signal: AbortSignal.timeout(3000), redirect: 'error' })
+    .then(async res => { if (!res.ok) throw Error(`HTTP ${res.status}`); return res.json(); });
+  function quackSync(task) {
+    const q = task.quack, status = task.status === 'completed' ? 'done' : task.status === 'queued' ? 'todo' : 'doing';
+    if (!q || q.status === status && q.title === task.title || quackBusy.has(task.id)) return;
+    quackBusy.add(task.id);
+    const refs = [...new Set(task.request.match(/\bQK-\d{1,9}\b/gi) || [])].join(', ');
+    const call = q.id ? quackCall(`items/${q.id}`, 'PATCH', { status, title: task.title })
+      : quackCall('items', 'POST', { kind: 'issue', title: task.title, body: task.request, agentBody: `## 완료 기준\n${task.criteria}${refs ? `\n## 관련\n${refs}` : ''}\n\n작업실 작업 ${task.id}`, status, project: basename(task.project).toLowerCase().replace(/[^\p{L}\p{N}._-]+/gu, '-').slice(0, 50) });
+    call.then(item => {
+      const created = !q.id;
+      Object.assign(q, { id: item.id, status, title: task.title });
+      if (created) log(task, `꽥 QK-${item.id} 이슈를 만들었습니다.\n`); else save();
+    }, error => {
+      Object.assign(q, { status, title: task.title });
+      log(task, `${q.id ? `꽥 QK-${q.id} 상태를 맞추지` : '꽥 이슈를 만들지'} 못했습니다: ${error.message}\n`);
+    }).finally(() => { quackBusy.delete(task.id); quackSync(task); });
+  }
   const log = (task, text) => { task.logs = (task.logs + text).slice(-MAX_LOG); touch(task); };
   // 요청에 꽥 이슈 번호(QK-123)가 있으면 로컬 꽥에서 원문을 읽어 워커 입력에 붙인다. 못 읽으면 로그만 남기고 건너뛴다.
   async function quackInput(task, text) {
@@ -1266,9 +1287,10 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         if (!design && data.isolate === true) task.isolate = true;
         // 이름·완료 조건 다듬기는 판단 AI가 할 때만 한다. 모델을 직접 고른 한 줄 지시는 요청 첫 줄을 이름으로 쓴다.
         if (quick && data.auto === true) task.quick = true;
+        if (!design && quackUrl) task.quack = {};
         tasks.unshift(task);
         if (data.auto === true) assign(task, autoWorker ? 'worker' : 'model');
-        save(); return json(res, 201, task);
+        touch(task); return json(res, 201, task);
       }
       if (url.pathname === '/api/system' && req.method === 'GET') {
         let worktrees = 0;
@@ -1384,8 +1406,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const address = `http://127.0.0.1:${Number(process.env.AGENT_DESK_PORT || 8766)}`;
   const open = () => {
     if (!process.argv.includes('--open')) return;
-    if (process.platform !== 'win32') { console.log(`브라우저에서 ${address}에 접속하세요.`); return; }
-    spawn('rundll32.exe', ['url.dll,FileProtocolHandler', address], { windowsHide: true, stdio: 'ignore' })
+    if (!['win32', 'darwin'].includes(process.platform)) { console.log(`브라우저에서 ${address}에 접속하세요.`); return; }
+    (process.platform === 'darwin' ? spawn('open', [address], { stdio: 'ignore' }) : spawn('rundll32.exe', ['url.dll,FileProtocolHandler', address], { windowsHide: true, stdio: 'ignore' }))
       .on('error', () => console.error(`브라우저를 열지 못했습니다. ${address}에 직접 접속하세요.`));
   };
   server.on('error', async error => {

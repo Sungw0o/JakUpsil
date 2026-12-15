@@ -60,15 +60,17 @@ npm --prefix desktop ci
 npm --prefix desktop start
 ```
 
-데스크톱 앱은 `127.0.0.1:8769`에서 서버를 띄우고, 작업 기록은 사용자 데이터 폴더(Windows는 `%APPDATA%\작업실\tasks`)에 둔다. 브라우저로만 쓰려면 루트에서 `npm start`를 실행한 뒤 `http://127.0.0.1:8766`을 연다. 이때 기록은 저장소의 `data/`에 쌓인다. 설치 상태와 CLI 로그인은 `npm run doctor`로 점검한다.
+데스크톱 앱은 `127.0.0.1:8769`에서 서버를 띄우고, 작업 기록은 사용자 데이터 폴더(Windows는 `%APPDATA%\작업실\tasks`, macOS는 `~/Library/Application Support/작업실/tasks`)에 둔다. 브라우저로만 쓰려면 루트에서 `npm start`를 실행한 뒤 `http://127.0.0.1:8766`을 연다. 이때 기록은 저장소의 `data/`에 쌓인다. 설치 상태와 CLI 로그인은 `npm run doctor`로 점검한다.
 
-데스크톱 앱을 묶으려면 루트에서 `npm --prefix desktop run package -- win32 x64`를 실행한다. macOS는 마지막 인자를 `darwin arm64` 또는 `darwin x64`로 바꾼다. 결과 위치는 `desktop/dist`다.
+데스크톱 앱을 묶으려면 루트에서 `npm --prefix desktop run package -- win32 x64`를 실행한다. macOS는 마지막 인자를 `darwin arm64`(Apple 실리콘) 또는 `darwin x64`로 바꾸고, 앱 묶음의 심볼릭 링크와 실행 권한이 보존되도록 맥에서 직접 묶는다. 결과 위치는 `desktop/dist`다. 서명하지 않은 앱이라 처음 열 때는 Finder에서 우클릭 → 열기를 쓴다. Finder로 연 앱도 로그인 셸의 PATH를 읽어 nvm·Homebrew로 설치한 node와 CLI를 찾는다.
+
+로컬 꽥(`http://localhost:8765`, `AGENT_DESK_QUACK_URL`로 변경)이 켜져 있으면 일반 작업마다 꽥 이슈를 하나 만들고 작업 상태에 따라 todo → doing → done으로 옮긴다. 이슈의 프로젝트는 작업 폴더 이름이다. 요청에 적은 기존 `QK-번호` 이슈는 원문만 읽어 참고하고 고치지 않는다. 꽥이 꺼져 있으면 작업 로그에 남기고 다음 상태 변화 때 다시 시도한다.
 
 ## 검증
 
 `npm run benchmark:models`는 현재 CLI에서 선택 가능한 보통 난이도 모델을 워커마다 하나씩 골라, 같은 JavaScript 구현 과제를 별도 임시 Git 폴더에서 실행한다. 워커가 끝난 뒤 실행 실패, 변경 없음, 채점 실패, 검증 항목별 결과를 구분하고 `output/model-benchmarks/results.jsonl`에 보관한다. `npm run benchmark:models -- --repeat 3`으로 같은 과제를 세 번 비교할 수 있다. 기존 CLI 로그인과 사용량을 사용하며 결과는 자동 배정 이력에 섞이지 않는다.
 
-- `npm test`(72개)는 FIFO, 워크트리 병렬 실행, 작업 재개, HTTP 접근 제한, 터미널 재연결, 자동 배정의 단계 상향·AI 교체, 요청의 AI 지정, 사용량 한도 인수인계, 금지 모델 제외, 모든 권한 승인의 작업 폴더 제한, 보고 마크다운의 HTML 차단을 확인한다.
+- `npm test`(78개)는 FIFO, 워크트리 병렬 실행, 작업 재개, HTTP 접근 제한, 터미널 재연결, 자동 배정의 단계 상향·AI 교체, 요청의 AI 지정, 사용량 한도 인수인계, 금지 모델 제외, 모든 권한 승인의 작업 폴더 제한, 보고 마크다운의 HTML 차단을 확인한다.
 - 2026-12-10에 실제 CLI로 Codex·Antigravity의 조사 작업과 화면 확인 작업을 하나씩 돌려, 웹 검색과 작업실 브라우저 도구를 쓰고 형식대로 보고하는 것을 확인했다.
 - Windows 데스크톱에서 2개 터미널을 분할한 뒤 창을 닫고 다시 열어, 같은 셸의 변수와 이전 출력이 이어지는 것을 확인했다.
 - Windows에서 시스템 OpenSSH 실행과 연결 오류 표시를 확인했다. 실제 원격 로그인과 macOS 앱 실행은 아직 확인하지 않았다.

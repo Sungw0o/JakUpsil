@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, globalShortcut, nativeImage, session, shell } from 'electron';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -14,6 +14,7 @@ if (smoke) app.setPath('userData',join(app.getPath('temp'),`workbench-smoke-${pr
 app.setName('작업실');
 app.enableSandbox();
 app.setAppUserModelId('local.workbench.desktop');
+if(process.platform==='darwin')process.env.PATH=[loginPath(),process.env.PATH,'/opt/homebrew/bin','/usr/local/bin'].filter(Boolean).join(delimiter);
 
 let backend, window, address, terminalKey;
 const windows = new Map();
@@ -52,6 +53,13 @@ function startSmokeBackend(env) {
     backend.once('error',error=>{clearTimeout(timer);reject(error);});
     backend.once('exit',()=>{clearTimeout(timer);reject(Error('로컬 서버를 시작하지 못했습니다. Node와 8769 포트를 확인하세요.'));});
   });
+}
+
+// macOS에서 Finder로 연 앱은 셸 설정의 PATH(nvm·Homebrew·~/.local/bin)를 못 받는다. 로그인 셸에 한 번 물어 node·codex·claude를 찾게 한다.
+function loginPath(){
+  if(process.platform!=='darwin')return '';
+  try{return execFileSync(process.env.SHELL||'/bin/zsh',['-ilc','printf %s "$PATH"'],{encoding:'utf8',timeout:5000,stdio:['ignore','pipe','ignore']}).trim();}
+  catch{return '';}
 }
 
 async function startBackend() {
@@ -124,8 +132,9 @@ async function startTools(){
   if(!down.length)return;
   if(await exitCode('docker',['info'],down[0].dir)!==0){
     const docker=join(process.env.ProgramFiles||'C:\\Program Files','Docker','Docker','Docker Desktop.exe');
-    if(process.platform!=='win32' || !existsSync(docker))return;
-    spawn(docker,[],{detached:true,stdio:'ignore'}).on('error',()=>{}).unref();
+    if(process.platform==='darwin')spawn('open',['-a','Docker'],{detached:true,stdio:'ignore'}).on('error',()=>{}).unref();
+    else if(process.platform==='win32' && existsSync(docker))spawn(docker,[],{detached:true,stdio:'ignore'}).on('error',()=>{}).unref();
+    else return;
     for(let i=0;i<120 && await exitCode('docker',['info'],down[0].dir)!==0;i++)await delay(2000);
   }
   for(const s of down)await exitCode('docker',['compose','up','-d'],s.dir,s.env);

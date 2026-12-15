@@ -83,7 +83,7 @@ async function fixture(t, mode = 'success', options = {}) {
     else emit({event:'result',result:{status:'SUCCESS',response:'Antigravity report'}});
   `);
   const limits = { cpu: 101, memory: 101, minFreeGb: 0, ...options.limits };
-  const server = createDesk({ dataDir, codexHome: join(root, 'codex'), workerCommand: () => [process.execPath, (mode === 'session' || mode === 'codex-args') ? [worker,'exec','-'] : [worker,'-']], agyCommand: () => [process.execPath, [agy]], clCommand: () => [process.execPath, [agy,'claude']], timeoutMs: mode === 'timeout' ? 30 : 5000, ...options, limits }); // 테스트는 실제 PC 부하로 실행이 보류되지 않게 한다.
+  const server = createDesk({ dataDir, codexHome: join(root, 'codex'), workerCommand: () => [process.execPath, (mode === 'session' || mode === 'codex-args') ? [worker,'exec','-'] : [worker,'-']], agyCommand: () => [process.execPath, [agy]], clCommand: () => [process.execPath, [agy,'claude']], timeoutMs: mode === 'timeout' ? 30 : 5000, quackUrl: '', ...options, limits }); // 테스트는 실제 PC 부하로 실행이 보류되지 않게 한다.
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(async () => {
     const tasks=(await api('tasks')).data;
@@ -397,6 +397,27 @@ test('요청에 꽥 이슈 번호가 있으면 원문을 워커 입력에 붙이
   assert.doesNotMatch(prompt, /QK-8\]/);
   assert.match(done.logs, /꽥 QK-7 원문을 입력에 붙였습니다/);
   assert.match(done.logs, /꽥 QK-8을 읽지 못해 건너뜁니다: HTTP 404/);
+});
+test('일반 작업은 꽥 이슈를 만들고 완료까지 상태를 옮기며, 요청의 기존 이슈는 고치지 않는다', async t => {
+  const calls=[];
+  const quack=(await import('node:http')).createServer((req,res)=>{
+    let text='';req.on('data',d=>text+=d).on('end',()=>{
+      calls.push({method:req.method,url:req.url,data:text?JSON.parse(text):null});
+      res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({id:42}));
+    });
+  }).listen(0,'127.0.0.1');
+  await once(quack,'listening');t.after(()=>quack.close());
+  const f=await fixture(t,'success',{quackUrl:`http://127.0.0.1:${quack.address().port}`});
+  const task=await f.create({request:'QK-7 참고해서 샘플 수정'});
+  await f.api(`tasks/${task.id}/run`,{});await f.wait(task.id);
+  let saved;
+  for(let i=0;i<100;i++){saved=(await f.api('tasks')).data.find(item=>item.id===task.id);if(saved.quack?.status==='done')break;await delay(20);}
+  const post=calls.find(call=>call.method==='POST');
+  assert.equal(post.url,'/api/items');assert.equal(post.data.kind,'issue');assert.equal(post.data.status,'todo');
+  assert.equal(post.data.project,'project');assert.match(post.data.agentBody,/QK-7/);
+  assert.deepEqual(calls.filter(call=>call.method==='PATCH').map(call=>[call.url,call.data.status]).at(-1),['/api/items/42','done']);
+  assert.ok(calls.every(call=>!call.url.startsWith('/api/items/7')||call.method==='GET'));
+  assert.equal(saved.quack.id,42);assert.match(saved.logs,/꽥 QK-42 이슈를 만들었습니다/);
 });
 test('레퍼런스 조사를 맡은 Claude 워커만 웹 검색을 허용받는다', async t => {
   const f=await fixture(t,'success',{difficulty:async()=>({kind:'research',tier:'heavy',reason:'조사'})});
