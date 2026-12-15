@@ -1098,7 +1098,7 @@ $('sidebarCollapseBtn').onclick=()=>matchMedia('(max-width: 760px)').matches?clo
 $('sidebarExpandBtn').onclick=toggleSidebar;
 $('sidebarBackdrop').onclick=closeMobileNav;
 
-let settingsDraft = null, archiveDays = 7;
+let settingsDraft = null, archiveDays = 7, purgeDays = 30;
 // 접힘 상태는 data-fold 이름별로 저장해 다시 열어도 그대로 둔다.
 let foldState={};try{foldState=JSON.parse(localStorage.getItem('agent-desk.folds'))||{}}catch{}
 const isOpen=(name,initial=false)=>foldState[name]??initial;
@@ -1559,7 +1559,8 @@ function render(){
     const time=taskTimeInfo(t);
     return `<button type="button" class="task" data-id="${esc(t.id)}" data-status="${esc(t.status)}" aria-current="${t.id===selected}"><span class="task-page-icon" aria-hidden="true">${pageDocIcon}<span class="task-page-dot"></span></span><span class="task-top"><span class="task-title">${esc(t.title)}</span><span class="task-time" data-since="${esc(time.since)}" data-live="${time.live?'1':'0'}" data-prefix="${esc(time.prefix)}">${esc(time.text)}</span></span><span class="task-meta"><span class="task-worker">${esc(labels[t.status]||t.status)} · ${esc(workerName(t))}</span><span class="task-folder" title="${esc(t.project)}">${esc(folder(t.project))}</span></span></button>`;
   };
-  $('tasks').innerHTML=groups.length?groups.map(g=>`<section class="task-group" data-group="${g.key}" aria-label="${esc(g.label)}"><h3 class="group-heading"><span class="group-icon" aria-hidden="true"></span><span>${esc(g.label)}</span><span class="group-count">${g.items.length}</span></h3>${g.items.map(taskCard).join('')}</section>`).join(''):`<p class="list-empty">${filter==='archived'?'보관된 페이지가 없습니다':tasks.length?'검색·필터 결과가 없습니다':'아직 만든 작업 페이지가 없습니다'}</p>`;
+  const purgeNote=filter==='archived'&&purgeDays>0?`<p class="list-empty">보관한 지 ${purgeDays}일이 지나면 영구 삭제됩니다. 다시 실행하면 보관에서 빠집니다.</p>`:'';
+  $('tasks').innerHTML=purgeNote+(groups.length?groups.map(g=>`<section class="task-group" data-group="${g.key}" aria-label="${esc(g.label)}"><h3 class="group-heading"><span class="group-icon" aria-hidden="true"></span><span>${esc(g.label)}</span><span class="group-count">${g.items.length}</span></h3>${g.items.map(taskCard).join('')}</section>`).join(''):`<p class="list-empty">${filter==='archived'?'보관된 페이지가 없습니다':tasks.length?'검색·필터 결과가 없습니다':'아직 만든 작업 페이지가 없습니다'}</p>`);
   const t=tasks.find(t=>t.id===selected);
   syncBreadcrumb(t);
   syncComposer(t);
@@ -1595,7 +1596,7 @@ function render(){
     <aside class="page-toggles" aria-label="작업 기록과 설정">
       <details class="fold" ${foldAttr('files',false)}><summary><span class="section-label">바뀐 파일</span><span class="toggle-count">${t.files.length}개</span></summary><div class="toggle-body">${fileTree(t)}${t.runs.length?'<div class="label-row"><small class="muted">파일을 누르면 Git diff를 엽니다.</small><details class="hint"><summary aria-label="설명 보기">?</summary><p>마지막 실행이 끝난 시점에 바뀐 파일 목록입니다. 실행 전부터 있던 변경도 포함합니다.</p></details></div>':''}</div></details>
       <details class="fold run-details" ${foldAttr('runlog',false)}><summary><span class="section-label">로그 · 진행 요약</span></summary><div class="toggle-body"><div class="tabs" role="tablist" aria-label="작업 기록"><button type="button" role="tab" id="tabLogs" data-tab="logs" aria-controls="output" aria-selected="${tab==='logs'}" tabindex="${tab==='logs'?0:-1}">실행 기록</button><button type="button" role="tab" id="tabContext" data-tab="context" aria-controls="output" aria-selected="${tab==='context'}" tabindex="${tab==='context'?0:-1}">진행 요약</button></div>${tab==='logs'?`<div id="output" class="log log-pre" role="tabpanel" aria-labelledby="tabLogs" tabindex="0">${renderLogHtml(t.logs||'실행 기록 없음',t.id)}</div>`:`<div id="output" class="md" role="tabpanel" aria-labelledby="tabContext" tabindex="0">${md(t.context||'진행 요약 없음')}</div>`}</div></details>
-      <details class="fold" ${foldAttr('history',false)}><summary><span class="section-label">실행 이력</span><span class="toggle-count">${t.runs.length}회</span></summary><div class="toggle-body">${t.runs.length?`<div class="run-history-list">${t.runs.slice().reverse().map(r=>`<div class="run-history-item"><strong>#${r.number}</strong> · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}${r.worker?` · ${workerNames[r.worker]||esc(r.worker)}`:''}<br><span class="muted">AI ${r.workerExit===null?'진행 중':r.workerExit===0?'종료':'실패'}${r.model?` · ${esc(r.model)}${r.effort?` (${esc(effortLabel[r.effort]||r.effort)})`:''}`:''} · 확인 ${r.checkExit===null?'안 함':r.checkExit===0?'통과':'실패'}${r.healthResult?` · 헬스 ${r.healthResult==='passed'?'통과':'실패'}`:''}${r.resume?` · ${r.resume==='session'?'이어서 실행':'진행 요약으로 새로 시작'}`:''}${r.usage?`<br>토큰 · ${tokens(r.usage)}`:''}</span></div>`).join('')}</div>`:'<p class="muted">실행 이력 없음</p>'}</div></details>
+      <details class="fold" ${foldAttr('history',false)}><summary><span class="section-label">실행 이력</span><span class="toggle-count">${t.runs.length}회</span></summary><div class="toggle-body">${t.runs.length?`<div class="run-history-list">${t.runs.slice().reverse().map(r=>`<div class="run-history-item"><strong>#${r.number}</strong> · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}${r.worker?` · ${workerNames[r.worker]||esc(r.worker)}`:''}<br><span class="muted">AI ${r.workerExit===null?'진행 중':r.workerExit===0?'종료':'실패'}${r.model?` · ${esc(r.model)}${r.effort?` (${esc(effortLabel[r.effort]||r.effort)})`:''}`:''} · 확인 ${r.checkExit===null?'안 함':r.checkExit===0?'통과':'실패'}${r.healthResult?` · 헬스 ${r.healthResult==='passed'?'통과':'실패'}`:''}${r.resume?` · ${r.resume==='session'?'이어서 실행':'진행 요약으로 새로 시작'}`:''}${r.reverted?' · 변경 되돌림':''}${r.usage?`<br>토큰 · ${tokens(r.usage)}`:''}</span></div>`).join('')}</div>`:'<p class="muted">실행 이력 없음</p>'}</div></details>
       ${active(t)||t.status==='scheduled'?'':`<details class="fold" ${foldAttr('settings',false)}><summary><span class="section-label">AI · 모델 바꾸기</span><span class="toggle-count">${esc(workerName(t))}</span></summary><div class="toggle-body"><form id="taskSettings" class="task-settings"><label for="taskSettingsWorker">AI</label><select id="taskSettingsWorker">${t.design?'':'<option value="auto">자동 · 작업에 맞는 AI 선택</option>'}${Object.entries(workerNames).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select><label for="taskSettingsModel">모델 · 추론 강도</label><select id="taskSettingsModel"></select><div class="label-row"><button type="submit">설정 저장</button><details class="hint"><summary aria-label="설명 보기">?</summary><p>AI를 바꾸면 다음 실행은 지금까지 진행 요약을 넘겨 새로 시작합니다.</p></details></div></form></div></details>`}
     </aside>
   </div></div>`;
@@ -1626,6 +1627,19 @@ function render(){
       catch(e){toast(e.message);applyButton.disabled=false}
     };
     $('detail').querySelector('.actions').prepend(applyButton);
+  }
+  // 원본 폴더를 바로 고친 실행은 실행 전 상태로 되돌릴 수 있다. 여러 번 누르면 최근 실행부터 하나씩 되돌린다.
+  const undoRun=!active(t)&&t.status!=='scheduled'&&[...t.runs].reverse().find(r=>r.changed&&!r.reverted);
+  if(undoRun){
+    const undoButton=document.createElement('button');
+    undoButton.type='button';undoButton.textContent=t.runs.length>1?`실행 #${undoRun.number} 변경 되돌리기`:'AI 변경 되돌리기';
+    undoButton.onclick=async()=>{
+      if(!confirm(`실행 #${undoRun.number}에서 AI가 바꾼 파일을 실행 전 상태로 되돌릴까요? 실행하는 동안 직접 고친 파일도 함께 되돌아갑니다.`))return;
+      undoButton.disabled=true;
+      try{await api(`tasks/${t.id}/revert`,{});await refresh();toast(`실행 #${undoRun.number} 변경 되돌림`)}
+      catch(e){toast(e.message);undoButton.disabled=false}
+    };
+    $('detail').querySelector('.actions').append(undoButton);
   }
   const tabButtons=[...document.querySelectorAll('[data-tab]')];
   tabButtons.forEach((b,idx)=>{
@@ -1747,7 +1761,7 @@ $('newTask').onclick=startNewTask;
 $('sidebarNewBtn').onclick=()=>{if(location.hash&&location.hash!=='#agents')location.hash='#agents';startNewTask()};
 $('quickSettings').onclick=()=>{openCreate();$('createMore').open=true};
 let diagnosticText='';
-$('guideButton').onclick=()=>{$('guideArchive').textContent=archiveDays>0?`${archiveDays}일 동안 변경이 없는 작업은 보관 필터로 옮겨집니다.`:'자동 보관은 꺼져 있습니다. 보관 필터에서 보관된 작업을 봅니다.';$('guideDialog').showModal();$('guideDialog').querySelector('.guide').scrollTop=0};
+$('guideButton').onclick=()=>{$('guideArchive').textContent=(archiveDays>0?`완료한 작업은 하루, 그 밖의 작업은 ${archiveDays}일 동안 변경이 없으면 보관 필터로 옮겨집니다.`:'자동 보관은 꺼져 있습니다. 보관 필터에서 보관된 작업을 봅니다.')+(purgeDays>0?` 보관한 지 ${purgeDays}일이 지나면 기록·첨부·되돌리기 기록까지 영구 삭제합니다.`:'');$('guideDialog').showModal();$('guideDialog').querySelector('.guide').scrollTop=0};
 $('diagnoseButton').onclick=async()=>{const button=$('diagnoseButton');button.disabled=true;diagnosticText='';$('copyDiagnostic').disabled=true;$('diagnosticOutput').textContent='CLI 설치와 Codex 로그인 확인 중…';$('diagnosticDialog').showModal();renderSystem();try{const data=await api('diagnostics',{});diagnosticText=data.markdown;$('diagnosticOutput').textContent=diagnosticText;$('copyDiagnostic').disabled=false}catch(e){$('diagnosticOutput').textContent=e.message+'\n서버에 접속할 수 없다면 agent-desk/check.bat을 실행하세요.'}finally{button.disabled=false}};
 $('closeDiagnostic').onclick=()=>$('diagnosticDialog').close();
 $('copyDiagnostic').onclick=async()=>{try{await navigator.clipboard.writeText(diagnosticText);toast('점검 결과 복사 완료')}catch{toast('자동 복사 실패. 점검 결과를 선택해 복사하세요.')}};
@@ -2196,7 +2210,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='/'){e.preventDefault();if(sidebarCollapsed)applySidebar(false);$('search').focus()}
 });
 let defaultProject='';
-api('health').then(h=>{if(Number.isFinite(h.archiveDays))archiveDays=h.archiveDays;defaultProject=h.defaultProject||'';syncQuickProjects()}).catch(()=>{});
+api('health').then(h=>{if(Number.isFinite(h.archiveDays))archiveDays=h.archiveDays;if(Number.isFinite(h.purgeDays))purgeDays=h.purgeDays;defaultProject=h.defaultProject||'';syncQuickProjects()}).catch(()=>{});
 // 한 줄 지시의 프로젝트 후보: 마지막으로 쓴 폴더, 등록된 작업의 폴더, 기본 폴더.
 function syncQuickProjects(){
   let last='';try{last=localStorage.getItem('agent-desk.project')||''}catch{}

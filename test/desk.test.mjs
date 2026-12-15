@@ -647,6 +647,46 @@ test('동시 실행 거부 및 프로세스 중단', async t => {
   assert.equal((await f.api(`tasks/${first.id}/stop`,{})).status,202);
   const stopped=await f.wait(first.id);assert.equal(stopped.status,'stopped');assert.ok(stopped.context);
 });
+test('원본 폴더 실행은 AI 변경만 되돌리고, 그 뒤 같은 곳이 바뀌었으면 거절한다', async t => {
+  const f=await fixture(t,'first-run');
+  writeFileSync(join(f.project,'mine.txt'),'내 변경\n'); // 실행 전부터 있던 사용자 변경은 남아야 한다.
+  const staged=()=>spawnSync('git',['-C',f.project,'ls-files','-s'],{encoding:'utf8',windowsHide:true}).stdout,index=staged();
+  const task=await f.create({check:''});
+  await f.api(`tasks/${task.id}/run`,{});const done=await f.wait(task.id);
+  const run=done.runs.at(-1);assert.ok(run.before&&run.after);assert.equal(run.changed,true);
+  assert.equal(readFileSync(join(f.project,'sample.txt'),'utf8'),'after\n');
+  writeFileSync(join(f.project,'sample.txt'),'사용자가 또 고침\n');
+  assert.equal((await f.api(`tasks/${task.id}/revert`,{})).status,409);
+  assert.ok(existsSync(join(f.project,'FIRST_RUN.md')),'거절하면 아무것도 바꾸지 않는다');
+  writeFileSync(join(f.project,'sample.txt'),'after\n');
+  const reverted=await f.api(`tasks/${task.id}/revert`,{});
+  assert.equal(reverted.status,200);assert.ok(reverted.data.runs.at(-1).reverted);
+  assert.equal(readFileSync(join(f.project,'sample.txt'),'utf8'),'before\n');
+  assert.ok(!existsSync(join(f.project,'FIRST_RUN.md')));
+  assert.ok(!existsSync(join(f.project,'received.txt')));
+  assert.equal(readFileSync(join(f.project,'mine.txt'),'utf8'),'내 변경\n');
+  assert.equal(staged(),index,'사용자 스테이징은 그대로');
+  assert.equal((await f.api(`tasks/${task.id}/revert`,{})).status,409);
+});
+test('보관한 지 30일 지난 작업은 첨부·스냅샷까지 지우고 자동 배정 결과만 남긴다', async t => {
+  const f=await fixture(t);
+  const txt='data:text/plain;base64,'+Buffer.from('메모').toString('base64');
+  const [old,recent]=[await f.create({check:'',attachments:[{name:'a.txt',data:txt}]}),await f.create({check:''})];
+  await f.api(`tasks/${old.id}/run`,{});await f.wait(old.id);
+  for(const task of [old,recent])assert.equal((await f.api(`tasks/${task.id}`,{archived:true},{},'PATCH')).status,200);
+  const refs=()=>spawnSync('git',['-C',f.project,'for-each-ref','refs/agent-desk/'],{encoding:'utf8',windowsHide:true}).stdout;
+  assert.match(refs(),new RegExp(old.id));
+  const path=join(f.dataDir,'tasks.json'),saved=JSON.parse(readFileSync(path,'utf8')),row=saved.find(task=>task.id===old.id);
+  row.archivedAt=new Date(Date.now()-31*86_400_000).toISOString();Object.assign(row.runs[0],{kind:'docs',outcome:'pass'});
+  const file=row.attachments[0].path;assert.ok(existsSync(file));
+  writeFileSync(path,JSON.stringify(saved));
+  const restarted=createDesk({dataDir:f.dataDir,quackUrl:''});restarted.listen(0,'127.0.0.1');await once(restarted,'listening');restarted.close();
+  const left=JSON.parse(readFileSync(path,'utf8'));
+  assert.deepEqual(left.map(task=>task.id),[recent.id]);
+  assert.ok(!existsSync(file));assert.doesNotMatch(refs(),new RegExp(old.id));
+  const learned=JSON.parse(readFileSync(join(f.dataDir,'learned.json'),'utf8'));
+  assert.deepEqual(learned,[{id:old.id,project:old.project,runs:[{kind:'docs',worker:'codex',outcome:'pass'}]}]);
+});
 test('다른 폴더의 작업은 동시에 실행한다', async t => {
   const f=await fixture(t,'wait');const other=join(f.root,'other');mkdirSync(other);
   assert.equal(spawnSync('git',['init',other],{windowsHide:true}).status,0);
