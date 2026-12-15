@@ -27,14 +27,15 @@ const MAX_ATTACHMENTS = 4;
 const MAX_ATTACHMENT_BYTES = 900_000;
 const sessionId = value => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value) ? value : '';
 const tokenCount = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
-const imageData = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=\r\n]+)$/i;
-export function decodeImageAttachment(value) {
-  if (typeof value !== 'string') throw fail(400, '이미지 첨부 형식을 확인하세요.');
-  const match = value.match(imageData);
-  if (!match) throw fail(400, 'PNG, JPEG, WebP, GIF 이미지만 첨부할 수 있습니다.');
+const attachmentData = /^data:([\w.+-]+\/[\w.+-]+)?;base64,([A-Za-z0-9+/=\r\n]*)$/i;
+// 첨부 파일은 형식을 가리지 않는다. 저장 이름은 무작위로 짓고 확장자만 원래 이름에서 영숫자로 가져온다.
+export function decodeAttachment(value) {
+  const match = typeof value === 'string' && value.match(attachmentData);
+  if (!match) throw fail(400, '첨부 파일 형식을 읽지 못했습니다. 다시 첨부하세요.');
   const buffer = Buffer.from(match[2], 'base64');
-  if (!buffer.length || buffer.length > MAX_ATTACHMENT_BYTES) throw fail(413, '이미지 한 장은 900KB 이하로 첨부하세요.');
-  return { type: match[1].toLowerCase(), buffer };
+  if (!buffer.length) throw fail(400, '빈 파일은 첨부할 수 없습니다.');
+  if (buffer.length > MAX_ATTACHMENT_BYTES) throw fail(413, '파일 하나는 900KB 이하로 첨부하세요.');
+  return { type: (match[1] || 'application/octet-stream').toLowerCase(), buffer };
 }
 // 워커가 읽은 스킬 이름: ~/.codex/skills/<이름>/SKILL.md 같은 경로에서 폴더 이름을 뽑는다. Codex는 스킬을 셸로 읽고, Claude Code는 Skill 도구나 Read로 연다.
 export const skillsIn = text => [...String(text).matchAll(/[\\/]([\w.:-]+)[\\/]SKILL\.md\b/gi)].map(match => match[1]);
@@ -259,23 +260,62 @@ function notionUrl(value) {
 
 // Codex는 세션 파일(sessions/YYYY/MM/DD/rollout-…-<thread id>.jsonl)의 token_count 이벤트에 마지막 요청의 입력 토큰과 모델 컨텍스트 창을 남긴다.
 // ponytail: 날짜 폴더를 최신순으로 훑는다. 세션이 수천 개로 쌓이면 실행 시작 날짜 폴더만 본다.
-export function codexContext(home, threadId) {
+function codexSessionFile(home, threadId) {
   const root = join(home, 'sessions'), newest = dir => readdirSync(dir).sort().reverse();
   try {
     for (const year of newest(root)) for (const month of newest(join(root, year))) for (const day of newest(join(root, year, month))) {
       const name = readdirSync(join(root, year, month, day)).find(file => file.endsWith(`-${threadId}.jsonl`));
-      if (!name) continue;
-      const lines = readFileSync(join(root, year, month, day, name), 'utf8').split('\n');
-      for (let index = lines.length - 1; index >= 0; index--) {
-        if (!lines[index].includes('"token_count"')) continue;
-        const info = JSON.parse(lines[index]).payload?.info;
-        const context = tokenCount(info?.last_token_usage?.input_tokens), contextWindow = tokenCount(info?.model_context_window);
-        if (context && contextWindow) return { context, contextWindow };
-      }
-      return {};
+      if (name) return join(root, year, month, day, name);
+    }
+  } catch {}
+  return '';
+}
+export function codexContext(home, threadId) {
+  try {
+    const lines = readFileSync(codexSessionFile(home, threadId), 'utf8').split('\n');
+    for (let index = lines.length - 1; index >= 0; index--) {
+      if (!lines[index].includes('"token_count"')) continue;
+      const info = JSON.parse(lines[index]).payload?.info;
+      const context = tokenCount(info?.last_token_usage?.input_tokens), contextWindow = tokenCount(info?.model_context_window);
+      if (context && contextWindow) return { context, contextWindow };
     }
   } catch {}
   return {};
+}
+// Codex는 항목별 내역을 주지 않는다. 세션 파일에 실제로 들어간 각 부분의 크기를 재고, 마지막 요청의 실제 입력 토큰에 비례해 나눈다.
+// 압축(compacted)이 있었으면 그 뒤 기록만 센다(압축 요약은 '압축된 대화 요약'으로).
+export function codexContextBreakdown(text) {
+  const lines = String(text).split('\n').flatMap(line => { try { return [JSON.parse(line)]; } catch { return []; } });
+  const usage = lines.findLast(line => line.payload?.type === 'token_count' && line.payload.info?.last_token_usage)?.payload.info;
+  const total = tokenCount(usage?.last_token_usage?.input_tokens), window = tokenCount(usage?.model_context_window);
+  if (!total || !window) return null;
+  const size = value => Buffer.byteLength(JSON.stringify(value ?? ''));
+  const bytes = new Map(), add = (name, value) => bytes.set(name, (bytes.get(name) || 0) + size(value));
+  add('시스템 프롬프트', lines.find(line => line.type === 'session_meta')?.payload?.base_instructions);
+  const lastCompact = lines.findLastIndex(line => line.type === 'compacted');
+  if (lastCompact >= 0) add('압축된 대화 요약', lines[lastCompact].payload);
+  const world = lines.findLast(line => line.type === 'world_state' && line.payload?.full)?.payload;
+  if (world) add('저장소 지침·작업 환경', world);
+  for (const { type, payload } of lines.slice(lastCompact + 1)) {
+    if (type !== 'response_item') continue;
+    if (payload.type === 'additional_tools') add('도구 정의', payload.tools);
+    else if (payload.type === 'message') add({ developer: '개발자 지시', user: '보낸 지시', assistant: 'AI 응답' }[payload.role] || 'AI 응답', payload.content);
+    else if (payload.type === 'reasoning') add('AI 추론', payload);
+    else add('도구 호출·결과', payload);
+  }
+  const all = [...bytes.values()].reduce((sum, value) => sum + value, 0) || 1;
+  return { total, window, categories: [...bytes].filter(([, value]) => value).map(([name, value]) => ({ name, tokens: Math.round(total * value / all) })) };
+}
+// Claude Code의 /context 결과(마크다운 표)를 읽는다. 지연 로드 항목은 사용량에 들지 않아 따로 표시한다.
+const claudeCategoryNames = { 'System prompt': '시스템 프롬프트', 'System tools': '시스템 도구', 'MCP tools': 'MCP 도구', 'Custom agents': '커스텀 에이전트', 'Memory files': '메모리 파일', 'Skills': 'Skills', 'Messages': '메시지', 'Free space': '여유 공간', 'Autocompact buffer': '자동 압축 버퍼' };
+const claudeTokens = text => { const match = String(text).trim().match(/^([\d.,]+)\s*([kKmM]?)$/); return match ? Math.round(Number(match[1].replace(/,/g, '')) * ({ k: 1e3, m: 1e6 }[match[2].toLowerCase()] || 1)) : 0; };
+export function parseClaudeContext(markdown) {
+  const head = String(markdown).match(/\*\*Tokens:\*\*\s*([\d.,]+[kKmM]?)\s*\/\s*([\d.,]+[kKmM]?)/);
+  const table = String(markdown).split(/### Estimated usage by category/)[1]?.split(/\n###/)[0];
+  if (!head || !table) return null;
+  const categories = table.split('\n').map(row => row.split('|').map(cell => cell.trim())).filter(cells => cells.length >= 4 && cells[1] && !/^(Category|-+)$/.test(cells[1]))
+    .map(([, name, tokens]) => { const deferred = /\(deferred\)/i.test(name), base = name.replace(/\s*\(deferred\)/i, ''); return { name: `${claudeCategoryNames[base] || base}${deferred ? '(지연 로드)' : ''}`, tokens: claudeTokens(tokens), ...(deferred ? { deferred: true } : {}), ...(/^(Free space|Autocompact buffer)$/.test(base) ? { reserve: true } : {}) }; });
+  return { total: claudeTokens(head[1]), window: claudeTokens(head[2]), categories };
 }
 
 // 실행이 끝날 때마다 남기는 인수인계. 다음 실행 프롬프트와 화면의 인수인계 탭이 함께 쓰므로 마크다운으로 쓴다.
@@ -382,20 +422,21 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   const tasks = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : [];
   if (!Array.isArray(tasks)) throw Error('작업 저장 파일 형식이 올바르지 않습니다.');
   const running = new Map();
+  const contextCache = new Map();
   const designs = createDesignFiles(join(dataDir, 'designs'));
   const saveAttachments = values => {
     if (values === undefined) return [];
-    if (!Array.isArray(values) || values.length > MAX_ATTACHMENTS) throw fail(400, `이미지는 최대 ${MAX_ATTACHMENTS}장까지 첨부할 수 있습니다.`);
+    if (!Array.isArray(values) || values.length > MAX_ATTACHMENTS) throw fail(400, `파일은 ${MAX_ATTACHMENTS}개까지 첨부할 수 있습니다.`);
     return values.map((value, index) => {
-      const { type, buffer } = decodeImageAttachment(value?.data);
-      const extension = type.slice('image/'.length).replace('jpeg', 'jpg');
+      const { type, buffer } = decodeAttachment(value?.data);
+      const extension = String(value?.name || '').match(/\.([a-z0-9]{1,10})$/i)?.[1].toLowerCase() || type.split('/')[1].replace('jpeg', 'jpg').replace(/[^a-z0-9]/g, '').slice(0, 10) || 'bin';
       const path = join(attachmentsDir, `${randomUUID()}.${extension}`);
       writeFileSync(path, buffer, { flag: 'wx' });
-      const name = typeof value?.name === 'string' && value.name.trim() ? value.name.trim().slice(0, 160) : `첨부 이미지 ${index + 1}`;
+      const name = typeof value?.name === 'string' && value.name.trim() ? value.name.trim().slice(0, 160) : `첨부 파일 ${index + 1}`;
       return { name, type, path };
     });
   };
-  const attachmentPrompt = attachments => attachments.length ? `\n첨부 이미지(로컬 파일):\n${attachments.map(item => `- ${item.path}`).join('\n')}\n` : '';
+  const attachmentPrompt = attachments => attachments.length ? `\n첨부 파일(로컬 경로, 필요하면 열어 보세요):\n${attachments.map(item => `- ${item.path}`).join('\n')}\n` : '';
   // 지우지 않고 보관만 한다. 실행 중·대기 중인 작업은 건드리지 않는다.
   // 확인까지 통과한 완료 작업은 하루 뒤, 실패·검토 필요처럼 사람이 볼 일이 남은 작업은 archiveDays 뒤에 보관한다.
   const archiveIdle = () => {
@@ -589,8 +630,10 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   }
   const taskPath = task => task.worktree || task.project;
   const isolated = task => Boolean(task.isolate || task.design);
-  const slotAvailable = task => !hold() && (!running.size ||
-    isolated(task) && running.size < 2 && [...running.values()].every(run => run.isolated));
+  // 같은 원본 폴더를 바로 고치는 작업끼리만 기다린다. 별도 사본 작업과 다른 폴더 작업은 함께 돈다.
+  // ponytail: 동시 실행 상한 2개 고정, 더 필요하면 설정값으로 뺀다.
+  const slotAvailable = task => !hold() && running.size < 2 &&
+    (isolated(task) || [...running.values()].every(run => run.isolated || run.project !== task.project));
   const prepareWorktree = task => {
     if (task.worktree) { projectPath(task.worktree); return; }
     const git = args => spawnSync('git', args, { cwd: task.project, encoding:'utf8', windowsHide:true, timeout:30_000 });
@@ -754,7 +797,14 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       const browserNote = (useBrowser || useCodexBrowser || useAgyBrowser) ? `\nagent_desk_browser 도구로 로컬 주소(localhost·127.0.0.1)의 화면을 열어 결과를 직접 확인할 수 있습니다. 화면 확인은 이 MCP 서버의 browser_navigate·browser_snapshot 도구로 하고, Computer Use·Browser Use 같은 다른 화면 조작 플러그인은 쓰지 마세요. 이미 실행 중인 개발 서버가 없으면 화면을 확인하지 못했다고 보고하세요.${deskPort ? ` 작업실 자신의 화면(포트 ${deskPort})은 일부러 막혀 있습니다.` : ''}` : '';
       const prompt = task.design ? 'Use only the agent_desk_design MCP tools. Call read_design_brief, follow its requirements, then call submit_design_proposal with all seven fields. Do not use shell, access project files, or delegate. Keep the final reply short.' :
         `로컬 개발 작업을 수행하세요. 저장소 지침과 승인 정책을 준수하고 커밋·push·배포는 하지 마세요. ${rules.delegate} 기존 사용자 변경을 보존하세요.\n작업 폴더: ${taskPath(task)}${task.worktree ? `\n이 폴더는 원래 프로젝트(${task.project})의 별도 사본입니다. 파일은 이 작업 폴더 안에서만 고치세요. 요청이나 참고 자료에 원래 프로젝트 경로가 나와도 그 폴더는 읽기만 하고 고치지 마세요.` : ''}\n요청: ${task.request}${attachmentPrompt(task.attachments || [])}\n완료 조건: ${task.criteria}\n노션 원문 링크(본문 자동 조회 없음): ${task.notionUrl || '없음'}${quack}${browserNote}\n${context}${followUp ? `\n추가 지시(완료 조건보다 우선): ${followUp}\n` : ''}\n${rules.report}`;
-      const [command, args] = useAgy ? agyCommand() : useClaude ? clCommand() : workerCommand(taskPath(task), prompt);
+      // 컨텍스트 패널용: 이번 실행에 작업실이 보낸 지시를 항목별 토큰으로 어림한다. 나머지(AI의 시스템 프롬프트·도구·작업 기록)는 화면에서 run.context와의 차이로 보인다.
+      // ponytail: UTF-8 4바이트를 1토큰으로 본 어림값. 정확한 값이 필요하면 각 CLI의 토큰 계산 API를 쓴다.
+      if (!task.design) {
+        const tokens = text => Math.ceil(Buffer.byteLength(String(text)) / 4);
+        const request = tokens(`${task.request}${attachmentPrompt(task.attachments || [])}${task.criteria}${followUp}`), handoff = tokens(context), refs = tokens(`${task.notionUrl || ''}${quack}${browserNote}`);
+        run.prompt = { request, handoff, refs, rules: Math.max(0, tokens(prompt) - request - handoff - refs) };
+      }
+      const [command, args] =useAgy ? agyCommand() : useClaude ? clCommand() : workerCommand(taskPath(task), prompt);
       if (useClaude && !task.design && task.auto?.kind === 'research') args.push('--allowedTools', 'WebSearch', 'WebFetch');
       // Codex 조사 작업은 --search를 exec 앞에 붙여 웹 검색 도구를 활성화한다.
       if (!useAgy && !useClaude && !task.design && task.auto?.kind === 'research') {
@@ -995,7 +1045,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   };
   function start(task, resume, fresh) {
     delete task.dispatch;
-    running.set(task.id,{ isolated:isolated(task), child:null, cancelled:false, timedOut:false });
+    running.set(task.id,{ isolated:isolated(task), project:task.project, child:null, cancelled:false, timedOut:false });
     void execute(task, resume, fresh);
   }
   function drain() {
@@ -1004,7 +1054,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     const waiting=tasks.filter(task=>task.status==='scheduled'&&task.dispatch&&!running.has(task.id))
       .sort((a,b)=>a.dispatch.order-b.dispatch.order);
     for(const task of waiting){
-      if(!slotAvailable(task))return;
+      if(!slotAvailable(task))continue;
       start(task,task.dispatch.resume,task.dispatch.fresh);
     }
   }
@@ -1111,6 +1161,29 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       }
       const handoffMatch = url.pathname.match(/^\/api\/tasks\/([a-f0-9-]+)\/handoff$/);
       if (req.method === 'GET' && handoffMatch) return json(res, 200, { markdown: handoff(get(handoffMatch[1])) });
+      // 컨텍스트 패널의 항목별 내역. Claude Code는 그 세션에 /context를 물어 받고(모델 호출 없음, 세션 기록 안 남김), Codex는 세션 파일에서 어림한다.
+      // 그 밖의 AI나 세션이 없으면 null을 돌려 화면이 작업실 쪽 어림값만 보이게 한다. 같은 실행에 대한 결과는 기억해 두고 다시 묻지 않는다.
+      const contextMatch = url.pathname.match(/^\/api\/tasks\/([a-f0-9-]+)\/context$/);
+      if (req.method === 'GET' && contextMatch) {
+        const task = get(contextMatch[1]), thread = sessionId(task.threadId), key = `${thread}:${task.runs.length}:${task.status}`;
+        if (!thread || task.design) return json(res, 200, { breakdown: null });
+        if (contextCache.get(task.id)?.key === key) return json(res, 200, { breakdown: contextCache.get(task.id).breakdown });
+        let breakdown = null;
+        if (task.worker === 'claude') {
+          const [command, base] = clCommand(), prefix = base.slice(0, Math.max(0, base.findIndex(arg => arg.startsWith('-'))));
+          const out = await new Promise(done => {
+            const child = execFile(command, [...prefix, '--print', '--output-format', 'json', '--no-session-persistence', '--max-turns', '0', '--resume', thread, '/context'],
+              { cwd: taskPath(task), encoding: 'utf8', windowsHide: true, timeout: 30_000, maxBuffer: 2_000_000 }, (error, stdout) => done(error ? '' : stdout));
+            child.stdin?.end();
+          });
+          try { breakdown = parseClaudeContext(JSON.parse(out.trim().split('\n').at(-1)).result); } catch {}
+        } else if (task.worker === 'codex') {
+          try { breakdown = codexContextBreakdown(readFileSync(codexSessionFile(codexHome, thread), 'utf8')); } catch {}
+        }
+        if (breakdown) breakdown.source = task.worker;
+        contextCache.set(task.id, { key, breakdown });
+        return json(res, 200, { breakdown });
+      }
       const diffMatch = url.pathname.match(/^\/api\/tasks\/([a-f0-9-]+)\/diff$/);
       if (req.method === 'GET' && diffMatch) {
         const task = get(diffMatch[1]);
@@ -1268,7 +1341,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         // 끝난 작업에 이어서 지시하면 같은 작업을 재개하면서 그 지시를 워커에게 넘긴다.
         const followUpAttachments = saveAttachments(options.attachments);
         let followUp = typeof options.followUp === 'string' ? options.followUp.trim() : '';
-        if (followUpAttachments.length) followUp += `${followUp ? '\n\n' : ''}첨부 이미지(로컬 파일):\n${followUpAttachments.map(item => `- ${item.path}`).join('\n')}`;
+        if (followUpAttachments.length) followUp += `${followUp ? '\n\n' : ''}첨부 파일(로컬 경로, 필요하면 열어 보세요):\n${followUpAttachments.map(item => `- ${item.path}`).join('\n')}`;
         if (followUp.length > 12000) throw fail(400, '추가 지시는 12000자 이하로 적어 주세요.');
         if (followUp && (task.design || action !== 'enqueue')) throw fail(409, '디자인 작업에는 이어서 지시할 수 없습니다.');
         const resume = action==='resume' || action==='enqueue' && (options.resume===true || Boolean(followUp));
@@ -1284,7 +1357,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           touch(task);
           drain();
         } else {
-          if (!slotAvailable(task) || tasks.some(item=>item.status==='scheduled')) throw fail(409, hold() || '실행 슬롯이 비거나 앞 작업이 시작될 때까지 기다려 주세요.');
+          if (!slotAvailable(task) || tasks.some(item=>item.status==='scheduled'&&item.project===task.project)) throw fail(409, hold() || '같은 폴더의 앞 작업이 끝날 때까지 기다려 주세요.');
           start(task,resume,options.fresh===true);
         }
         return json(res,202,task);

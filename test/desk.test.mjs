@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createDesk, grantAll, skillsIn, codexCommand, antigravityCommand, claudeCommand, createJudges, handoff, pickModel, parseAntigravityQuota, parseClaudeQuota, parseAntigravityModels, claudeAuthState } from '../server.mjs';
+import { createDesk, grantAll, parseClaudeContext, codexContextBreakdown, skillsIn, codexCommand, antigravityCommand, claudeCommand, createJudges, handoff, pickModel, parseAntigravityQuota, parseClaudeQuota, parseAntigravityModels, claudeAuthState } from '../server.mjs';
 import { parseJudgment, ruleJudgment, normalizeSettings, rankWorkers, basis, chooseVerifiedModel, nextAttempt, workerRules, requestedWorker, withoutBlocked } from '../orchestrator.mjs';
 
 async function fixture(t, mode = 'success', options = {}) {
@@ -110,10 +110,13 @@ async function fixture(t, mode = 'success', options = {}) {
   return { api,create,wait,project,dataDir,root,limits,base:`http://127.0.0.1:${server.address().port}` };
 }
 
-test('붙여넣은 이미지는 로컬 파일로 저장해 경로를 워커에 넘기고, 형식·개수가 틀리면 받지 않는다', async t => {
+test('첨부 파일은 형식을 가리지 않고 로컬에 저장해 경로를 워커에 넘기고, 크기·개수를 넘으면 받지 않는다', async t => {
   const f = await fixture(t);
   const png = 'data:image/png;base64,' + Buffer.from('fake-png').toString('base64');
-  assert.equal((await f.api('tasks',{title:'x',project:f.project,request:'r',criteria:'c',attachments:[{name:'a.txt',data:'data:text/plain;base64,YQ=='}]})).status,400);
+  assert.equal((await f.api('tasks',{title:'x',project:f.project,request:'r',criteria:'c',attachments:[{name:'big.pdf',data:'data:application/pdf;base64,'+Buffer.alloc(900_001).toString('base64')}]})).status,413);
+  assert.equal((await f.api('tasks',{title:'x',project:f.project,request:'r',criteria:'c',attachments:[{name:'x',data:'not-a-data-url'}]})).status,400);
+  const note=(await f.create({ attachments:[{name:'메모.TXT',data:'data:text/plain;base64,'+Buffer.from('hello').toString('base64')}] })).attachments[0];
+  assert.ok(note.path.endsWith('.txt'),'원래 이름의 확장자를 쓴다');assert.equal(readFileSync(note.path,'utf8'),'hello');
   assert.equal((await f.api('tasks',{title:'x',project:f.project,request:'r',criteria:'c',attachments:Array(5).fill({data:png})})).status,400);
   const task = await f.create({ attachments:[{name:'붙여넣은 이미지',data:png}] });
   assert.equal(task.attachments.length,1);
@@ -121,6 +124,26 @@ test('붙여넣은 이미지는 로컬 파일로 저장해 경로를 워커에 �
   assert.equal((await f.api(`tasks/${task.id}/run`,{})).status,202);
   await f.wait(task.id);
   assert.ok(readFileSync(join(f.project,'received.txt'),'utf8').includes(task.attachments[0].path),'워커 입력에 첨부 경로가 들어간다');
+  const prompt=(await f.api('tasks')).data.find(x=>x.id===task.id).runs[0].prompt;
+  assert.ok(prompt.request>0&&prompt.rules>0&&prompt.handoff===0,'컨텍스트 패널용으로 보낸 지시를 항목별로 어림해 남긴다');
+});
+test('컨텍스트 항목별 내역: Claude Code /context 표와 Codex 세션 기록을 읽고, 세션이 없으면 내역 없이 답한다', async t => {
+  const claude=parseClaudeContext('## Context Usage\n\n**Tokens:** 119.9k / 200k (60%)\n\n### Estimated usage by category\n\n| Category | Tokens | Percentage |\n|---|---|---|\n| System prompt | 6.8k | 3.4% |\n| MCP tools (deferred) | 3.1k | 1.5% |\n| Messages | 81.5k | 40.8% |\n| Free space | 47.1k | 23.5% |\n\n### MCP Tools\n\n| Tool | Server | Tokens |\n| x | y | 9 |');
+  assert.deepEqual(claude,{total:119900,window:200000,categories:[{name:'시스템 프롬프트',tokens:6800},{name:'MCP 도구(지연 로드)',tokens:3100,deferred:true},{name:'메시지',tokens:81500},{name:'여유 공간',tokens:47100,reserve:true}]});
+  assert.equal(parseClaudeContext('사용량 없음'),null);
+  const line=v=>JSON.stringify(v);
+  const codex=codexContextBreakdown([
+    line({type:'session_meta',payload:{base_instructions:{text:'s'.repeat(100)}}}),
+    line({type:'response_item',payload:{type:'message',role:'user',content:'u'.repeat(300)}}),
+    line({type:'response_item',payload:{type:'custom_tool_call_output',output:'o'.repeat(600)}}),
+    line({type:'event_msg',payload:{type:'token_count',info:{last_token_usage:{input_tokens:1000},model_context_window:4000}}})].join('\n'));
+  assert.equal(codex.total,1000);assert.equal(codex.window,4000);
+  const by=Object.fromEntries(codex.categories.map(c=>[c.name,c.tokens]));
+  assert.ok(by['도구 호출·결과']>by['보낸 지시']&&by['보낸 지시']>by['시스템 프롬프트'],'세션 기록의 크기 비율대로 나눈다');
+  assert.equal(codexContextBreakdown('{}'),null);
+  const f=await fixture(t);
+  const task=await f.create();
+  assert.deepEqual((await f.api(`tasks/${task.id}/context`)).data,{breakdown:null},'세션이 없으면 작업실 어림값만 쓰게 한다');
 });
 test('Codex 명령은 셸 없이 표준 입력과 workspace-write를 사용한다', () => {
   const [command,args] = codexCommand('C:\\project','request');
@@ -602,6 +625,14 @@ test('동시 실행 거부 및 프로세스 중단', async t => {
   assert.equal((await f.api('diagnostics',{})).status,409);
   assert.equal((await f.api(`tasks/${first.id}/stop`,{})).status,202);
   const stopped=await f.wait(first.id);assert.equal(stopped.status,'stopped');assert.ok(stopped.context);
+});
+test('다른 폴더의 작업은 동시에 실행한다', async t => {
+  const f=await fixture(t,'wait');const other=join(f.root,'other');mkdirSync(other);
+  assert.equal(spawnSync('git',['init',other],{windowsHide:true}).status,0);
+  const first=await f.create();const second=await f.create({project:other});
+  assert.equal((await f.api(`tasks/${first.id}/run`,{})).status,202);
+  assert.equal((await f.api(`tasks/${second.id}/run`,{})).status,202);
+  assert.equal((await f.api('system')).data.running,2);
 });
 test('판단을 기다리다 끊긴 대기 작업이 있어도 서버가 뜬다', async t => {
   const f=await fixture(t);const task=await f.create();
