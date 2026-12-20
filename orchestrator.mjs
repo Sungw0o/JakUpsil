@@ -1,16 +1,11 @@
-// 자동 모드의 판단 규칙. 판단 AI는 작업의 유형·난이도만 분류하고, 워커는 강점표와 실행 기록으로 고른다.
-export const workers = ['codex', 'claude', 'antigravity'];
-export const tiers = ['light', 'standard', 'heavy'];
+// 자동 모드의 판단 규칙. 판단 AI는 작업의 유형·난이도만 분류하고, 워커는 온톨로지에서 나온 강점표와 실행 기록으로 고른다.
+import * as ontology from './ontology.mjs';
+import { pinnedTier } from './ontology.mjs';
+export { pinnedTier };
+export const workers = Object.keys(ontology.workers);
+export const tiers = Object.keys(ontology.tiers);
 export const judges = ['claude', 'codex', 'antigravity', 'rules'];
-export const kinds = {
-  ui: '화면·디자인·UI 문구',
-  docs: '문서·설정·간단한 스크립트',
-  fix: '원인이 드러난 버그 수정·작은 코드 변경',
-  feature: '기능 추가',
-  refactor: '여러 모듈에 걸친 구조 변경·리팩터링',
-  debug: '원인을 모르는 디버깅·동시성·보안·성능',
-  research: '레퍼런스 조사·벤치마킹(오픈소스·상용 도구·스킬)'
-};
+export const kinds = Object.fromEntries(Object.entries(ontology.kinds).map(([kind, concept]) => [kind, concept.label]));
 // 워커에게 주는 위임 규칙과 보고 형식. 조사는 관련 스킬을 먼저 쓰고 서브에이전트에 나눠 맡긴다: 모으기는 가장 저렴한 모델, 취합·판단은 워커가 직접.
 export function workerRules(kind) {
   const research = kind === 'research';
@@ -23,16 +18,9 @@ export function workerRules(kind) {
       : '마지막 보고는 아래 형식만 쓰세요. 결과를 뺀 항목은 한두 줄로, 확인하지 않은 것은 확인하지 않았다고 쓰세요.\n## 한눈에 (개발자가 아닌 사람도 알아듣게 코드·파일·함수 이름 없이 두세 문장: 무엇이 바뀌었고, 사용자가 할 일이 무엇인지. 할 일이 없으면 없다고)\n## 결과 (요청이 목록·답·글·표 같은 결과물이면 요약하지 말고 이 대화에 전부 쓰세요. 파일로 따로 만들지 마세요. 코드만 바꿨으면 이 항목은 빼세요)\n## 한 일\n## 검증\n## 남은 일'
   };
 }
-// ponytail: 출발점으로 둔 추정값이다. orchestrator.json에서 고치고, 실행 기록이 쌓이면 기록이 순위를 바꾼다.
-export const defaultStrengths = {
-  ui: ['antigravity', 'claude', 'codex'],
-  docs: ['claude', 'codex', 'antigravity'],
-  fix: ['codex', 'claude', 'antigravity'],
-  feature: ['codex', 'claude', 'antigravity'],
-  refactor: ['claude', 'codex', 'antigravity'],
-  debug: ['codex', 'claude', 'antigravity'],
-  research: ['claude', 'codex', 'antigravity']
-};
+// 온톨로지의 능력 관계에서 끌어낸 출발 순위. orchestrator.json에서 고치고, 실행 기록이 쌓이면 기록이 순위를 바꾼다.
+export const defaultStrengths = Object.fromEntries(Object.keys(kinds).map(kind => [kind, ontology.strengthOrder(kind)]));
+const defaultTierCost = Object.fromEntries(tiers.map(tier => [tier, ontology.tiers[tier].cost]));
 
 export function normalizeSettings(value = {}) {
   const strengths = Object.fromEntries(Object.keys(kinds).map(kind => {
@@ -41,7 +29,8 @@ export function normalizeSettings(value = {}) {
   }));
   // 쓰지 않을 모델(사용자 결정 2026-12-10: gpt-6-astra는 너무 무겁다). 자동 선택에서만 빼고, 직접 고른 모델은 그대로 쓴다.
   const blockedModels = Array.isArray(value.blockedModels) ? value.blockedModels.filter(model => typeof model === 'string' && model.trim()).map(model => model.trim()) : ['gpt-6-astra'];
-  return { judge: judges.includes(value.judge) ? value.judge : 'claude', strengths, fullAccess: value.fullAccess === true, blockedModels };
+  const tierCost = Object.fromEntries(tiers.map(tier => [tier, Number.isFinite(value.tierCost?.[tier]) && value.tierCost[tier] > 0 ? value.tierCost[tier] : defaultTierCost[tier]]));
+  return { judge: judges.includes(value.judge) ? value.judge : 'claude', strengths, fullAccess: value.fullAccess === true, blockedModels, tierCost };
 }
 
 export function judgePrompt(task) {
@@ -75,9 +64,8 @@ const kindRules = [
 export function ruleJudgment(task) {
   const text = `${task.request}\n${task.criteria}`;
   const kind = kindRules.find(([, pattern]) => pattern.test(text))?.[0] || 'feature';
-  // 레퍼런스 찾기는 관련 스킬과 가장 낮은 모델로 한다(2026-12-09 사용자).
-  const tier = kind === 'research' ? 'light' : kind === 'debug' || kind === 'refactor' ? 'heavy'
-    : text.length < 400 && /오타|문구|텍스트|색|이름|설정값|README/i.test(text) ? 'light' : 'standard';
+  const tier = pinnedTier(kind) || (kind === 'debug' || kind === 'refactor' ? 'heavy'
+    : text.length < 400 && /오타|문구|텍스트|색|이름|설정값|README/i.test(text) ? 'light' : 'standard');
   return { kind, tier, reason: '규칙으로 판단했습니다.' };
 }
 
@@ -123,6 +111,22 @@ export function chooseVerifiedModel(task, tier, preferred, groups, tasks) {
     if (trial) return { choice: trial.choice, reason: `기존 모델 테스트 ${best.passes}/${best.runs} 통과 · 같은 추론 강도의 다른 모델 평가` };
   }
   return { choice: best.choice, reason: `이 프로젝트의 같은 유형·난이도 테스트 ${best.passes}/${best.runs} 통과` };
+}
+
+// 라우팅 절감 추정. 자동 배정된 작업마다 실제로 쓴 비용(모든 실행의 토큰 × 그 단계 비용, 실패한 낮은 단계 실행 포함)과
+// 처음부터 가장 비싼 단계로 한 번에 끝냈다고 본 비용(마지막 실행의 토큰 × heavy 비용)을 견준다. 재시도 비용은 실제 쪽에만 넣어 보수적으로 잰다.
+// ponytail: 같은 일을 heavy 모델이 해도 토큰 수가 같다고 가정한다. 모델마다 실측 토큰이 쌓이면 그 평균으로 바꾼다.
+export function routingSavings(tasks, tierCost = defaultTierCost) {
+  const tokens = run => (run.usage?.input || 0) + (run.usage?.output || 0);
+  let count = 0, routed = 0, heavyOnly = 0;
+  for (const task of tasks) {
+    const runs = (task.runs || []).filter(run => run.finishedAt && tierCost[run.tier] && tokens(run));
+    if (!runs.length) continue;
+    count++;
+    for (const run of runs) routed += tokens(run) * tierCost[run.tier];
+    heavyOnly += tokens(runs.at(-1)) * tierCost.heavy;
+  }
+  return { tasks: count, routed, heavyOnly, saved: heavyOnly ? 1 - routed / heavyOnly : 0 };
 }
 
 export const maxRetries = 2;

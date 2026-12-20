@@ -12,7 +12,7 @@ const [platform=process.platform,arch=process.arch]=process.argv.slice(2).filter
 if (!['win32','darwin'].includes(platform)||!['x64','arm64'].includes(arch)) throw Error('Use win32|darwin and x64|arm64');
 const source=join(output,`source-${platform}-${arch}`);
 mkdirSync(source,{recursive:true});
-for(const file of ['server.mjs','build-id.mjs','verification.mjs','terminals.mjs','terminal-ui.js','diagnostics.mjs','design-mcp.mjs','orchestrator.mjs','index.html','kit.html','favicon.svg','icon-design.svg','icon-quack.svg','icon-beanstack.svg','icon-resume.svg','mascot.png','worker-claude.png','worker-codex.png','worker-antigravity.png'])cpSync(join(root,file),join(source,file));
+for(const file of ['server.mjs','build-id.mjs','verification.mjs','terminals.mjs','terminal-ui.js','diagnostics.mjs','design-mcp.mjs','orchestrator.mjs','ontology.mjs','index.html','kit.html','favicon.svg','icon-design.svg','icon-quack.svg','icon-beanstack.svg','icon-resume.svg','mascot.png','worker-claude.png','worker-codex.png','worker-antigravity.png'])cpSync(join(root,file),join(source,file));
 cpSync(join(root,'fonts'),join(source,'fonts'),{recursive:true});
 cpSync(join(root,'node_modules'),join(source,'node_modules'),{recursive:true});
 for(const file of ['main.mjs','app-icon.png','icon-quack.png','icon-resume.png','icon-beanstack.png'])cpSync(join(here,file),join(source,file));

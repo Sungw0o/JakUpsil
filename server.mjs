@@ -11,7 +11,7 @@ import { validateDesign, createDesignFiles } from './design-mcp.mjs';
 import { createTerminals } from './terminals.mjs';
 import { buildId } from './build-id.mjs';
 import { checkSpringHealth, springCheck, springCommand, validHealthPath } from './verification.mjs';
-import { kinds, workerRules, normalizeSettings, judgePrompt, parseJudgment, ruleJudgment, rankWorkers, basis, chooseVerifiedModel, followUpWorker, requestedWorker, withoutBlocked, nextAttempt, judges as judgeNames } from './orchestrator.mjs';
+import { kinds, workerRules, normalizeSettings, judgePrompt, parseJudgment, ruleJudgment, rankWorkers, basis, chooseVerifiedModel, followUpWorker, requestedWorker, withoutBlocked, nextAttempt, routingSavings, pinnedTier, judges as judgeNames } from './orchestrator.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const activeStates = new Set(['running', 'verifying', 'stopping']);
@@ -569,7 +569,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     const rules = ruleJudgment(task);
     const kind = result?.kind || rules.kind;
     return {
-      kind, tier: kind === 'research' ? 'light' : result?.tier || rules.tier,
+      kind, tier: pinnedTier(kind) || result?.tier || rules.tier,
       reason: result ? result.reason : run ? '판단 AI가 답하지 않아 규칙으로 판단했습니다.' : rules.reason,
       title: result?.title, criteria: result?.criteria
     };
@@ -1338,7 +1338,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         try { worktrees = readdirSync(join(dataDir, 'worktrees')).length; } catch {}
         return json(res, 200, { ...system, running: running.size, waiting: tasks.filter(task => task.status === 'scheduled').length, worktrees, hold: hold(), limits: limit });
       }
-      if (url.pathname === '/api/orchestrator' && req.method === 'GET') return json(res, 200, { ...settings(), kinds, readable: readSettings() !== null, file: settingsFile });
+      if (url.pathname === '/api/orchestrator' && req.method === 'GET') return json(res, 200, { ...settings(), kinds, savings: routingSavings(tasks, settings().tierCost), readable: readSettings() !== null, file: settingsFile });
       if (url.pathname === '/api/orchestrator' && req.method === 'PATCH') {
         const data = await body(req);
         if (data.judge !== undefined && !judgeNames.includes(data.judge)) throw fail(400, '판단 AI를 확인하세요.');
