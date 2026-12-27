@@ -1,4 +1,5 @@
 import test from 'node:test';
+process.env.AGENT_DESK_QMD = 'off'; // 테스트가 이 PC의 실제 qmd 색인을 건드리지 않게 한다.
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { once } from 'node:events';

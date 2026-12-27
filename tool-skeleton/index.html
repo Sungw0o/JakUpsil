@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{heading}}</title>
+<style>
+:root {--bg:{{background}};--accent:{{accent}};--ease-out:cubic-bezier(0.23, 1, 0.32, 1)}
+* {box-sizing:border-box;margin:0}
+body {font:16px/1.5 system-ui, sans-serif;background:var(--bg);color:{{ink}}}
+main {max-width:960px;margin:0 auto;padding:48px 24px;text-align:{{align}}}
+h1 {font-size:clamp(28px, 4vw, 40px);line-height:1.2;text-wrap:balance}
+p {max-width:62ch;margin-top:12px;text-wrap:pretty;{{center}}}
+button {margin-top:24px;min-height:44px;padding:10px 18px;border:0;border-radius:8px;background:var(--accent);color:{{onAccent}};font:inherit;font-weight:600;cursor:pointer;transition:transform 140ms var(--ease-out)}
+button:active {transform:scale(0.96)}
+button:focus-visible {outline:2px solid {{ink}};outline-offset:3px}
+@media (prefers-reduced-motion: reduce) {button {transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <p>{{eyebrow}}</p>
+  <h1>{{heading}}</h1>
+  <p>{{description}}</p>
+  <button type="button" id="primary">{{cta}}</button>
+  <p id="status" aria-live="polite"></p>
+</main>
+</body>
+</html>
