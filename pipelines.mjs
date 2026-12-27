@@ -1,6 +1,6 @@
 // 파이프라인 템플릿. 단계마다 작업을 하나씩 만들어 워커에게 맡기고, 끝날 때마다 로컬 앱 API로 결과를 재서 통과해야 다음 단계를 연다.
 // 워커 단계: request(item) 지시문, measure(api, item) 결과를 숫자로 잼, check(before, after) 통과면 '' 아니면 이유.
-// 확인 단계: verify(api, ctx) 워커 없이 앞 단계 결과만 대조한다. passNote(before, after)는 통과 문구를 바꾼다.
+// 확인 단계: verify(api, ctx) 워커 없이 앞 단계 결과만 대조한다. passNote(before, after, checked)는 통과 문구를 바꾼다. checked는 프로젝트 테스트 결과(passed·no_tests·not_run)다.
 // projectCheck: 워커가 끝나면 프로젝트 설정에 저장된 테스트(node·spring)를 돌려 통과해야 한다.
 // more(p): 앞 단계 결과로 단계를 더 만든다(에이전트형 계획). keepReport: 통과한 보고서를 ctx.results로 넘긴다. group: 같은 group의 parallel 단계끼리 동시에 돈다.
 // each(api, ctx)는 단계를 대상마다 나눈다. ctx.items[단계 id]는 그 단계가 맡았던 대상 목록이다.
@@ -222,7 +222,8 @@ function planStages(report) {
     request: (item, ctx) => `여러 워커가 아래 목표를 단계별로 나눠 했습니다. 작업 폴더의 실제 파일을 확인해 단계 결과가 서로 맞물리는지, 목표를 이뤘는지 점검하세요. 테스트가 있으면 돌리고, 단계 사이에 어긋난 곳만 고치세요.\n\n목표: ${ctx.brief}\n\n${plan.steps.map(step => `### ${step.name}\n${clip(String(ctx.results[`step-${step.id}`]?.[0] || ''), 3000)}`).join('\n\n')}\n\n보고서는 사람이 읽을 요약으로 시작하고, 남은 문제가 있으면 숨기지 말고 적으세요.`,
     measure: (api, item, ctx) => String(ctx.report || '').trim() ? 1 : 0,
     check: (before, after) => after ? '' : '취합 보고서가 비어 있습니다.',
-    passNote: (before, after, checked) => checked === 'passed' ? '취합 보고서 받음, 프로젝트 테스트 통과' : '취합 보고서 받음. 이 프로젝트에 저장된 테스트가 없어 테스트는 확인하지 않음',
+    passNote: (before, after, checked) => checked === 'passed' ? '취합 보고서 받음, 프로젝트 테스트 통과' :
+      checked === 'no_tests' ? '취합 보고서 받음. 실행된 테스트가 없어 테스트는 확인하지 않음' : '취합 보고서 받음. 이 프로젝트에 저장된 테스트가 없어 테스트는 확인하지 않음',
   };
   return [...steps, synth];
 }

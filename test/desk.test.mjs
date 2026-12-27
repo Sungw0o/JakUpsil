@@ -813,8 +813,12 @@ test('AI 팀은 취합이 끝나도 프로젝트 테스트가 깨지면 완료�
   assert.match(parent.pipeline.stages[0].note,/테스트는 확인하지 않음/,'저장된 테스트가 없으면 확인하지 않았다고 알린다');
 
   assert.equal((await f.api('verification',{project:f.project,check:'node',health:''},{},'PUT')).status,200);
+  parent=await settled(await run());
+  assert.equal(parent.status,'completed',parent.error);
+  assert.match(parent.pipeline.stages[0].note,/실행된 테스트가 없어 테스트는 확인하지 않음/,'테스트가 0개면 통과했다고 하지 않는다');
+
   const file=join(f.project,'sum.test.mjs');
-  writeFileSync(file,"import test from 'node:test';import assert from 'node:assert';test('합계',()=>assert.equal(1+1,3,'합계가 어긋남'));");
+  writeFileSync(file,"import test from 'node:test';import assert from 'node:assert';test('합계',()=>{console.log('긴 로그 '.repeat(40_000));assert.equal(1+1,3,'합계가 어긋남');});");
   const id=await run();parent=await settled(id);
   assert.equal(parent.status,'failed');assert.match(parent.error,/취합·점검: 검증이 실패/);
 

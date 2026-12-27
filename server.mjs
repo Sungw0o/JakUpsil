@@ -1012,6 +1012,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           }) ? 'passed' : 'failed';
           if (run.healthResult === 'failed') run.checkExit = 1;
         }
+        if (task.check === 'node' && !nodeTestsRan) run.noTests = true; // 테스트가 0개여도 종료 코드는 0이다.
         task.checkResult = run.checkExit === 0 ? 'passed' : 'failed';
         task.status = active.cancelled ? 'stopped' : run.checkExit === 0 && !active.timedOut ? 'completed' : 'failed';
         if (task.status === 'failed') task.error = run.healthResult === 'failed' ? 'Spring 기동 또는 헬스체크에 실패했습니다.' : '검증이 실패했거나 제한 시간을 초과했습니다.';
@@ -1086,8 +1087,9 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     return res.json();
   };
   // 다시 맡길 때 넘길 실패 이유. 마지막 실행이 검증까지 갔으면 검증 출력도 붙인다.
+  // 출력이 길어 검증 머리글이 잘려 나갔으면 남은 로그의 끝부분을 쓴다.
   function failureBrief(task, reason) {
-    const checked = task.runs.at(-1)?.checkExit != null ? task.logs.slice(task.logs.lastIndexOf('\n검증: ')).slice(-3000) : '';
+    const checked = task.runs.at(-1)?.checkExit != null ? task.logs.slice(Math.max(0, task.logs.lastIndexOf('\n검증: '))).slice(-3000) : '';
     return [`실패 원인: ${reason || '기록 없음'}`, checked && `검증 출력(끝부분):\n${checked}`, `지금 바뀌어 있는 파일:\n${task.files.join('\n') || '없음'}`].filter(Boolean).join('\n\n');
   }
   function stageTask(parent, def, inst, ctx) {
@@ -1164,7 +1166,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
             inst.after = after;
             const reason = def.check(inst.before, inst.after);
             if (reason) { Object.assign(inst, { status: 'failed', failedRun: measured, note: reason }); continue; }
-            Object.assign(inst, { checkedRun: measured, note: def.passNote?.(inst.before, inst.after, child.checkResult) || `확인 통과 (${inst.before} → ${inst.after})` });
+            Object.assign(inst, { checkedRun: measured, note: def.passNote?.(inst.before, inst.after, child.runs.at(-1)?.noTests ? 'no_tests' : child.checkResult) || `확인 통과 (${inst.before} → ${inst.after})` });
           } catch (error) { if (halted()) return; if (stale()) continue; Object.assign(inst, { status: 'failed', failedRun: measured - 1, note: `결과를 확인하지 못했습니다: ${error.message}` }); continue; }
         }
         // 사람 확인 단계: 결과를 보고 그 작업에서 '확인 완료'(보관)를 누를 때까지 기다린다. 마음에 안 들면 그 작업을 다시 실행한다.
