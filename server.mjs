@@ -1053,8 +1053,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       task.context = contextMarkdown(task);
       if (retrying) {
         log(task, `\n${task.auto.note}\n`);
-        const checked = run.checkExit != null ? task.logs.slice(task.logs.lastIndexOf('\n검증: ')).slice(-3000) : '';
-        task.retryBrief = [`실패 원인: ${task.error || '기록 없음'}`, checked && `검증 출력(끝부분):\n${checked}`, `지금 바뀌어 있는 파일:\n${task.files.join('\n') || '없음'}`].filter(Boolean).join('\n\n');
+        task.retryBrief = failureBrief(task, task.error);
         task.dispatch = { order: nextOrder(), resume: true, fresh: true, previous: 'failed' };
         task.status = 'scheduled';
       } else if (task.queue?.length && ['completed', 'review'].includes(task.status)) {
@@ -1086,9 +1085,17 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     if (!res.ok) throw Error(`${url.pathname} HTTP ${res.status}`);
     return res.json();
   };
+  // 다시 맡길 때 넘길 실패 이유. 마지막 실행이 검증까지 갔으면 검증 출력도 붙인다.
+  function failureBrief(task, reason) {
+    const checked = task.runs.at(-1)?.checkExit != null ? task.logs.slice(task.logs.lastIndexOf('\n검증: ')).slice(-3000) : '';
+    return [`실패 원인: ${reason || '기록 없음'}`, checked && `검증 출력(끝부분):\n${checked}`, `지금 바뀌어 있는 파일:\n${task.files.join('\n') || '없음'}`].filter(Boolean).join('\n\n');
+  }
   function stageTask(parent, def, inst, ctx) {
     const task = { id: randomUUID(), title: inst.name.slice(0, 160), request: def.request(inst.item, ctx), criteria: def.criteria || '단계 지시를 끝내고 결과를 보고한다.', project: parent.project, notionUrl: '', worker: 'codex', check: '',
       status: 'queued', createdAt: now(), updatedAt: now(), logs: '', report: '', context: '', error: '', files: [], runs: [], checkResult: 'not_run', parent: parent.id, ...(def.parallel ? { group: `${parent.id}:${def.group || def.id}` } : {}) };
+    // 형식만 보는 diff는 여러 AI의 결과가 맞는지 알려 주지 않으므로, 프로젝트에 저장된 테스트가 있을 때만 켠다.
+    const profile = def.projectCheck && profiles.get(parent.project);
+    if (profile && ['node', springCheck].includes(profile.check)) { task.check = profile.check; if (profile.health) task.health = profile.health; }
     tasks.unshift(task);
     if (def.design) Object.assign(task, { design: def.design(ctx), project: root, worker: def.worker || 'codex' });
     else if (def.worker) task.worker = def.worker;
@@ -1118,7 +1125,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       delete child.archived; delete child.archivedAt;
       if (child.auto) child.auto.retries = 0;
       const resume = child.runs.length > 0;
-      if (resume) child.retryBrief = `실패 원인: ${reason}\n\n지금 바뀌어 있는 파일:\n${child.files.join('\n') || '없음'}`;
+      if (resume) child.retryBrief = failureBrief(child, reason);
       child.dispatch = { order: nextOrder(), resume, fresh: true, previous: child.status };
       child.status = 'scheduled'; touch(child);
     }
@@ -1157,7 +1164,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
             inst.after = after;
             const reason = def.check(inst.before, inst.after);
             if (reason) { Object.assign(inst, { status: 'failed', failedRun: measured, note: reason }); continue; }
-            Object.assign(inst, { checkedRun: measured, note: def.passNote?.(inst.before, inst.after) || `확인 통과 (${inst.before} → ${inst.after})` });
+            Object.assign(inst, { checkedRun: measured, note: def.passNote?.(inst.before, inst.after, child.checkResult) || `확인 통과 (${inst.before} → ${inst.after})` });
           } catch (error) { if (halted()) return; if (stale()) continue; Object.assign(inst, { status: 'failed', failedRun: measured - 1, note: `결과를 확인하지 못했습니다: ${error.message}` }); continue; }
         }
         // 사람 확인 단계: 결과를 보고 그 작업에서 '확인 완료'(보관)를 누를 때까지 기다린다. 마음에 안 들면 그 작업을 다시 실행한다.
