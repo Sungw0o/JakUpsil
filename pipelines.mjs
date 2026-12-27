@@ -92,7 +92,7 @@ async function loopbackOnly(dir) {
     const others = ['127.0.0.2', ...Object.values(networkInterfaces()).flat().filter(item => !item.internal && !item.address.startsWith('fe80')).map(item => item.address)];
     const open = await Promise.all(others.map(host => reach(host, port)));
     return open.some(Boolean) ? 'server.mjs가 127.0.0.1이 아닌 주소에서도 연결을 받습니다.' : '';
-  } finally { child.kill(); await closed; }
+  } finally { child.kill('SIGKILL'); await Promise.race([closed, new Promise(done => setTimeout(done, 5000).unref())]); } // 확인용 서버라 종료 처리를 기다리지 않는다. SIGTERM을 무시하는 서버가 파이프라인을 붙잡지 않게 한다.
 }
 const approved = ctx => validateDesign(JSON.parse(ctx.results.design?.[0] || 'null'));
 const luminance = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -119,12 +119,14 @@ const stamp = {
   verify: async (api, ctx) => {
     const look = approved(ctx), dir = toolDir(ctx);
     if (!look) return '확인된 시안이 없습니다.';
-    const taken = skeletonFiles.filter(file => existsSync(join(dir, file)));
-    if (taken.length) return `이미 있는 파일을 덮어쓰지 않습니다: ${taken.join(', ')}`;
     const values = { ...look, slug: `tool-${ctx.id.slice(0, 8)}`, align: look.layout, center: look.layout === 'center' ? 'margin-inline:auto' : '', ink: inkOn(look.background), onAccent: inkOn(look.accent) };
-    for (const file of skeletonFiles) {
+    const files = skeletonFiles.map(file => [file, read(join(skeleton, file)).replace(/\{\{(\w+)\}\}/g, (_, key) => escapeHtml(values[key] ?? ''))]);
+    // 찍은 뒤 테스트가 실패해 이어 가면 같은 파일이 이미 있다. 내용이 똑같으면 그대로 쓰고, 다르면 사용자 파일로 보고 덮어쓰지 않는다.
+    const taken = files.filter(([file, text]) => existsSync(join(dir, file)) && read(join(dir, file)) !== text).map(([file]) => file);
+    if (taken.length) return `이미 있는 파일을 덮어쓰지 않습니다: ${taken.join(', ')}`;
+    for (const [file, text] of files) {
       mkdirSync(dirname(join(dir, file)), { recursive: true });
-      writeFileSync(join(dir, file), read(join(skeleton, file)).replace(/\{\{(\w+)\}\}/g, (_, key) => escapeHtml(values[key] ?? '')));
+      writeFileSync(join(dir, file), text);
     }
     return await passing(dir) > 0 ? '' : '찍어낸 뼈대의 테스트가 통과하지 않습니다.';
   },

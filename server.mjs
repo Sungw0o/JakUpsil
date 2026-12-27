@@ -523,6 +523,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       const list = await processes(), at = Date.now();
       if (!list) return;
       // 마지막 표본 뒤에 생겨 처음 보는 프로세스도, 이미 끝난 우리 프로세스가 부모로 남아 있으면 찾는다(Windows. macOS는 부모가 1로 바뀌어 찾지 못한다).
+      // ponytail: 표본 사이에 부모 PID가 재사용되고 그 프로세스도 끝났으면 남의 자식을 잡을 수 있다. 알리기만 하므로 화면에 추정이라고 적는다. 자동 종료를 넣으려면 생성 이벤트로 부모를 확인한다.
       const alive = seen => [...list.values()].filter(item => seen.get(item.pid) === item.started || seen.has(item.ppid) && !list.has(item.ppid) && item.started >= seen.get(item.ppid)).map(item => item.pid);
       for (const [id, active] of running) {
         const task = tasks.find(item => item.id === id), root = active.child?.pid, seen = watched.get(id) || new Map();

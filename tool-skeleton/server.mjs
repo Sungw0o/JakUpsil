@@ -8,7 +8,7 @@ const json = (res, status, data) => { res.writeHead(status, { 'content-type': 'a
 
 export function createTool() {
   return createServer((req, res) => {
-    const pathname = req.url.split('?')[0]; // new URL은 '//' 같은 주소에서 예외를 던져 서버를 끝낸다.
+    const pathname = req.url.replace(/^https?:\/\/[^/?]*/i, '').split('?')[0] || '/'; // new URL은 '//' 같은 주소에서 예외를 던져 서버를 끝낸다.
     if (req.method === 'GET' && pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff' }); return res.end(page); }
     if (req.method === 'GET' && pathname === '/api/health') return json(res, 200, { ok: true });
     json(res, 404, { error: '없는 주소입니다.' });

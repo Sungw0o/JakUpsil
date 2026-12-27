@@ -1,6 +1,7 @@
 // PR 리뷰에서 찾은 문제의 재현 테스트와 파이프라인 이어 가기·자원 감시 테스트. 실제 Git 저장소와 가짜 워커로 돌린다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { pathToFileURL } from 'node:url';
 import { once } from 'node:events';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -137,11 +138,13 @@ test('찍어낸 도구는 제목이 코드로 실행되지 않고, 이상한 주
   const ctx = { project, id: 'abcdef12-0000', items: {}, results: { design: [JSON.stringify(look)] } }, file = join(project, 'tool-abcdef12', 'server.mjs');
   assert.equal(await stamp.verify(null, ctx), '');
   const source = readFileSync(file, 'utf8'); assert.doesNotMatch(source, /injected/);
+  assert.equal(await stamp.verify(null, ctx), '', '찍은 뒤 멈춘 단계도 이어 갈 수 있다');
+  writeFileSync(file, `${source}// 사용자 변경\n`); assert.match(await stamp.verify(null, ctx), /덮어쓰지 않습니다: server\.mjs/); writeFileSync(file, source);
   assert.match(readFileSync(join(project, 'tool-abcdef12', 'index.html'), 'utf8'), /focus-visible \{outline:2px solid #000000/);
-  const { createTool } = await import(`file:///${file.replaceAll('\\', '/')}`), tool = createTool(); tool.listen(0, '127.0.0.1'); await once(tool, 'listening');
+  const { createTool } = await import(pathToFileURL(file).href), tool = createTool(); tool.listen(0, '127.0.0.1'); await once(tool, 'listening');
   const { request } = await import('node:http');
-  const status = await new Promise((done, fail) => request({ port: tool.address().port, host: '127.0.0.1', path: '//' }, res => { res.resume(); done(res.statusCode); }).on('error', fail).end());
-  assert.equal(status, 404); await new Promise(done => tool.close(done));
+  const status = path => new Promise((done, fail) => request({ port: tool.address().port, host: '127.0.0.1', path }, res => { res.resume(); done(res.statusCode); }).on('error', fail).end());
+  assert.deepEqual([await status('//'), await status('/api/health'), await status('http://127.0.0.1:4400/api/health')], [404, 200, 200]); await new Promise(done => tool.close(done));
   assert.equal(await final.verify(null, ctx), '');
   writeFileSync(file, `// listen(port, '127.0.0.1')\n${source.replace("listen(port, '127.0.0.1', ", 'listen(port, ')}`);
   assert.match(await final.verify(null, ctx), /127\.0\.0\.1이 아닌/);

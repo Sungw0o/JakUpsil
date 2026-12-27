@@ -814,7 +814,7 @@ test('새 도구 찍어내기는 확인된 시안으로 뼈대를 찍고, AI 없
   const page=readFileSync(join(dir,'index.html'),'utf8');
   assert.match(page,/<title>&#60;계산기&#62;<\/title>/);assert.match(page,/color:#ffffff/);assert.match(page,/color:#000000/);
   assert.equal(readFileSync(join(dir,'SPEC.md'),'utf8').length>0,true);
-  assert.match(await stamp.verify(null,ctx),/덮어쓰지 않습니다/);
+  writeFileSync(join(dir,'index.html'),`${page}<!-- 사용자 변경 -->`);assert.match(await stamp.verify(null,ctx),/덮어쓰지 않습니다: index\.html/);writeFileSync(join(dir,'index.html'),page);
   assert.equal(await final.verify(null,ctx),'');
   writeFileSync(join(dir,'server.mjs'),readFileSync(join(dir,'server.mjs'),'utf8').replace("'127.0.0.1', ()","'0.0.0.0', ()"));
   assert.match(await final.verify(null,ctx),/127\.0\.0\.1/);
