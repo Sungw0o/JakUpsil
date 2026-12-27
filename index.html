@@ -1567,6 +1567,7 @@ async function refreshUsage(){
 // 오른쪽 아래 자원 상태. 서버가 같은 기준으로 실행을 보류하거나 새 세션으로 넘긴다.
 let system=null,systemFetchedAt=0,tasksFetchedAt=0;
 const gb=bytes=>new Intl.NumberFormat('ko-KR',{maximumFractionDigits:bytes<10*1024**3?1:0}).format(bytes/1024**3)+'GB';
+const mem=bytes=>bytes<1024**3?`${Math.round(bytes/1024**2)}MB`:gb(bytes);
 const sessionRuns=runs=>{let n=0;for(let i=runs.length-1;i>=0;i--){n++;if(runs[i].resume!=='session')break}return n};
 function contextState(t){
   const last=t?.runs.at(-1);
@@ -1695,7 +1696,8 @@ function renderSystem(){
   $('systemPanel').innerHTML=`${system.hold?`<p class="system-hold">${esc(system.hold)}</p>`:''}
     ${row('컨텍스트',context,c?(c.percent!==null?`${workerName(t)} · ${new Intl.NumberFormat('ko-KR').format(t.runs.at(-1).context)} / ${new Intl.NumberFormat('ko-KR').format(c.window)} 토큰 · 같은 세션 ${c.runs}회째`:`세션 ${c.runs}/${l.sessionRuns}회 · 이 AI는 사용률을 알려 주지 않아 같은 세션 실행 횟수로 봅니다`)+(c.full?' · 다음 재개는 새 세션':''):'')}
     ${row('CPU',system.cpu,`실행 ${system.running} · 대기 ${system.waiting}`)}
-    ${row('메모리',system.memory,'')}
+    ${row('메모리',system.memory,(system.workers||[]).map(w=>`${esc(w.title)} ${mem(w.memory)}, CPU ${w.cpu}%, 프로세스 ${w.processes}개`).join('<br>'))}
+    ${(system.leftovers||[]).map(w=>`<p class="system-hold">끝난 작업 "${esc(w.title)}"이 띄운 프로세스가 남아 있습니다. 필요 없으면 작업 관리자에서 끄세요: ${w.processes.map(p=>`${esc(p.name)} (PID ${p.pid}, ${mem(p.memory)})`).join(', ')}</p>`).join('')}
     ${row('디스크',disk,system.disk?`${gb(system.disk.free)} 남음 · 따로 복사본 ${system.worktrees}개`:'',diskLevel)}
     ${system.cleaned?`<p class="muted">디스크가 모자라 따로 복사본 ${system.cleaned.count}개를 정리했습니다 · ${new Intl.DateTimeFormat('ko-KR',{timeStyle:'short'}).format(new Date(system.cleaned.at))}</p>`:''}
     <div class="label-row"><small class="muted">서버가 5초마다 확인하고 알아서 처리합니다.</small>${hint(`실행 중인 작업이 있을 때 CPU ${l.cpu}%·메모리 ${l.memory}% 이상이면 새 실행을 들어온 순서대로 대기열에 잡아 두고, 여유가 생기면 시작합니다. 디스크가 ${l.minFreeGb}GB 미만이면 적용을 마쳤거나 변경이 없는 따로 복사본부터 지우고, 그래도 모자라면 보류합니다. 컨텍스트가 ${Math.round(l.contextRatio*100)}%를 넘거나 같은 세션을 ${l.sessionRuns}번 이어 쓰면 다음 실행은 진행 요약으로 처음부터 시작합니다.${last?.usage?` 마지막 실행 토큰: ${tokens(last.usage)}.`:''}`)}</div>`;
@@ -1746,7 +1748,7 @@ function render(){
     $('detail').innerHTML=`<div class="detail-body"><div class="notion-page empty-page"><div class="empty-page-icon" aria-hidden="true">${pageDocIcon}</div><h2>새 작업 페이지</h2></div></div>`;
     return;
   }
-  const canResume=t.pipeline?t.status==='interrupted':attention(t);const canReuse=canResume&&t.threadId&&!t.design;
+  const canResume=t.pipeline?['interrupted','failed','stopped'].includes(t.status):attention(t);const canReuse=canResume&&t.threadId&&!t.design;
   tab=tabChoice==='context'?'context':'logs';
   const prevBody=$('detail').querySelector('.detail-body'),bodyScroll=prevBody?.scrollTop||0,sameSelected=$('detail').dataset.taskId===t.id;
   const oldLog=$('output');const scroll=oldLog?.scrollTop||0;const nearBottom=!oldLog||oldLog.scrollHeight-oldLog.clientHeight-scroll<40;
@@ -1768,7 +1770,7 @@ function render(){
         ${t.pipeline?'':`        <div class="prop-row"><span class="prop-key">자동 확인</span><span class="prop-val"><span class="prop-tag"${checkTone?` data-tone="${checkTone}"`:''}>${{passed:'통과',failed:'실패',not_run:'안 함'}[t.checkResult]}</span><span class="muted mono" style="font-size:11.5px">${esc(checkCmd)}</span></span></div>
         <div class="prop-row"><span class="prop-key">실행 · 파일</span><span class="prop-val"><span>실행 ${t.runs.length}회</span><span class="muted">·</span><span>바뀐 파일 ${t.files.length}개</span></span></div>`}
       </div></details>
-      <div class="actions">${t.archived?'<button id="unarchive" type="button">보관 해제</button>':active(t)||t.status==='scheduled'?'':`<button id="archiveTask" type="button"${t.status==='review'?' class="primary"':''}>${t.status==='review'?'확인 완료':'보관'}</button>`}${t.status==='scheduled'?`<button type="button" data-action="stop" ${busy?'disabled':''}>대기 취소</button>`:active(t)?`<button type="button" data-action="stop" ${busy||t.status==='stopping'?'disabled':''}>중단</button>`:t.status==='queued'||canResume?`<button type="button" class="${t.status==='review'?'':'primary'}" data-action="${canResume?'resume':'run'}" ${busy?'disabled':''}>${canReuse?'이어서 실행':canResume?'다시 실행':'실행'}</button>`:''}${canReuse?`<button type="button" class="quiet" data-action="resumeFresh" ${busy?'disabled':''}>처음부터 다시 시작</button>`:''}<button id="copyHandoff" type="button" class="quiet">진행 상황 복사</button></div>
+      <div class="actions">${t.archived?'<button id="unarchive" type="button">보관 해제</button>':active(t)||t.status==='scheduled'?'':`<button id="archiveTask" type="button"${t.status==='review'?' class="primary"':''}>${t.status==='review'?'확인 완료':'보관'}</button>`}${t.status==='scheduled'?`<button type="button" data-action="stop" ${busy?'disabled':''}>대기 취소</button>`:active(t)?`<button type="button" data-action="stop" ${busy||t.status==='stopping'?'disabled':''}>중단</button>`:t.status==='queued'||canResume?`<button type="button" class="${t.status==='review'?'':'primary'}" data-action="${canResume?'resume':'run'}" ${busy?'disabled':''}>${canReuse?'이어서 실행':canResume?(t.pipeline?'막힌 단계부터 이어 가기':'다시 실행'):'실행'}</button>`:''}${canReuse?`<button type="button" class="quiet" data-action="resumeFresh" ${busy?'disabled':''}>처음부터 다시 시작</button>`:''}<button id="copyHandoff" type="button" class="quiet">진행 상황 복사</button></div>
     </header>
     ${t.pipeline?pipelineHtml(t):''}
     <section class="chat" aria-label="대화">${chatHtml(t)}<div id="thinking" class="thinking" hidden><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span><div class="thinking-body"><p class="thinking-title"><span id="thinkingTitle" role="status"></span><span id="thinkingTime" class="thinking-time"></span></p><p id="thinkingDetail" class="thinking-detail"></p><div id="thinkingSkills"></div></div></div></section>${queueHtml(t)}
@@ -1776,7 +1778,7 @@ function render(){
       ${t.design?'':`<details class="fold" ${foldAttr('files',false)}><summary><span class="section-label">바뀐 파일</span><span class="toggle-count">${t.files.length}개</span></summary><div class="toggle-body">${fileTree(t)}${t.runs.length&&t.files.length?'<div class="label-row"><small class="muted">파일을 누르면 Git diff를 엽니다.</small><details class="hint"><summary aria-label="설명 보기">?</summary><p>마지막 실행이 끝난 시점에 바뀐 파일 목록입니다. 실행 전부터 있던 변경도 포함합니다.</p></details></div>':''}</div></details>`}
       <details class="fold" ${foldAttr('more',false)}><summary><span class="section-label">실행 기록 · 설정</span><span class="toggle-count">${t.runs.length}회</span></summary><div class="toggle-body fold-group">
       <details class="fold run-details" ${foldAttr('runlog',false)}><summary><span class="section-label">로그 · 진행 요약</span></summary><div class="toggle-body"><div class="tabs" role="tablist" aria-label="작업 기록"><button type="button" role="tab" id="tabLogs" data-tab="logs" aria-controls="output" aria-selected="${tab==='logs'}" tabindex="${tab==='logs'?0:-1}">실행 기록</button><button type="button" role="tab" id="tabContext" data-tab="context" aria-controls="output" aria-selected="${tab==='context'}" tabindex="${tab==='context'?0:-1}">진행 요약</button></div>${tab==='logs'?`<div id="output" class="log log-pre" role="tabpanel" aria-labelledby="tabLogs" tabindex="0">${renderLogHtml(t.logs||'실행 기록 없음',t.id)}</div>`:`<div id="output" class="md" role="tabpanel" aria-labelledby="tabContext" tabindex="0">${md(t.context||'진행 요약 없음')}</div>`}</div></details>
-      <details class="fold" ${foldAttr('history',false)}><summary><span class="section-label">실행 이력</span><span class="toggle-count">${t.runs.length}회</span></summary><div class="toggle-body">${t.runs.length?`<div class="run-history-list">${t.runs.slice().reverse().map(r=>`<div class="run-history-item"><strong>#${r.number}</strong> · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}${r.worker?` · ${workerNames[r.worker]||esc(r.worker)}`:''}<br><span class="muted">${r.workerExit===null?'진행 중':r.workerExit===0?'완료':'실패'}${r.model?` · ${esc(r.model)}${r.effort?` (${esc(effortLabel[r.effort]||r.effort)})`:''}`:''}${r.checkExit===null?'':` · 자동 확인 ${r.checkExit===0?'통과':'실패'}`}${r.healthResult?` · 헬스 ${r.healthResult==='passed'?'통과':'실패'}`:''}${r.resume?` · ${r.resume==='session'?'이어서 실행':'진행 요약으로 새로 시작'}`:''}${r.reverted?' · 변경 되돌림':''}${r.usage?`<br>토큰 ${tokens(r.usage)}`:''}</span></div>`).join('')}</div>`:'<p class="muted">실행 이력 없음</p>'}</div></details>
+      <details class="fold" ${foldAttr('history',false)}><summary><span class="section-label">실행 이력</span><span class="toggle-count">${t.runs.length}회</span></summary><div class="toggle-body">${t.runs.length?`<div class="run-history-list">${t.runs.slice().reverse().map(r=>`<div class="run-history-item"><strong>#${r.number}</strong> · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}${r.worker?` · ${workerNames[r.worker]||esc(r.worker)}`:''}<br><span class="muted">${r.workerExit===null?'진행 중':r.workerExit===0?'완료':'실패'}${r.model?` · ${esc(r.model)}${r.effort?` (${esc(effortLabel[r.effort]||r.effort)})`:''}`:''}${r.checkExit===null?'':` · 자동 확인 ${r.checkExit===0?'통과':'실패'}`}${r.healthResult?` · 헬스 ${r.healthResult==='passed'?'통과':'실패'}`:''}${r.resume?` · ${r.resume==='session'?'이어서 실행':'진행 요약으로 새로 시작'}`:''}${r.reverted?' · 변경 되돌림':''}${r.usage?`<br>토큰 ${tokens(r.usage)}`:''}${r.peakMemory?`<br>최대 메모리 ${mem(r.peakMemory)}`:''}</span></div>`).join('')}</div>`:'<p class="muted">실행 이력 없음</p>'}</div></details>
       ${active(t)||t.status==='scheduled'?'':`<details class="fold" ${foldAttr('settings',false)}><summary><span class="section-label">AI · 모델 바꾸기</span><span class="toggle-count">${esc(workerName(t))}</span></summary><div class="toggle-body"><form id="taskSettings" class="task-settings"><label for="taskSettingsWorker">AI</label><select id="taskSettingsWorker">${t.design?'':'<option value="auto">자동 · 작업에 맞는 AI 선택</option>'}${Object.entries(workerNames).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select><label for="taskSettingsModel">모델 · 추론 강도</label><select id="taskSettingsModel"></select><div class="label-row"><button type="submit">설정 저장</button><details class="hint"><summary aria-label="설명 보기">?</summary><p>AI를 바꾸면 다음 실행은 지금까지 진행 요약을 넘겨 새로 시작합니다.</p></details></div></form></div></details>`}
       </div></details>
     </aside>
@@ -1834,7 +1836,7 @@ function render(){
       tabChoice=tabButtons[nextIdx].dataset.tab;render();document.querySelector(`[data-tab="${tab}"]`)?.focus();
     };
   });
-  if($('archiveTask'))$('archiveTask').onclick=async()=>{try{await api(`tasks/${t.id}`,{archived:true},'PATCH');selected=t.parent||'';await refresh();toast(t.status==='review'?'확인 완료 · 보관함으로 옮겼습니다':'보관함으로 옮겼습니다')}catch(e){toast(e.message)}};
+  if($('archiveTask'))$('archiveTask').onclick=async()=>{try{await api(`tasks/${t.id}`,{archived:true,run:t.runs.length},'PATCH');selected=t.parent||'';await refresh();toast(t.status==='review'?'확인 완료 · 보관함으로 옮겼습니다':'보관함으로 옮겼습니다')}catch(e){toast(e.message)}};
   if($('unarchive'))$('unarchive').onclick=async()=>{try{await api(`tasks/${t.id}`,{archived:false},'PATCH');await refresh();toast('보관 해제됨')}catch(e){toast(e.message)}};
   if($('taskSettings'))setupTaskSettings(t);
 }
@@ -2513,7 +2515,8 @@ function pipelineHtml(t){
   const plan=t.pipeline.outline||pipelineTemplates.find(p=>p.id===t.pipeline.template)?.stages||[],tpl={stages:plan},opened=new Set(t.pipeline.stages.map(s=>s.stage));
   const nameOf=id=>tpl?.stages.find(s=>s.id===id)?.name||id;
   const waiting=(tpl?.stages||[]).filter(s=>!opened.has(s.id)).map(s=>({stage:s.id,name:s.name,status:'waiting',note:s.after.length?`${s.after.map(nameOf).join(', ')} 통과 후 시작`:''}));
-  return `<section class="pipeline" aria-labelledby="pipelineTitle"><h3 id="pipelineTitle">단계</h3><ol class="pipeline-stages">${[...t.pipeline.stages,...waiting].map(s=>`<li class="pipeline-stage"><span class="badge status ${stageTone[s.status]||'queued'}">${stageLabel[s.status]||esc(s.status)}</span><span class="pipeline-name">${esc(s.name)}</span>${tpl?.stages.find(x=>x.id===s.stage)?.parallel?'<span class="prop-tag">병렬</span>':''}${tpl?.stages.find(x=>x.id===s.stage)?.approve?'<span class="prop-tag">사람 확인</span>':''}${s.note?`<span class="muted pipeline-note">${esc(s.note)}</span>`:''}${s.taskId?`<button type="button" class="link-btn" data-open="${esc(s.taskId)}">작업 열기</button>`:''}</li>`).join('')}</ol></section>`;
+  const used=tasks.filter(x=>x.parent===t.id).flatMap(x=>x.runs).reduce((sum,r)=>sum+(r.usage?.input||0)+(r.usage?.output||0),0),cap=t.pipeline.tokenLimit??system?.limits?.pipelineTokens;
+  return `<section class="pipeline" aria-labelledby="pipelineTitle"><h3 id="pipelineTitle">단계</h3>${used?`<p class="muted" style="font-variant-numeric:tabular-nums;margin-bottom:8px">토큰 ${numberFormat.format(used)}${cap?` / 한도 ${numberFormat.format(cap)}`:''}</p>`:''}<ol class="pipeline-stages">${[...t.pipeline.stages,...waiting].map(s=>`<li class="pipeline-stage"><span class="badge status ${stageTone[s.status]||'queued'}">${stageLabel[s.status]||esc(s.status)}</span><span class="pipeline-name">${esc(s.name)}</span>${tpl?.stages.find(x=>x.id===s.stage)?.parallel?'<span class="prop-tag">병렬</span>':''}${tpl?.stages.find(x=>x.id===s.stage)?.approve?'<span class="prop-tag">사람 확인</span>':''}${s.note?`<span class="muted pipeline-note">${esc(s.note)}</span>`:''}${s.taskId?`<button type="button" class="link-btn" data-open="${esc(s.taskId)}">작업 열기</button>`:''}</li>`).join('')}</ol></section>`;
 }
 api('pipelines').then(list=>{pipelineTemplates=list;render()}).catch(()=>{});
 api('health').then(h=>{if(Number.isFinite(h.archiveDays))archiveDays=h.archiveDays;if(Number.isFinite(h.purgeDays))purgeDays=h.purgeDays;defaultProject=h.defaultProject||'';syncQuickProjects()}).catch(()=>{});
@@ -2641,7 +2644,7 @@ function paintThinkingTime(){
 }
 setInterval(paintThinkingTime,1000);
 // 아래 입력창: 끝난 작업을 고른 상태면 그 작업에 이어서 지시하고, 아니면 새 작업을 만든다.
-const followable=t=>Boolean(t&&!t.design&&(attention(t)||t.status==='completed'));
+const followable=t=>Boolean(t&&!t.design&&!t.pipeline&&(attention(t)||t.status==='completed'));
 const runningTask=t=>Boolean(t&&!t.design&&(active(t)||t.status==='scheduled'));
 // 실행 중인 일반 작업에는 이어서 할 지시를 쌓아 둔다. 끝나면 들어온 순서대로 하나씩 실행한다. 파이프라인은 단계 작업에서 지시한다.
 const queueable=t=>runningTask(t)&&!t.pipeline;

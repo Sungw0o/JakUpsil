@@ -51,10 +51,10 @@ const browserPartition='persist:browser';
 const webPage=target=>['http:','https:'].includes(URL.parse(target)?.protocol);
 app.on('web-contents-created',(event,contents)=>{
   contents.on('will-attach-webview',(attach,prefs,params)=>{
-    if(contents!==window?.webContents||!webPage(params.src||'about:blank')&&params.src)return attach.preventDefault();
+    // 세션은 이 이벤트 전에 정해져 여기서 바꿀 수 없다. 다른 세션을 요청하면 붙이지 않는다.
+    if(contents!==window?.webContents||params.partition!==browserPartition||!webPage(params.src||'about:blank')&&params.src)return attach.preventDefault();
     delete prefs.preload;
     Object.assign(prefs,{nodeIntegration:false,nodeIntegrationInSubFrames:false,contextIsolation:true,sandbox:true,webSecurity:true,allowRunningInsecureContent:false});
-    params.partition=browserPartition;
   });
   if(contents.getType()!=='webview')return;
   // 새 창 열기는 같은 브라우저 화면에서 연다.

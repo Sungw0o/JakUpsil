@@ -12,6 +12,7 @@ import { createTerminals } from './terminals.mjs';
 import { buildId } from './build-id.mjs';
 import { checkSpringHealth, springCheck, springCommand, validHealthPath } from './verification.mjs';
 import { pipelineTemplates } from './pipelines.mjs';
+import { readProcesses, processTree } from './resources.mjs';
 import { workerAdapters, codexCommand, antigravityCommand, claudeCommand, codexSessionFile, sessionId, tokenCount, skillsIn } from './workers.mjs';
 import { kinds, workerRules, normalizeSettings, judgePrompt, parseJudgment, ruleJudgment, rankWorkers, basis, chooseVerifiedModel, followUpWorker, requestedWorker, withoutBlocked, nextAttempt, routingSavings, pinnedTier, judges as judgeNames } from './orchestrator.mjs';
 
@@ -386,11 +387,11 @@ export function prometheusText(families) {
     ...samples.map(([labels, value, suffix = '']) => `${name}${suffix}${Object.keys(labels).length ? `{${Object.entries(labels).map(([key, val]) => `${key}="${label(val)}"`).join(',')}}` : ''} ${Number.isFinite(value) ? value : 0}`)].join('\n')).join('\n') + '\n';
 }
 
-export function createDesk({ dataDir = join(root, 'data'), workerCommand = codexCommand, agyCommand = antigravityCommand, clCommand = claudeCommand, timeoutMs = 30 * 60_000, terminalKey = '', qmd = qmdRunner(), archiveDays = Number(process.env.AGENT_DESK_ARCHIVE_DAYS ?? 7), purgeDays = Number(process.env.AGENT_DESK_PURGE_DAYS ?? 1.5), difficulty = null, limits = {}, codexHome = process.env.CODEX_HOME || join(homedir(), '.codex'), quackUrl = process.env.AGENT_DESK_QUACK_URL || 'http://localhost:8765', pipelines = pipelineTemplates, home = homedir(), settleMs = 30_000 } = {}) {
+export function createDesk({ dataDir = join(root, 'data'), workerCommand = codexCommand, agyCommand = antigravityCommand, clCommand = claudeCommand, timeoutMs = 30 * 60_000, terminalKey = '', qmd = qmdRunner(), archiveDays = Number(process.env.AGENT_DESK_ARCHIVE_DAYS ?? 7), purgeDays = Number(process.env.AGENT_DESK_PURGE_DAYS ?? 1.5), difficulty = null, limits = {}, processes = readProcesses, processMs = 15_000, codexHome = process.env.CODEX_HOME || join(homedir(), '.codex'), quackUrl = process.env.AGENT_DESK_QUACK_URL || 'http://localhost:8765', pipelines = pipelineTemplates, home = homedir(), settleMs = 30_000 } = {}) {
   // 자원 자동 관리 기준. CPU·메모리는 이미 실행 중인 작업이 있을 때만 새 실행을 잡아 둔다(혼자 도는 작업은 막지 않는다).
   // ponytail: Claude·Antigravity는 CLI가 크기를 알려주지 않으면 컨텍스트 창을 20만 토큰으로 가정한다.
   // 넘겨받은 limits 객체에 기본값을 채워 그대로 쓴다. 실행 중에 기준을 바꾸면 다음 표본부터 반영된다.
-  const limit = Object.assign(limits, { cpu: 90, memory: 92, minFreeGb: 2, contextTokens: 200_000, contextRatio: 0.6, sessionRuns: 4, ...limits });
+  const limit = Object.assign(limits, { cpu: 90, memory: 92, minFreeGb: 2, contextTokens: 200_000, contextRatio: 0.6, sessionRuns: 4, pipelineTokens: 20_000_000, ...limits });
   mkdirSync(dataDir, { recursive: true });
   const file = join(dataDir, 'tasks.json');
   const attachmentsDir = join(dataDir, 'attachments'), reportsDir = join(dataDir, 'reports');
@@ -472,7 +473,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     delete task.worktree; delete task.base; delete task.applied;
     return true;
   }
-  // 원본 폴더를 바로 고치는 실행은 전후 작업 트리 전체를 Git 커밋 객체로 남긴다. 임시 인덱스를 써서 사용자의 스테이징과 파일은 건드리지 않는다.
+  // 원본 폴더를 바로 고치는 실행은 전후의 프로젝트 폴더를 Git 커밋 객체로 남긴다. 임시 인덱스를 써서 사용자의 스테이징과 파일은 건드리지 않는다.
   // .gitignore에 걸린 파일은 담지 않는다. ponytail: 실행마다 git add -A로 저장소를 훑는다. 아주 큰 저장소에서 느리면 바뀐 경로만 담는다.
   function snapshot(task, label) {
     const cwd = task.project, index = join(dataDir, `snapshot-${task.id}.index`), who = { GIT_AUTHOR_NAME: '작업실', GIT_AUTHOR_EMAIL: 'agent-desk@localhost', GIT_COMMITTER_NAME: '작업실', GIT_COMMITTER_EMAIL: 'agent-desk@localhost' };
@@ -481,10 +482,10 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       // 실제 인덱스를 복사해 파일 상태 캐시를 쓰면 바뀐 파일만 다시 읽는다.
       const real = spawnSync('git', ['rev-parse', '--git-path', 'index'], { cwd, encoding: 'utf8', windowsHide: true }).stdout.trim();
       try { if (real) copyFileSync(resolve(cwd, real), index); } catch {}
-      if (git(['add', '-A']).status !== 0) return null;
-      const tree = git(['write-tree']).stdout.trim(), commit = tree && git(['commit-tree', tree, '-m', `작업실 ${task.id} ${label}`]).stdout.trim();
+      if (git(['add', '-A', '--', '.']).status !== 0) return null;
+      const tree = git(['write-tree']).stdout.trim(), commit = tree && git(['commit-tree', tree, '-m', `작업실 ${task.id} ${label || '되돌리기'}`]).stdout.trim();
       if (!/^[0-9a-f]{40,64}$/.test(commit || '')) return null;
-      git(['update-ref', `refs/agent-desk/${task.id}/${label}`, commit]); // 참조가 있어야 git gc가 지우지 않는다.
+      if (label) git(['update-ref', `refs/agent-desk/${task.id}/${label}`, commit]); // 참조가 있어야 git gc가 지우지 않는다.
       return commit;
     } finally { rmSync(index, { force: true }); }
   }
@@ -510,10 +511,47 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     if (tasks.some(task => task.status === 'scheduled')) drain();
   };
   const systemTimer = setInterval(sampleSystem, 5_000); systemTimer.unref();
+  // 실행 중인 작업마다 워커가 띄운 프로세스를 모두 묶어 메모리·CPU를 잰다. 실행이 끝난 뒤에도 살아 있는 프로세스는 '남은 프로세스'로 알리기만 하고 끄지 않는다.
+  // ponytail: processMs 간격 표본이라 그 사이에 끝난 프로세스와 짧은 최고치는 놓친다.
+  const watched = new Map();
+  let sampled = null, sampling = false;
+  system.leftovers = [];
+  const sampleProcesses = async () => {
+    if (sampling || !running.size && !watched.size) return;
+    sampling = true;
+    try {
+      const list = await processes(), at = Date.now();
+      if (!list) return;
+      // 마지막 표본 뒤에 생겨 처음 보는 프로세스도, 이미 끝난 우리 프로세스가 부모로 남아 있으면 찾는다(Windows. macOS는 부모가 1로 바뀌어 찾지 못한다).
+      const alive = seen => [...list.values()].filter(item => seen.get(item.pid) === item.started || seen.has(item.ppid) && !list.has(item.ppid) && item.started >= seen.get(item.ppid)).map(item => item.pid);
+      for (const [id, active] of running) {
+        const task = tasks.find(item => item.id === id), root = active.child?.pid, seen = watched.get(id) || new Map();
+        if (!task) continue;
+        const tree = processTree(list, [...(active.child?.exitCode === null ? [root] : []), ...alive(seen)]);
+        if (!tree.length) continue;
+        const spent = tree.reduce((sum, item) => sum + (sampled?.list.get(item.pid)?.started === item.started ? item.cpu - sampled.list.get(item.pid).cpu : 0), 0);
+        active.load = { memory: tree.reduce((sum, item) => sum + item.memory, 0), cpu: sampled ? Math.min(100, Math.round(100 * spent / (at - sampled.at) / cpus().length)) : 0, processes: tree.length };
+        const run = task.runs.at(-1);
+        if (run && !run.finishedAt) run.peakMemory = Math.max(run.peakMemory || 0, active.load.memory);
+        watched.set(id, new Map([...seen, ...tree.map(item => [item.pid, item.started])]));
+      }
+      system.leftovers = [];
+      for (const [id, seen] of watched) {
+        if (running.has(id)) continue;
+        const left = processTree(list, alive(seen));
+        if (!left.length) { watched.delete(id); continue; }
+        watched.set(id, new Map(left.map(item => [item.pid, item.started])));
+        system.leftovers.push({ id, title: tasks.find(task => task.id === id)?.title || '지워진 작업', processes: left.map(({ pid, name, memory }) => ({ pid, name, memory })) });
+      }
+      sampled = { at, list };
+    } finally { sampling = false; }
+  };
+  const processTimer = setInterval(() => void sampleProcesses().catch(error => console.warn('프로세스 사용량을 재지 못했습니다.', error.message)), processMs); processTimer.unref();
+  const loads = () => [...running].filter(([, active]) => active.load).map(([id, active]) => { const task = tasks.find(item => item.id === id); return { id, title: task?.title || '', worker: task?.worker || 'codex', ...active.load }; }).sort((a, b) => b.memory - a.memory);
   const hold = () => {
     if (system.disk && system.disk.free < limit.minFreeGb * 1024 ** 3) return `디스크 남은 공간이 ${limit.minFreeGb}GB 미만이라 새 실행을 보류합니다.`;
     if (running.size && system.cpu >= limit.cpu) return `CPU 사용률이 ${system.cpu}%라 실행 중인 작업이 끝나거나 여유가 생기면 시작합니다.`;
-    if (running.size && system.memory >= limit.memory) return `메모리 사용률이 ${system.memory}%라 실행 중인 작업이 끝나거나 여유가 생기면 시작합니다.`;
+    if (running.size && system.memory >= limit.memory) return `메모리 사용률이 ${system.memory}%라 실행 중인 작업이 끝나거나 여유가 생기면 시작합니다.${loads()[0] ? ` 실행 중인 작업 중에는 "${loads()[0].title}"이 ${(loads()[0].memory / 1024 ** 3).toFixed(1)}GB로 가장 많이 씁니다.` : ''}`;
     return '';
   };
   // 같은 세션에서 이어 온 실행 수와 마지막 실행의 컨텍스트로 세션이 너무 길어졌는지 본다.
@@ -590,6 +628,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   const retry = async (task, run) => {
     const auto = task.auto;
     if (!auto?.tier || task.status !== 'failed') return false;
+    const pipeline = task.parent && tasks.find(item => item.id === task.parent)?.pipeline;
+    if (pipeline && pipelineSpent(task.parent) >= pipelineLimit(pipeline)) { auto.note = '파이프라인 토큰 한도에 닿아 자동 재시도하지 않았습니다.'; return false; }
     const next = nextAttempt(auto, run.failureCode, auto.pick === 'worker' && auto.kind ? rankWorkers(auto.kind, settings(), history(), task) : []);
     if (!next) {
       auto.note = (auto.retries || 0) >= 2 ? '자동 재시도 2회를 모두 썼습니다. 로그를 확인하고 직접 재개하세요.'
@@ -623,8 +663,6 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     renameSync(file + '.tmp', file);
   };
   // 판단을 기다리던 실행(대기 상태지만 dispatch는 이미 꺼냄)도 재시작 전에 끊긴 실행이다.
-  // 파이프라인 자체는 프로세스가 없어 끊기지 않는다. 다시 켜면 단계 상태를 다시 보고 이어 간다(끊긴 단계 작업은 실패로 닫힌다).
-  queueMicrotask(() => { for (const task of tasks) if (task.pipeline && task.status === 'running') void advance(task.id); });
   for (const task of tasks) if (!task.pipeline && (activeStates.has(task.status) || task.status === 'scheduled' && !task.dispatch)) {
     task.status = 'interrupted';
     task.updatedAt = now();
@@ -839,13 +877,14 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         if (namedWorker) Object.assign(auto, { pick: 'model', basis: '요청에서 지정' });
         await applyTier(task, tier);
       }
-      if (active.cancelled) {
-        task.status = 'stopped';
-        touch(task);
-        running.delete(task.id);
-        queueMicrotask(drain);
-        return;
-      }
+    }
+    // 판단을 기다리는 사이 멈춘 작업은 워커를 띄우지 않는다.
+    if (active.cancelled) {
+      task.status = 'stopped';
+      touch(task);
+      running.delete(task.id);
+      queueMicrotask(drain);
+      return;
     }
     delete task.followUp;
     const run = { number: task.runs.length + 1, worker: task.worker || 'codex', startedAt: now(), finishedAt: null, workerExit: null, checkExit: null };
@@ -864,7 +903,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     // 자동 재시도는 실패한 세션의 맥락을 넘기지 않는다. 목표·완료 조건(작업 프롬프트)에 실패 원인과 변경 파일만 붙여 새 세션으로 시작한다.
     const retryBrief = resume && task.retryBrief;
     delete task.retryBrief;
-    const context = retryBrief ? `\n앞선 시도가 실패해 새로 맡깁니다. 앞선 워커의 설명은 넘기지 않으니 현재 코드를 직접 읽고 판단하세요.\n${retryBrief}\n` : reuse ? '\n현재 작업 상태부터 이어서 진행하고 완료한 작업을 반복하지 마세요.\n' : resume ? `\n이전 실행 결과:\n${task.report}\n인수인계:\n${task.context}\n최근 로그:\n${task.logs.slice(-10_000)}\n기존 변경을 먼저 확인하고 끝난 단계를 반복하지 마세요.\n` : '';
+    const context = retryBrief ? `\n앞선 시도가 실패해 새로 맡깁니다. 앞선 워커의 설명은 넘기지 않으니 현재 코드를 직접 읽고 판단하세요. 아래 실패 원인을 없애는 것도 완료 조건입니다. 원래 요청에 없던 내용이어도 해결하고, 파일이 이미 있다는 이유로 끝내지 마세요.\n${retryBrief}\n` : reuse ? '\n현재 작업 상태부터 이어서 진행하고 완료한 작업을 반복하지 마세요.\n' : resume ? `\n이전 실행 결과:\n${task.report}\n인수인계:\n${task.context}\n최근 로그:\n${task.logs.slice(-10_000)}\n기존 변경을 먼저 확인하고 끝난 단계를 반복하지 마세요.\n` : '';
     if (!reuse) task.threadId = '';
     if (resume) run.resume = reuse?'session':'handoff';
     task.report = '';
@@ -925,6 +964,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         const mcpConfig = {mcpServers:{agent_desk_design:{command:process.execPath,args:mcpArgs}}};
         adapter.design(args, { dir: designDir, mcpArgs, mcpConfig });
       }
+      if (active.cancelled) { task.status = 'stopped'; return; } // 참고 자료를 모으는 사이 멈췄다.
       const input = adapter.input(prompt);
       const useSkill = name => { if (typeof name === 'string' && name && name.length <= 100 && !(run.skills ||= []).includes(name) && run.skills.length < 20) run.skills.push(name); };
       const events = { task, run, log: text => log(task, text), useSkill, settle: () => settleAfterResult(task), out };
@@ -998,7 +1038,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       }
       if (!task.design && (!task.isolate || task.worktree)) changes(task);
       if (run.before && (run.after = snapshot(task, `run-${run.number}-after`) || undefined))
-        run.changed = spawnSync('git', ['diff', '--quiet', run.before, run.after], { cwd: task.project, windowsHide: true }).status === 1;
+        run.changed = spawnSync('git', ['diff', '--quiet', run.before, run.after, '--', '.'], { cwd: task.project, windowsHide: true }).status === 1;
       run.finishedAt = now();
       run.report = task.report;
       run.error = task.error;
@@ -1057,6 +1097,34 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     task.status = 'scheduled';
     return task;
   }
+  // 사용량을 알려 주지 않는 실행은 0으로 센다. 이미 도는 실행은 끊지 않으므로 한도를 조금 넘을 수 있다.
+  function pipelineSpent(id) { return tasks.filter(task => task.parent === id).flatMap(task => task.runs).reduce((sum, run) => sum + (run.usage?.input || 0) + (run.usage?.output || 0), 0); }
+  function pipelineLimit(p) { return p.tokenLimit ?? limit.pipelineTokens; }
+  // 실패하거나 멈춘 파이프라인을 이어 간다. 통과한 단계는 그대로 두고, 막힌 단계만 실패 이유를 붙여 새 세션으로 다시 맡긴다.
+  async function resumePipeline(parent) {
+    const p = parent.pipeline, stuck = p.stages.filter(stage => ['failed', 'stopped'].includes(stage.status));
+    const childOf = inst => tasks.find(task => task.id === inst.taskId);
+    if (stuck.some(inst => inst.taskId && !childOf(inst))) throw fail(409, '단계 작업의 기록이 지워져 이어 갈 수 없습니다. 새로 시작하세요.');
+    if (stuck.some(inst => inst.taskId && (running.has(inst.taskId) || childOf(inst).status === 'scheduled'))) throw fail(409, '단계 작업이 아직 끝나지 않았습니다. 잠시 뒤 다시 이어 가세요.');
+    projectPath(parent.project);
+    if (pipelineSpent(parent.id) >= pipelineLimit(p)) p.tokenLimit = pipelineSpent(parent.id) + limit.pipelineTokens;
+    p.stages = p.stages.filter(inst => !stuck.includes(inst) || inst.taskId); // 워커가 없는 확인 단계는 지우면 다시 열린다.
+    for (const inst of stuck.filter(inst => inst.taskId)) {
+      const child = childOf(inst), reason = inst.note;
+      Object.assign(inst, { status: 'running', note: '' }); delete inst.checkedRun;
+      // 결과를 재지 못한 것뿐이거나 사람이 그 작업을 이미 다시 실행했으면 워커를 부르지 않고 확인만 다시 한다.
+      if (['completed', 'review'].includes(child.status) && child.runs.length > inst.failedRun) continue;
+      delete child.archived; delete child.archivedAt;
+      if (child.auto) child.auto.retries = 0;
+      const resume = child.runs.length > 0;
+      if (resume) child.retryBrief = `실패 원인: ${reason}\n\n지금 바뀌어 있는 파일:\n${child.files.join('\n') || '없음'}`;
+      child.dispatch = { order: nextOrder(), resume, fresh: true, previous: child.status };
+      child.status = 'scheduled'; touch(child);
+    }
+    delete parent.archived; delete parent.archivedAt;
+    parent.status = 'running'; parent.error = ''; touch(parent);
+    await advance(parent.id); drain();
+  }
   async function advance(id) {
     const parent = tasks.find(task => task.id === id);
     if (!parent?.pipeline || parent.status !== 'running') return;
@@ -1067,7 +1135,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     const stagesOf = () => [...template.stages, ...(template.more?.(p) || [])];
     // 결과를 재거나 확인을 기다리는 사이 사용자가 멈출 수 있다. 기다린 뒤에는 멈췄는지 다시 보고 상태를 바꾸지 않는다.
     const halted = () => parent.status !== 'running';
-    let opened = false, stages = stagesOf();
+    let opened = false, limited = false, stages = stagesOf();
     const ctxOf = extra => ({ brief: p.brief || '', project: parent.project, id: parent.id,
       items: Object.fromEntries(stages.map(stage => [stage.id, p.stages.filter(inst => inst.stage === stage.id && inst.item).map(inst => inst.item)])),
       results: Object.fromEntries(stages.map(stage => [stage.id, p.stages.filter(inst => inst.stage === stage.id && inst.result).map(inst => inst.result)])), ...extra });
@@ -1075,16 +1143,21 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       for (const inst of p.stages.filter(stage => stage.status === 'running')) {
         const child = tasks.find(task => task.id === inst.taskId), def = stages.find(stage => stage.id === inst.stage);
         if (child && (running.has(child.id) || ['queued', 'scheduled', ...activeStates].includes(child.status))) continue;
-        if (!child || !['completed', 'review'].includes(child.status)) { inst.status = child?.status === 'stopped' ? 'stopped' : 'failed'; inst.note = child?.error || `작업이 ${child ? child.status : '사라진'} 상태로 끝났습니다.`; continue; }
+        if (!child || !['completed', 'review'].includes(child.status)) { inst.status = child?.status === 'stopped' ? 'stopped' : 'failed'; inst.failedRun = child?.runs.length; inst.note = child?.error || `작업이 ${child ? child.status : '사라진'} 상태로 끝났습니다.`; continue; }
         // 결과를 먼저 재고, 통과한 것만 사람에게 묻는다. 그 작업을 다시 실행하면 다시 잰다.
-        if (inst.checkedRun !== child.runs.length) {
+        const measured = child.runs.length;
+        if (inst.checkedRun !== measured) {
+          // 재는 사이 그 작업을 다시 실행했으면 이번 값은 버린다. 새 실행이 끝나면 다시 잰다.
+          const stale = () => running.has(child.id) || child.runs.length !== measured || !['completed', 'review'].includes(child.status);
           try {
-            inst.after = await def.measure(api, inst.item, ctxOf({ report: child.report }));
+            const after = await def.measure(api, inst.item, ctxOf({ report: child.report }));
             if (halted()) return;
+            if (stale()) continue;
+            inst.after = after;
             const reason = def.check(inst.before, inst.after);
-            if (reason) { Object.assign(inst, { status: 'failed', note: reason }); continue; }
-            Object.assign(inst, { checkedRun: child.runs.length, note: def.passNote?.(inst.before, inst.after) || `확인 통과 (${inst.before} → ${inst.after})` });
-          } catch (error) { if (halted()) return; Object.assign(inst, { status: 'failed', note: `결과를 확인하지 못했습니다: ${error.message}` }); continue; }
+            if (reason) { Object.assign(inst, { status: 'failed', failedRun: measured, note: reason }); continue; }
+            Object.assign(inst, { checkedRun: measured, note: def.passNote?.(inst.before, inst.after) || `확인 통과 (${inst.before} → ${inst.after})` });
+          } catch (error) { if (halted()) return; if (stale()) continue; Object.assign(inst, { status: 'failed', failedRun: measured - 1, note: `결과를 확인하지 못했습니다: ${error.message}` }); continue; }
         }
         // 사람 확인 단계: 결과를 보고 그 작업에서 '확인 완료'(보관)를 누를 때까지 기다린다. 마음에 안 들면 그 작업을 다시 실행한다.
         if (def.approve && !child.archived) { inst.note = `${def.passNote?.(inst.before, inst.after) || '확인 통과'}. 결과를 확인하고 그 작업에서 '확인 완료'를 누르면 다음 단계로 넘어갑니다.`; continue; }
@@ -1097,6 +1170,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         if (broken()) break;
         if (p.stages.some(stage => stage.stage === def.id)) continue;
         if (!(def.after || []).every(before => p.stages.some(stage => stage.stage === before) && p.stages.filter(stage => stage.stage === before).every(stage => stage.status === 'passed'))) continue;
+        if (!def.verify && pipelineSpent(id) >= pipelineLimit(p)) { limited = true; break; }
         const ctx = ctxOf();
         try {
           if (def.verify) { const reason = await def.verify(api, ctx); if (halted()) return; p.stages.push({ id: def.id, stage: def.id, name: def.name, status: reason ? 'failed' : 'passed', note: reason || '확인 통과' }); continue; }
@@ -1114,6 +1188,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       if (!p.stages.some(stage => stage.status === 'running')) {
         const bad = p.stages.find(stage => ['failed', 'stopped'].includes(stage.status));
         if (bad) { parent.status = bad.status === 'stopped' ? 'stopped' : 'failed'; parent.error = `${bad.name}: ${bad.note}`; }
+        else if (limited) { parent.status = 'stopped'; parent.error = `토큰 한도 ${pipelineLimit(p).toLocaleString('ko-KR')}개에 닿아 다음 단계를 열지 않았습니다. 이어 가면 ${limit.pipelineTokens.toLocaleString('ko-KR')}개를 더 씁니다.`; }
         else if (stages.every(def => p.stages.some(stage => stage.stage === def.id))) parent.status = 'completed';
       }
       p.outline = stages.map(def => ({ id: def.id, name: def.name, after: def.after || [], parallel: Boolean(def.parallel), approve: Boolean(def.approve) }));
@@ -1146,7 +1221,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       for (const run of task.runs || []) {
         if (!run.finishedAt) continue;
         const worker = run.worker || 'codex';
-        const result = run.outcome || (run.failureCode ? 'error' : run.workerExit === 0 ? 'done' : 'error');
+        const result = run.outcome || (run.failureCode || run.workerExit !== 0 ? 'error' : run.checkExit == null ? 'done' : run.checkExit === 0 ? 'pass' : 'fail');
         count(runs, JSON.stringify({ worker, kind: run.kind || '', result }));
         if (run.failureCode) { count(failures, JSON.stringify({ worker, code: run.failureCode })); if (run.failureCode === previous) count(repeats, JSON.stringify({ code: run.failureCode })); }
         previous = run.failureCode || '';
@@ -1173,6 +1248,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       { name: 'agent_desk_pipeline_stages', type: 'gauge', help: '보관하지 않은 파이프라인의 단계 수(상태별)', samples: by(stages) },
       { name: 'agent_desk_system_cpu_percent', type: 'gauge', help: 'PC CPU 사용률', samples: [[{}, system.cpu]] },
       { name: 'agent_desk_system_memory_percent', type: 'gauge', help: 'PC 메모리 사용률', samples: [[{}, system.memory]] },
+      { name: 'agent_desk_worker_memory_bytes', type: 'gauge', help: '실행 중인 작업의 워커와 그 자식 프로세스가 쓰는 메모리(워커별 합)', samples: by(loads().reduce((map, load) => (count(map, JSON.stringify({ worker: load.worker }), load.memory), map), new Map())) },
+      { name: 'agent_desk_leftover_processes', type: 'gauge', help: '실행이 끝났는데 남아 있는 프로세스 수', samples: [[{}, system.leftovers.reduce((sum, item) => sum + item.processes.length, 0)]] },
       { name: 'agent_desk_disk_free_bytes', type: 'gauge', help: '작업 데이터 폴더 디스크 여유 공간', samples: system.disk ? [[{}, system.disk.free]] : [] },
       { name: 'process_resident_memory_bytes', type: 'gauge', help: '작업실 서버 메모리', samples: [[{}, process.memoryUsage().rss]] },
     ]);
@@ -1422,7 +1499,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       if (url.pathname === '/api/system' && req.method === 'GET') {
         let worktrees = 0;
         try { worktrees = readdirSync(join(dataDir, 'worktrees')).length; } catch {}
-        return json(res, 200, { ...system, running: running.size, waiting: tasks.filter(task => task.status === 'scheduled').length, worktrees, hold: hold(), limits: limit });
+        return json(res, 200, { ...system, running: running.size, waiting: tasks.filter(task => task.status === 'scheduled').length, worktrees, workers: loads(), hold: hold(), limits: limit });
       }
       if (url.pathname === '/api/orchestrator' && req.method === 'GET') return json(res, 200, { ...settings(), kinds, savings: routingSavings(tasks, settings().tierCost), readable: readSettings() !== null, file: settingsFile });
       if (url.pathname === '/api/orchestrator' && req.method === 'PATCH') {
@@ -1439,6 +1516,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         const data = await body(req);
         const task = get(patchMatch[1]);
         if (data.archived !== undefined && typeof data.archived !== 'boolean') throw fail(400, '보관 값을 확인하세요.');
+        if (data.archived === true && data.run !== undefined && data.run !== task.runs.length) throw fail(409, '보고 있던 결과 뒤에 새 실행이 있습니다. 새 결과를 확인한 뒤 다시 누르세요.');
         if (data.archived === true && (activeStates.has(task.status) || task.status === 'scheduled')) throw fail(409, '실행 중이거나 대기열에 있는 작업은 보관할 수 없습니다.');
         if (data.worker !== undefined) {
           if (activeStates.has(task.status) || task.status === 'scheduled') throw fail(409, '실행 중이거나 대기열에 있는 작업은 실행 설정을 바꿀 수 없습니다.');
@@ -1461,7 +1539,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         touch(task);
         return json(res, 200, task);
       }
-      // AI 변경 되돌리기: 아직 되돌리지 않은 가장 최근 실행의 전→후 차이를 거꾸로 적용한다. 그 뒤 같은 곳이 또 바뀌었으면 아무것도 바꾸지 않고 거절한다.
+      // AI 변경 되돌리기: 아직 되돌리지 않은 가장 최근 실행의 전→후 차이를 지금 파일에 3방향 병합으로 되돌린다. 그 뒤 같은 곳이 또 바뀌었으면 아무것도 바꾸지 않고 거절한다.
+      // git apply -R만 쓰면 원래 위치가 안 맞을 때 비슷한 다른 곳을 고칠 수 있다. 병합 결과와 지금 파일의 차이는 위치가 정확히 맞는다.
       const revertMatch = url.pathname.match(/^\/api\/tasks\/([a-f0-9-]+)\/revert$/);
       if (req.method === 'POST' && revertMatch) {
         await body(req);
@@ -1469,9 +1548,13 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         if (running.has(task.id) || task.status === 'scheduled') throw fail(409, '실행이 끝난 뒤 되돌릴 수 있습니다.');
         if (!run) throw fail(409, '되돌릴 AI 변경이 없습니다.');
         const top = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: task.project, encoding: 'utf8', windowsHide: true }).stdout.trim();
-        const diff = spawnSync('git', ['diff', '--binary', run.before, run.after], { cwd: top, windowsHide: true, maxBuffer: 256 * 1024 ** 2 });
+        const current = snapshot(task);
+        const merged = current && spawnSync('git', ['merge-tree', '--write-tree', `--merge-base=${run.after}`, current, run.before], { cwd: task.project, encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 ** 2 });
+        if (merged?.status === 1) throw fail(409, 'AI가 고친 곳이 그 뒤에 또 바뀌어 되돌리지 않았습니다. 바뀐 내용을 보고 직접 고쳐 주세요.');
+        if (merged?.status !== 0) throw fail(409, '되돌릴 내용을 계산하지 못했습니다. Git 2.40 이상인지, 저장소가 바뀌었는지 확인하세요.');
+        const diff = spawnSync('git', ['diff', '--binary', current, merged.stdout.split('\n')[0].trim(), '--', '.'], { cwd: task.project, windowsHide: true, maxBuffer: 256 * 1024 ** 2 });
         if (diff.status !== 0) throw fail(409, '실행 전후 기록을 읽지 못했습니다. 저장소가 바뀌었는지 확인하세요.');
-        const undo = spawnSync('git', ['apply', '-R', '--binary', '-'], { cwd: top, input: diff.stdout, encoding: 'utf8', windowsHide: true });
+        const undo = !diff.stdout.length ? { status: 0 } : spawnSync('git', ['apply', '--binary', '-'], { cwd: top, input: diff.stdout, encoding: 'utf8', windowsHide: true });
         if (undo.status !== 0) throw fail(409, `AI가 고친 곳이 그 뒤에 또 바뀌어 되돌리지 않았습니다. 바뀐 내용을 보고 직접 고쳐 주세요.\n${undo.stderr.trim().slice(0, 600)}`);
         run.reverted = now();
         changes(task);
@@ -1502,8 +1585,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         // 파이프라인은 단계 작업을 멈추면 끝난다. 실행·재개는 단계 작업에서 한다.
         if (task.pipeline) {
           // 예전 빌드가 재시작하며 끊은 파이프라인은 단계 상태를 다시 보고 이어 간다.
-          if (action === 'resume' && task.status === 'interrupted') { task.status = 'running'; task.error = ''; touch(task); await advance(task.id); return json(res, 202, task); }
-          if (action !== 'stop' || task.status !== 'running') throw fail(409, '파이프라인은 실행 중일 때 멈추기만 할 수 있습니다. 새로 시작하세요.');
+          if ((action === 'resume' || action === 'enqueue' && options.resume === true) && ['interrupted', 'failed', 'stopped'].includes(task.status)) { await resumePipeline(task); return json(res, 202, task); }
+          if (action !== 'stop' || task.status !== 'running') throw fail(409, '파이프라인은 실행 중일 때 멈추고, 실패하거나 멈춘 뒤에 이어 갈 수 있습니다.');
           task.status = 'stopped'; task.error = '사용자가 멈췄습니다.';
           for (const inst of task.pipeline.stages.filter(stage => stage.status === 'running')) {
             const child = tasks.find(item => item.id === inst.taskId), active = child && running.get(child.id);
@@ -1560,13 +1643,15 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       throw fail(404, '요청한 경로를 찾을 수 없습니다.');
     } catch (error) { if (!res.headersSent) json(res, error.status || 500, { error: error.status ? error.message : '저장 또는 실행 중 오류가 발생했습니다. 서버 로그를 확인하세요.' }); if (!error.status) console.error(error); }
   });
-  server.once('close', () => { clearInterval(archiveTimer); clearInterval(systemTimer); terminals.close(); for(const active of running.values()){ active.cancelled = true; terminate(active.child); } });
+  server.once('close', () => { clearInterval(archiveTimer); clearInterval(systemTimer); clearInterval(processTimer); terminals.close(); for(const active of running.values()){ active.cancelled = true; terminate(active.child); } });
   server.closeDesk=()=>{terminals.close();server.close();};
   // 포트 충돌로 시작하지 못한 두 번째 서버가 실행 중 작업의 저장 파일을 바꾸지 않게 한다.
   server.once('listening', () => {
     try {
       for (const task of tasks) if (task.auto && !task.auto.tier) assign(task, task.auto.pick || 'model');
       sampleSystem(); archiveIdle(); save(); drain();
+      // 파이프라인 자체는 프로세스가 없어 끊기지 않는다. 다시 켜면 단계 상태를 다시 보고 이어 간다(끊긴 단계 작업은 실패로 닫힌다).
+      for (const task of tasks) if (task.pipeline && task.status === 'running') void advance(task.id);
     } catch (error) { server.close(); server.emit('error', error); }
   });
   return server;

@@ -7,9 +7,11 @@
 // approve: 워커가 끝나도 사람이 그 작업에서 '확인 완료'를 눌러야 통과한다. 승인된 결과(보고서)는 ctx.results[단계 id]로 다음 단계에 넘어간다.
 // design: 디자인 툴 작업으로 맡긴다. design(ctx)가 시안 초안을 준다. worker·model: 단계를 맡길 AI와 모델을 고정한다(없으면 자동 배정).
 // ctx에는 brief(시작할 때 입력창에 적은 내용), project(작업 폴더), id(파이프라인 id)도 들어 있다.
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { connect, createServer } from 'node:net';
+import { networkInterfaces } from 'node:os';
 import { dirname, join, posix, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateDesign } from './design-mcp.mjs';
@@ -73,6 +75,25 @@ const sections = ['## 대상', '## 핵심 행동', '## 화면', '## 완료 조�
 const testEnv = () => { const env = { ...process.env }; delete env.NODE_TEST_CONTEXT; return env; }; // 작업실 자체 테스트 안에서 불러도 독립 실행으로 센다.
 const passing = dir => new Promise(done => execFile(process.execPath, ['--test', '--test-reporter=tap'], { cwd: dir, env: testEnv(), timeout: 180_000, windowsHide: true },
   (error, stdout) => done(error ? -1 : Number(String(stdout).match(/^# pass (\d+)/m)?.[1] ?? -1))));
+const reach = (host, port) => new Promise(done => {
+  const socket = connect({ host, port, timeout: 1000 });
+  const end = ok => { socket.destroy(); done(ok); };
+  socket.once('connect', () => end(true)); socket.once('error', () => end(false)); socket.once('timeout', () => end(false));
+});
+// 소스 문구가 아니라 실제로 띄운 서버가 127.0.0.1에서만 연결을 받는지 본다. 127.0.0.2는 네트워크가 끊긴 PC에서도 전체 주소 바인딩을 드러낸다.
+async function loopbackOnly(dir) {
+  const port = await new Promise(done => { const probe = createServer().listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => done(port)); }); });
+  const child = spawn(process.execPath, ['server.mjs'], { cwd: realpathSync(dir), env: { ...testEnv(), PORT: String(port) }, stdio: 'ignore', windowsHide: true });
+  const closed = new Promise(done => { child.once('close', done); child.once('error', done); });
+  try {
+    let up = false;
+    for (const end = Date.now() + 10_000; !up && child.exitCode === null && Date.now() < end;) { up = await reach('127.0.0.1', port); if (!up) await new Promise(done => setTimeout(done, 100)); }
+    if (!up) return 'server.mjs를 PORT로 정한 포트의 127.0.0.1에서 시작하지 못했습니다.';
+    const others = ['127.0.0.2', ...Object.values(networkInterfaces()).flat().filter(item => !item.internal && !item.address.startsWith('fe80')).map(item => item.address)];
+    const open = await Promise.all(others.map(host => reach(host, port)));
+    return open.some(Boolean) ? 'server.mjs가 127.0.0.1이 아닌 주소에서도 연결을 받습니다.' : '';
+  } finally { child.kill(); await closed; }
+}
 const approved = ctx => validateDesign(JSON.parse(ctx.results.design?.[0] || 'null'));
 const luminance = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const inkOn = hex => luminance(hex) > 0.179 ? '#000000' : '#ffffff';
@@ -110,16 +131,15 @@ const stamp = {
 };
 const build = {
   id: 'build', name: '기능 구현', after: ['stamp'], worker: 'claude', criteria: 'SPEC.md의 완료 조건마다 테스트가 있고 node --test가 통과한다.',
-  request: (item, ctx) => `${toolDir(ctx)} 의 새 로컬 도구를 SPEC.md대로 완성하세요. 뼈대(server.mjs, index.html, test/tool.test.mjs)와 확인된 첫 화면 문구·색은 이미 들어 있으니 유지하세요.\n- 화면은 frontend-design 스킬, 테스트는 test-driven-development 스킬을 불러 쓰고, 끝나면 web-design-guidelines 스킬로 index.html을 점검해 고치세요.\n- SPEC.md의 완료 조건마다 test/ 아래 node:test 테스트를 추가하고, 그 폴더에서 node --test가 통과해야 합니다.\n- 서버는 127.0.0.1에만 바인딩하세요. 외부 패키지를 설치하지 말고 자격 증명을 저장하지 마세요.\n- ${toolDir(ctx)} 밖의 파일은 만들거나 고치지 마세요.`,
+  request: (item, ctx) => `${toolDir(ctx)} 의 새 로컬 도구를 SPEC.md대로 완성하세요. 뼈대(server.mjs, index.html, test/tool.test.mjs)와 확인된 첫 화면 문구·색은 이미 들어 있으니 유지하세요.\n- 화면은 frontend-design 스킬, 테스트는 test-driven-development 스킬을 불러 쓰고, 끝나면 web-design-guidelines 스킬로 index.html을 점검해 고치세요.\n- SPEC.md의 완료 조건마다 test/ 아래 node:test 테스트를 추가하고, 그 폴더에서 node --test가 통과해야 합니다.\n- 서버는 127.0.0.1에만 바인딩하고 포트는 지금처럼 환경 변수 PORT를 따르세요. 외부 패키지를 설치하지 말고 자격 증명을 저장하지 마세요.\n- ${toolDir(ctx)} 밖의 파일은 만들거나 고치지 마세요.`,
   measure: (api, item, ctx) => existsSync(join(toolDir(ctx), 'package.json')) ? passing(toolDir(ctx)) : -1,
   check: (before, after) => after < 0 ? '테스트가 실패합니다.' : after > before ? '' : `테스트가 ${before}개에서 늘지 않았습니다.`,
 };
 const final = {
   id: 'final', name: '로컬 전용·테스트 확인', after: ['build'],
   verify: async (api, ctx) => {
-    const dir = toolDir(ctx), server = read(join(dir, 'server.mjs'));
-    if (!/listen\([^)]*'127\.0\.0\.1'/.test(server) || /0\.0\.0\.0|'::'/.test(server)) return 'server.mjs가 127.0.0.1에만 바인딩하는지 확인하지 못했습니다.';
-    return await passing(dir) > 0 ? '' : '테스트가 통과하지 않습니다.';
+    const dir = toolDir(ctx);
+    return await loopbackOnly(dir) || (await passing(dir) > 0 ? '' : '테스트가 통과하지 않습니다.');
   },
 };
 
@@ -130,7 +150,8 @@ const final = {
 // - 워커는 계획 AI가 아니라 작업실이 실행 기록으로 고른다.
 const planBlock = /```json\s*([\s\S]*?)```/gi;
 const cleanPath = file => { const path = posix.normalize(String(file).replace(/\\/g, '/')).replace(/^\.\//, '').replace(/\/+$/, ''); return path === '.' ? '' : path; };
-const overlap = (a, b) => a === '' || b === '' || a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+// Windows와 macOS는 대소문자만 다른 경로를 같은 파일로 본다.
+const overlap = (x, y) => { const a = x.toLowerCase(), b = y.toLowerCase(); return a === '' || b === '' || a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`); };
 export function parsePlan(report) {
   const blocks = [...String(report || '').matchAll(planBlock)];
   if (!blocks.length) return { error: '보고서 끝에 계획 JSON 블록이 없습니다.' };
@@ -146,7 +167,7 @@ export function parsePlan(report) {
     if (files.some(file => file === '..' || file.startsWith('../') || posix.isAbsolute(file) || /^[a-z]:/i.test(file))) return { error: `${id} 단계의 파일이 작업 폴더 밖을 가리킵니다.` };
     const after = Array.isArray(step.after) ? step.after.map(String) : [];
     const unknown = after.find(before => !steps.some(s => s.id === before));
-    if (unknown) return { error: `${id} 단계의 after "${unknown.slice(0, 30)}"는 앞에 나온 단계가 아닙니다.` };
+    if (unknown !== undefined) return { error: `${id} 단계의 after "${unknown.slice(0, 30)}"는 앞에 나온 단계가 아닙니다.` };
     steps.push({ id, name, request, criteria: String(step.criteria || '').trim().slice(0, 300) || '단계 지시를 끝내고 결과를 보고한다.', files, after });
   }
   const before = id => { const seen = new Set(), stack = [id]; while (stack.length) { const current = stack.pop(); for (const prev of steps.find(s => s.id === current).after) if (!seen.has(prev)) { seen.add(prev); stack.push(prev); } } return seen; };
@@ -157,12 +178,12 @@ export function parsePlan(report) {
   }
   return { steps, concurrent: id => steps.some(other => other.id !== id && !before(other.id).has(id) && !before(id).has(other.id)) };
 }
-// 맡은 파일의 내용 지문. 폴더면 안의 파일을 모두 담는다(.git·node_modules 제외, 5000개까지).
-export function fingerprint(project, files) {
+// 맡은 파일의 내용 지문. 폴더면 안의 파일을 모두 담는다(.git·node_modules 제외). 일부만 담은 지문은 변경을 놓치므로 한도를 넘으면 오류로 알린다.
+export function fingerprint(project, files, limit = 5000) {
   const hash = createHash('sha1'), root = resolve(project);
   let count = 0;
   const add = path => {
-    if (count++ > 5000) return;
+    if (++count > limit) throw Error(`맡은 폴더의 파일이 ${limit}개를 넘어 변경을 확인할 수 없습니다. 계획에서 더 좁은 경로를 정하세요.`);
     const rel = path.slice(root.length);
     let info; try { info = statSync(path); } catch { hash.update(`${rel}\0없음\0`); return; }
     if (info.isDirectory()) { for (const name of readdirSync(path).sort()) if (name !== '.git' && name !== 'node_modules') add(join(path, name)); return; }
