@@ -43,7 +43,29 @@ export function diagnose(command, { run = spawnSync, project = process.cwd(), pr
 }
 
 export function diagnosticMarkdown(result) {
-  return ['# 작업실 실행 진단', `검사 시각: ${result.checkedAt}`, `Node: ${result.node}`,
-    ...[['서버', result.server], ['Codex CLI', result.cli], ['로그인', result.login], ['모델 응답', result.probe], ['Antigravity CLI', result.antigravity], ['Claude Code', result.claude]].filter(([, value]) => value).map(([label, value]) => `- ${label}: ${value.message || value.code}${value.next ? `\n  다음 확인: ${value.next}` : ''}`),
-    '\n로그인 성공은 작업 성공을 뜻하지 않는다. 진단은 설정·인증·신뢰·권한을 변경하지 않는다. 원시 로그와 인증 정보는 이 문서에 포함하지 않는다.'].join('\n');
+  const items = [
+    ['서버', result.server],
+    ['Codex CLI', result.cli],
+    ['로그인', result.login],
+    ['모델 응답', result.probe],
+    ['Antigravity CLI', result.antigravity],
+    ['Claude Code', result.claude],
+  ]
+    .filter(([, value]) => value)
+    .map(([label, value]) => `- ${label}: ${value.message || value.code}${value.next ? `\n  -> 다음 확인: ${value.next}` : ''}`);
+
+  return [
+    '# 작업실 실행 진단',
+    '',
+    `검사 시각: ${result.checkedAt}`,
+    `Node: ${result.node}`,
+    '',
+    '## 점검 항목',
+    ...items,
+    '',
+    '## 참고',
+    '- 로그인 성공은 작업 성공을 뜻하지 않는다.',
+    '- 진단은 설정·인증·신뢰·권한을 변경하지 않는다.',
+    '- 원시 로그와 인증 정보는 이 문서에 포함하지 않는다.',
+  ].join('\n');
 }

@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/xterm.css">
 <style>
 /* Google Sans Flex (OFL 1.1, fonts/OFL.txt). 라틴 글자만 담겨 있어 한글은 맑은 고딕(Windows)·Apple SD 산돌고딕(macOS)으로 넘어간다. */
-@font-face {font-family:'Google Sans Flex';font-style:normal;font-display:swap;font-weight:1 1000;src:url(/fonts/google-sans-flex-latin-wght.woff2) format('woff2-variations');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face {font-family:'Wanted Sans Variable';font-style:normal;font-display:swap;font-weight:400 1000;src:url(/fonts/wanted-sans-variable.woff2) format('woff2')}
 :root {
   color-scheme:light;
   --bg:#ffffff;
@@ -51,8 +51,7 @@
   --backdrop:rgb(15 15 15 / .4);
   --ease-out:cubic-bezier(0.2,0.8,0.2,1);
   --bar-height:45px;
-  --usage-h:32px;
-  --font-ui:ui-sans-serif,-apple-system,BlinkMacSystemFont,'Segoe UI','Google Sans Flex','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;
+  --font-ui:'Wanted Sans Variable',ui-sans-serif,-apple-system,BlinkMacSystemFont,'Segoe UI','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;
   --font-mono:'SFMono-Regular','JetBrains Mono NL','JetBrains Mono','Cascadia Mono',Consolas,'Malgun Gothic',monospace;
   font:400 14px/1.55 var(--font-ui);
 }
@@ -123,7 +122,7 @@ textarea {resize:vertical;min-height:92px}
 [hidden] {display:none!important}
 .sr-only {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
-/* 노션형 2단 앱 셸: 왼쪽은 전체 높이 사이드바, 오른쪽은 브레드크럼 상단바 + 페이지 캔버스 + 하단 상태줄 */
+/* 노션형 2단 앱 셸: 왼쪽은 전체 높이 사이드바, 오른쪽은 브레드크럼 상단바 + 페이지 캔버스 */
 .notion-shell {display:grid;grid-template-columns:256px minmax(0,1fr);height:100dvh;overflow:hidden;background:var(--bg)}
 .notion-shell[data-sidebar=collapsed] {grid-template-columns:0px minmax(0,1fr)}
 .notion-shell[data-sidebar=collapsed] .task-list {visibility:hidden;overflow:hidden;border-right-color:transparent}
@@ -177,6 +176,8 @@ textarea {resize:vertical;min-height:92px}
 .task-group[data-group=attention] .group-icon {border-radius:1px;background:var(--warn)}
 .task-group[data-group=done] .group-icon {background:var(--ok)}
 .task-group[data-group=archived] .group-icon {background:transparent;border:1px solid var(--muted);border-radius:2px}
+.task-group[data-group=project] .group-icon {background:transparent;border:1px solid var(--muted);border-radius:2px 2px 3px 3px;width:9px;height:7px}
+.task-group[data-group=project] .task-folder {display:none}
 
 .task {display:grid;grid-template-columns:18px minmax(0,1fr);gap:1px 8px;align-items:center;width:100%;min-height:36px;padding:5px 8px;margin-bottom:1px;background:transparent;text-align:left;border:0;border-radius:6px}
 @media (hover:hover) and (pointer:fine) {.task:hover {background:var(--hover)}}
@@ -247,6 +248,13 @@ textarea {resize:vertical;min-height:92px}
 
 /* 빈 페이지 (새 작업 시작 화면) */
 .empty-page {padding-top:18px}
+.pipeline h3 {font-size:14px;font-weight:600;margin-bottom:8px}
+.pipeline {margin:18px 0 6px}
+.pipeline-stages {list-style:none;display:grid;gap:6px}
+.pipeline-stage {display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px}
+.pipeline-name {font-weight:500;min-width:0}
+.pipeline-note {font-size:12.5px;flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.link-btn {min-height:32px;padding:4px 8px;border:0;background:transparent;color:var(--text);text-decoration:underline;text-underline-offset:2px}
 .empty-page-icon {width:42px;height:42px;border-radius:8px;background:var(--callout);border:1px solid var(--line);display:grid;place-items:center;color:var(--muted);margin-bottom:16px}
 .empty-page h2 {font-size:clamp(26px,3vw,32px);font-weight:700;letter-spacing:-.025em;margin-bottom:8px;word-break:keep-all}
 
@@ -254,7 +262,8 @@ textarea {resize:vertical;min-height:92px}
 .detail-head {margin-bottom:6px}
 .detail-status-row {display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .detail-head h2 {font-size:clamp(24px,3vw,32px);font-weight:700;line-height:1.25;letter-spacing:-.025em;margin:0 0 18px;overflow-wrap:anywhere;word-break:keep-all}
-.props-table {display:grid;gap:2px;margin-bottom:14px;font-size:13px}
+.props-table {display:grid;gap:2px;margin:8px 0 6px;font-size:13px}
+.props-fold {margin-bottom:6px}
 .prop-row {display:grid;grid-template-columns:116px minmax(0,1fr);align-items:baseline;gap:10px;min-height:30px;padding:4px 6px;margin-inline:-6px;border-radius:5px}
 @media (hover:hover) and (pointer:fine) {.prop-row:hover {background:var(--raised)}}
 .prop-key {display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px;white-space:nowrap}
@@ -408,6 +417,20 @@ pre,.log-pre {font-family:var(--font-mono);font-size:12px;color:var(--muted);whi
 .md th {color:var(--muted);font-weight:600;background:var(--callout)}
 
 /* 파일 트리 · 실행 이력 · 작업별 설정 */
+.queue {margin:14px 0}
+.queue h3 {font-size:14px;font-weight:600;margin-bottom:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
+.queue ol {list-style:none;display:grid;gap:6px}
+.queue li {display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border:1px dashed var(--line);border-radius:8px}
+.queue-order {flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--tag-bg);color:var(--tag-fg);font-size:12px;font-variant-numeric:tabular-nums}
+.queue li p {flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.queue-cancel {flex:none;min-height:32px}
+.design-preview {display:grid;gap:8px;justify-items:start;padding:28px 24px;border:1px solid var(--line);border-radius:8px;background:var(--pv-bg);color:var(--pv-ink)}
+.design-preview[data-layout=center] {justify-items:center;text-align:center}
+.design-preview small {font-size:13px;opacity:.8}
+.design-preview strong {font-size:22px;line-height:1.25;text-wrap:balance}
+.design-preview p {max-width:60ch;text-wrap:pretty}
+.design-preview-cta {margin-top:6px;padding:8px 16px;border-radius:6px;background:var(--pv-accent);color:var(--pv-on);font-weight:600}
+.fold-group {padding-left:0}
 .file-tree {font-size:12.5px}
 .file-tree details {margin-inline-start:10px}
 .file-tree summary {cursor:pointer;min-height:28px;display:flex;align-items:center;padding:2px 4px;color:var(--muted);border-radius:4px}
@@ -558,6 +581,73 @@ pre,.log-pre {font-family:var(--font-mono);font-size:12px;color:var(--muted);whi
 .terminal-status {padding:0 14px;color:var(--muted);font-size:13px}
 .terminal-status:not(:empty) {padding-block:10px}
 .tool-frame {flex:1;min-height:0;width:100%;border:0}
+.calculator-studio {align-items:center;justify-content:center;padding:clamp(20px,6vw,72px);overflow:auto;background:var(--bg)}
+.calculator-card {width:min(100%,360px);padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:var(--shadow-soft)}
+.calculator-card h2 {margin:0;font-size:18px}
+.calculator-card p {margin:5px 0 16px;color:var(--muted);font-size:13px}
+.calculator-display {width:100%;min-height:62px;margin-bottom:12px;padding:8px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--raised);color:var(--text);font-family:var(--font-mono);font-size:28px;text-align:right;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.calculator-keys {display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.calculator-keys button {min-height:48px;font-size:17px}
+.calculator-keys .calculator-clear {grid-column:span 3}
+.calculator-keys .calculator-operator {background:var(--accent-bg);color:var(--focus);font-weight:700}
+.calculator-keys .calculator-equals {background:var(--primary);color:var(--primary-fg);border-color:var(--primary);font-weight:700}
+@media (max-width:520px) {.calculator-studio {padding:16px}.calculator-card {padding:14px}}
+.browser-bar {flex-wrap:nowrap}
+.browser-bar .icon-btn {width:32px;min-height:32px}
+.browser-bar .icon-btn:disabled {opacity:.4}
+.browser-address {flex:1;min-width:0}
+.browser-address input {width:100%;min-height:32px;padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:var(--raised);color:var(--text);font-size:13px}
+.browser-bar a {white-space:nowrap;font-size:12px}
+.browser-view {flex:1;min-height:0;width:100%;border:0;display:flex}
+.skills-studio {overflow:auto}
+.about {overflow:auto}
+.about-inner {width:100%;max-width:900px;margin-inline:auto;padding:52px 40px 72px;display:grid;gap:42px}
+.about-hero h2 {font-size:clamp(32px,5vw,46px);line-height:1.16;font-weight:700;letter-spacing:-.025em;text-wrap:balance}
+.about-lede {margin-top:12px;font-size:17px;line-height:1.6;color:var(--muted);max-width:64ch;text-wrap:pretty}
+.about-actions {margin-top:20px}
+.about-cta {display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:8px;background:var(--primary);color:var(--primary-fg);font-weight:600;text-decoration:none}
+@media (hover:hover) and (pointer:fine){.about-cta:hover{background:var(--primary-hover);color:var(--primary-fg)}}
+.about-live {margin-top:12px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.about-live b {color:var(--text);font-weight:600}
+.about-block {min-width:0;padding-top:22px;border-top:1px solid var(--line)}
+.about-block h3 {font-size:22px;font-weight:700;margin-bottom:14px;letter-spacing:-.015em}
+.about-block h4 {font-size:16px;font-weight:600;margin:20px 0 8px}
+.about-features {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;margin:0}
+.about-feature {min-width:0;padding:11px 0;border-bottom:1px solid var(--line)}
+.about-feature dt {font-weight:600}
+.about-feature dt a {text-decoration:none}
+.about-feature dt a:hover,.about-feature dt a:focus-visible {text-decoration:underline}
+.about-feature dd {margin:3px 0 0;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+.about-tools {display:flex;flex-wrap:wrap;gap:8px 20px;margin:0}
+.about-tools div {display:flex;align-items:baseline;gap:5px;flex-wrap:wrap}
+.about-tools dt {font-weight:600}
+.about-tools dd {margin:0;color:var(--muted);font-size:13px}
+.about-copy {max-width:72ch;color:var(--muted);line-height:1.65;text-wrap:pretty}
+.about-steps {padding:8px 16px 8px 38px;margin:12px 0;background:var(--callout);border-radius:8px}
+.about-steps li {padding:7px 0 7px 3px}
+.about-steps li + li {border-top:1px solid var(--line)}
+.about-steps li::marker {color:var(--muted);font-variant-numeric:tabular-nums}
+.about-steps strong {display:block;font-weight:600}
+.about-steps span {display:block;color:var(--muted);font-size:14px}
+.about-benefits {margin:12px 0 0;padding-left:1.15em;display:grid;gap:7px}
+.about-benefits li {padding-left:2px}
+@media (max-width:760px){
+  .about-inner {padding:32px 20px 48px;gap:30px}
+  .about-features {grid-template-columns:1fr}
+}
+.skills-filter {display:flex;gap:4px}
+.skills-filter button[aria-pressed=true] {background:var(--tag-bg);color:var(--text)}
+#skillSearch {min-height:30px;width:min(240px,40vw);padding:3px 10px;border:1px solid var(--line);border-radius:6px;background:var(--raised);color:var(--text);font-size:13px}
+.skills-intro {padding:12px 14px 0;color:var(--muted);font-size:13px;max-width:72ch;text-wrap:pretty}
+.skills-list {list-style:none;display:grid;gap:0;padding:6px 14px 24px}
+.skills-list li {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.skill-name {font-family:var(--font-mono);font-size:13.5px;font-weight:600;overflow-wrap:anywhere}
+.skill-tags {display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
+.skill-tags span {font-size:11.5px;padding:1px 7px;border-radius:4px;background:var(--tag-bg);color:var(--tag-fg);white-space:nowrap}
+.skill-desc {grid-column:1/-1;color:var(--muted);font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.skill-use {grid-column:1/-1;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.skill-use b {color:var(--text);font-weight:600}
+.browser-empty {flex:1;display:grid;place-items:center;padding:24px;color:var(--muted);opacity:.5}
 .terminal-grid {min-width:0;min-height:0;flex:1;display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(240px,1fr);gap:8px;padding:10px 14px;overflow:auto;background:var(--callout)}
 .terminal-grid[data-layout=columns]:has(.terminal-pane:nth-child(2)) {grid-template-columns:repeat(2,minmax(0,1fr))}
 .terminal-pane {min-width:0;min-height:240px;display:grid;grid-template-rows:auto minmax(0,1fr);border:1px solid var(--line-strong);border-radius:8px;overflow:hidden;background:#191919;box-shadow:var(--shadow-soft)}
@@ -567,27 +657,28 @@ pre,.log-pre {font-family:var(--font-mono);font-size:12px;color:var(--muted);whi
 .terminal-viewport {min-height:0;min-width:0;padding:6px 8px;overflow:hidden}
 .terminal-viewport .xterm {height:100%}
 
-/* 하단 노션 상태 막대 (AI 한도 · PC 자원) */
-.usage-bar {flex:none;position:relative;z-index:5;min-height:var(--usage-h);display:flex;align-items:center;gap:4px 14px;flex-wrap:wrap;padding:2px 14px;border-top:1px solid var(--line);background:var(--sidebar);color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums}
+/* 작업 사이드바의 AI 한도와 PC 자원 */
+.usage-bar {flex:none;min-width:0;display:grid;gap:1px;margin:0 8px;padding:6px 0 8px;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums}
 .usage-bar strong {color:var(--text);font-weight:500}
-.usage-provider {position:relative}
-.usage-provider summary {display:flex;align-items:center;gap:5px;cursor:pointer;list-style:none;min-height:26px;padding:2px 6px;border-radius:4px}
+.usage-provider {min-width:0}
+.usage-provider summary {display:grid;grid-template-columns:14px minmax(0,1fr) auto;align-items:center;gap:1px 6px;cursor:pointer;list-style:none;padding:4px 5px;border-radius:4px;line-height:1.25}
 .usage-provider summary::-webkit-details-marker {display:none}
 @media (hover:hover) and (pointer:fine) {.usage-provider summary:hover {background:var(--hover)}}
-.usage-provider summary::after {content:'▴';color:var(--muted);font-size:10px}
-.usage-provider[open] summary::after {content:'▾'}
+.usage-provider summary::after {content:'▾';grid-column:3;grid-row:1;color:var(--muted);font-size:10px}
+.usage-provider[open] summary::after {content:'▴'}
+.usage-preview {grid-column:2 / -1;overflow-wrap:anywhere}
 .usage-provider img {width:14px;height:14px;object-fit:contain;border-radius:3px}
-.usage-panel {position:absolute;inset-inline-start:0;bottom:calc(100% + 6px);width:min(340px,calc(100vw - 28px));max-height:45vh;overflow:auto;display:grid;gap:8px;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow-modal)}
+.usage-panel {max-height:min(200px,25dvh);overflow:auto;display:grid;gap:8px;padding:8px;margin:2px 4px 5px;background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow-wrap:anywhere}
 .usage-group {display:grid;gap:5px}
 .usage-window {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .usage-window progress {width:40px;height:5px;accent-color:var(--focus)}
-.system-mark {margin-inline-start:auto;display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:2px 8px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;border-radius:4px}
+.system-mark {display:flex;align-items:center;justify-content:flex-start;gap:5px;min-height:26px;min-width:0;padding:2px 5px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;text-align:left;border-radius:4px}
 .system-mark strong {color:var(--text)}
 .system-mark,.meter-row {--tone:var(--ok)}
 [data-level=warn] {--tone:var(--warn)}[data-level=bad] {--tone:var(--bad)}[data-level=hold] {--tone:var(--warn)}
-.system-dot {width:6px;height:6px;border-radius:50%;background:var(--tone)}
+.system-dot {flex:none;width:6px;height:6px;border-radius:50%;background:var(--tone)}
 .system-mark[data-level=hold] .system-dot {background:transparent;box-shadow:inset 0 0 0 1.5px var(--tone)}
-.system-meter {width:40px;height:4px;border-radius:999px;background:var(--active);overflow:hidden}
+.system-meter {flex:0 1 40px;height:4px;border-radius:999px;background:var(--active);overflow:hidden}
 .system-meter i,.meter-row .bar i {display:block;height:100%;border-radius:inherit;background:var(--tone)}
 
 /* 모달 다이얼로그 · 알림 · 폼 보조 */
@@ -705,6 +796,10 @@ label small {margin-left:5px;font-weight:400}
       <a href="#agents" id="agentsLink" aria-current="page"><img class="tool-mark" src="/favicon.svg?v=4" alt="" width="18" height="18"><span>에이전트 작업</span></a>
       <a href="#design" id="designLink"><img class="tool-mark" src="/icon-design.svg?v=6" alt="" width="18" height="18"><span>디자인 페이지</span></a>
       <a href="#terminal" id="terminalLink"><span class="tool-mark" aria-hidden="true">›_</span><span>터미널</span></a>
+      <a href="#browser" id="browserLink"><svg class="tool-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg><span>브라우저</span></a>
+      <a href="#skills" id="skillsLink"><svg class="tool-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6M9 18h3"/></svg><span>스킬</span></a>
+      <a href="#calculator" id="calculatorLink"><span class="tool-mark" aria-hidden="true">＋</span><span>계산기</span></a>
+      <a href="#about" id="aboutLink"><svg class="tool-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>작업실 소개</span></a>
       <span class="nav-section-label" aria-hidden="true">연결된 도구</span>
       <a href="#quack" id="quackLink"><img class="tool-mark" src="/icon-quack.svg?v=6" alt="" width="18" height="18"><span>꽥</span><span class="nav-ext" aria-hidden="true">↗</span></a>
       <a href="#resume" id="resumeLink"><img class="tool-mark" src="/icon-resume.svg?v=6" alt="" width="18" height="18"><span>리쥬메</span><span class="nav-ext" aria-hidden="true">↗</span></a>
@@ -738,6 +833,22 @@ label small {margin-left:5px;font-weight:400}
       <div class="filters" aria-label="작업 필터"><button type="button" data-filter="all" aria-pressed="true">전체</button><button type="button" data-filter="active" aria-pressed="false">진행</button><button type="button" data-filter="attention" aria-pressed="false">확인 필요</button><button type="button" data-filter="archived" aria-pressed="false">보관 <span id="archivedCount">0</span></button></div>
     </div>
     <div id="tasks"></div>
+    <section id="taskUsage" class="usage-bar" aria-label="AI 사용량과 자원">
+      <details name="provider-usage" class="usage-provider" data-provider="claude">
+        <summary><img src="/worker-claude.png" alt="" width="14" height="14"><strong>Claude Code</strong><span class="usage-preview">조회 중…</span></summary>
+        <div class="usage-panel" aria-label="Claude Code 사용량과 연결 상태"></div>
+      </details>
+      <details name="provider-usage" class="usage-provider" data-provider="codex">
+        <summary><img src="/worker-codex.png" alt="" width="14" height="14"><strong>Codex</strong><span class="usage-preview">조회 중…</span></summary>
+        <div class="usage-panel" aria-label="Codex 구독 한도"></div>
+      </details>
+      <details name="provider-usage" class="usage-provider" data-provider="antigravity">
+        <summary><img src="/worker-antigravity.png" alt="" width="14" height="14"><strong>Antigravity</strong><span class="usage-preview">조회 중…</span></summary>
+        <div class="usage-panel" aria-label="Antigravity 모델별 구독 한도"></div>
+      </details>
+      <button type="button" class="quiet system-mark" id="systemMark" data-level="ok"><span class="system-dot" aria-hidden="true"></span><strong>자원</strong> <span id="systemPreview">확인 중…</span><span class="system-meter" aria-hidden="true"><i id="systemMeterFill"></i></span></button>
+      <p id="holdStatus" class="sr-only" role="status" aria-live="polite"></p>
+    </section>
   </section>
 
   <div class="workspace-pane">
@@ -794,6 +905,87 @@ label small {margin-left:5px;font-weight:400}
       <section id="toolStudio" class="terminal-studio" aria-labelledby="toolTitle" hidden>
         <header class="terminal-toolbar"><h2 id="toolTitle"></h2><button type="button" id="toolRetry" hidden>다시 연결</button><a id="toolExternal" href="#" target="_blank" rel="noopener noreferrer">새 창으로 열기 ↗</a></header>
         <p id="toolStatus" class="terminal-status" role="status" aria-live="polite"></p>
+      </section>
+      <section id="calculatorStudio" class="terminal-studio calculator-studio" aria-labelledby="calculatorTitle" hidden>
+        <div class="calculator-card">
+          <h2 id="calculatorTitle">계산기</h2>
+          <p>기본 사칙연산을 빠르게 계산합니다.</p>
+          <output id="calculatorDisplay" class="calculator-display" aria-live="polite" aria-label="계산 결과">0</output>
+          <div class="calculator-keys" aria-label="계산기 버튼">
+            <button type="button" class="calculator-clear" data-calculator="clear">지우기</button>
+            <button type="button" class="calculator-operator" data-calculator="÷" aria-label="나누기">÷</button>
+            <button type="button" data-calculator="7">7</button><button type="button" data-calculator="8">8</button><button type="button" data-calculator="9">9</button>
+            <button type="button" class="calculator-operator" data-calculator="×" aria-label="곱하기">×</button>
+            <button type="button" data-calculator="4">4</button><button type="button" data-calculator="5">5</button><button type="button" data-calculator="6">6</button>
+            <button type="button" class="calculator-operator" data-calculator="-" aria-label="빼기">−</button>
+            <button type="button" data-calculator="1">1</button><button type="button" data-calculator="2">2</button><button type="button" data-calculator="3">3</button>
+            <button type="button" class="calculator-operator" data-calculator="+" aria-label="더하기">＋</button>
+            <button type="button" data-calculator="0">0</button><button type="button" data-calculator=".">.</button><button type="button" data-calculator="backspace" aria-label="한 글자 지우기">⌫</button>
+            <button type="button" class="calculator-equals" data-calculator="=">=</button>
+          </div>
+        </div>
+      </section>
+      <section id="browserStudio" class="terminal-studio" aria-labelledby="browserTitle" hidden>
+        <header class="terminal-toolbar browser-bar"><h2 id="browserTitle" class="sr-only">브라우저</h2><button type="button" class="icon-btn" id="browserBack" aria-label="뒤로" title="뒤로" disabled><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" id="browserForward" aria-label="앞으로" title="앞으로" disabled><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button><button type="button" class="icon-btn" id="browserReload" aria-label="새로고침" title="새로고침" disabled><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button><form id="browserForm" class="browser-address" role="search"><label for="browserUrl" class="sr-only">주소 또는 검색어</label><input id="browserUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="주소나 검색어를 입력하세요"></form><a id="browserExternal" href="#" target="_blank" rel="noopener noreferrer" hidden>새 창으로 열기 ↗</a></header>
+        <p id="browserStatus" class="terminal-status" role="status" aria-live="polite"></p>
+        <div id="browserEmpty" class="browser-empty"><svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg></div>
+      </section>
+      <section id="aboutStudio" class="terminal-studio about" aria-labelledby="aboutTitle" hidden>
+        <div class="about-inner">
+          <header class="about-hero">
+            <h2 id="aboutTitle">작업실 소개</h2>
+            <p class="about-lede">작업실은 Codex, Claude Code, Antigravity에 일을 맡기고, 실행 기록과 결과를 한곳에서 확인하는 로컬 데스크톱 앱입니다. 필요한 작은 도구를 만들고 반복 업무에 다시 쓸 수 있습니다.</p>
+            <div class="about-actions"><a class="about-cta" href="#agents" data-about-start>새 작업 시작</a></div>
+            <p class="about-live" id="aboutLive" aria-live="polite"></p>
+          </header>
+
+          <section class="about-block" aria-labelledby="aboutFeaturesTitle">
+            <h3 id="aboutFeaturesTitle">기능</h3>
+            <dl class="about-features">
+              <div class="about-feature"><dt><a href="#agents">에이전트 작업</a></dt><dd>할 일을 적으면 작업 유형과 난이도에 맞춰 AI를 배정합니다. 보고서, 바뀐 파일, 자동 검증 결과를 한 작업에서 볼 수 있습니다.</dd></div>
+              <div class="about-feature"><dt><a href="#design">디자인 페이지</a></dt><dd>화면의 블록과 문구를 편집하고, AI가 낸 시안을 미리 본 뒤 적용할 수 있습니다.</dd></div>
+              <div class="about-feature"><dt><a href="#terminal">터미널</a></dt><dd>로컬 셸과 SSH를 한 화면에 나눠 띄우고, 창을 다시 열면 실행 중인 셸에 연결할 수 있습니다.</dd></div>
+              <div class="about-feature"><dt><a href="#browser">브라우저</a></dt><dd>데스크톱 앱 안에서 웹페이지와 개발 중인 로컬 화면을 직접 열어 확인할 수 있습니다.</dd></div>
+              <div class="about-feature"><dt><a href="#skills">스킬</a></dt><dd>워커에 설치된 스킬을 찾고, 어떤 스킬이 실행에 쓰였는지 기록을 볼 수 있습니다.</dd></div>
+            </dl>
+            <h4>연결된 도구</h4>
+            <dl class="about-tools">
+              <div><dt><a href="#quack">꽥</a></dt><dd>개발 이슈와 지식 문서</dd></div>
+              <div><dt><a href="#resume">리쥬메</a></dt><dd>이력서와 지원 현황</dd></div>
+              <div><dt><a href="#beanstack">BeanStack</a></dt><dd>백엔드 학습과 모의면접</dd></div>
+            </dl>
+          </section>
+
+          <section class="about-block" aria-labelledby="aboutPipelineTitle">
+            <h3 id="aboutPipelineTitle">작업이 돌아가는 방식</h3>
+            <p class="about-copy"><strong>일반 지시</strong>는 한 작업으로 접수합니다. 워커가 실행한 뒤 지정된 테스트나 확인 명령을 별도로 돌립니다. 이어서 지시하면 같은 작업에 쌓이고, 새 세션이 필요하면 이전 보고서와 진행 상황을 넘깁니다.</p>
+            <h4>파이프라인 예시 · 새 도구 찍어내기</h4>
+            <ol class="about-steps">
+              <li><strong>요구사항 정리</strong><span>AI가 도구의 대상, 핵심 행동, 화면, 완료 조건을 명세로 적습니다.</span></li>
+              <li><strong>화면 시안 확인</strong><span>디자인 툴에서 받은 시안을 사람이 확인하면 다음 단계가 열립니다.</span></li>
+              <li><strong>뼈대 만들기</strong><span>작업실이 정해진 템플릿으로 로컬 서버, 화면, 기본 테스트를 만듭니다.</span></li>
+              <li><strong>기능 구현</strong><span>구현 워커가 명세와 승인된 시안을 바탕으로 기능과 테스트를 추가합니다.</span></li>
+              <li><strong>최종 검증</strong><span>작업실이 서버의 로컬 연결 설정과 테스트 결과를 확인합니다.</span></li>
+            </ol>
+            <p class="about-copy">단계가 통과해야 다음 작업을 시작합니다. 서로 다른 지원 건의 면접 팩처럼 독립적인 작업은 병렬로 실행하고, 끝난 뒤 필요한 결과가 모두 있는지 확인합니다.</p>
+          </section>
+
+          <section class="about-block" aria-labelledby="aboutBenefitsTitle">
+            <h3 id="aboutBenefitsTitle">작업실을 쓰는 이유</h3>
+            <p class="about-copy">Orca는 여러 코딩 에이전트의 작업과 승인을 조율하고, Herdr는 터미널에서 에이전트를 실행하고 상태를 추적합니다. 작업실은 여기에 내 로컬 도구와 반복 업무를 연결해, 지시를 결과물로 만드는 과정에 초점을 둡니다.</p>
+            <ul class="about-benefits">
+              <li><strong>앱 사이에서 같은 설명을 줄입니다.</strong> 꽥 이슈를 워커에 붙이고, 리쥬메에서 만든 면접 팩은 BeanStack에서 가져갈 수 있습니다.</li>
+              <li><strong>AI를 바꿔도 일을 이어갑니다.</strong> 기존 세션을 우선 쓰고, 새 워커가 필요하면 지금까지의 결과와 남은 일을 넘깁니다.</li>
+              <li><strong>중요한 판단은 직접 할 수 있습니다.</strong> 시안은 적용 전에 미리 보고, 코드 변경과 검증 결과도 같은 작업에서 확인합니다.</li>
+            </ul>
+          </section>
+        </div>
+      </section>
+      <section id="skillsStudio" class="terminal-studio skills-studio" aria-labelledby="skillsTitle" hidden>
+        <header class="terminal-toolbar"><h2 id="skillsTitle">스킬</h2><div class="skills-filter" role="group" aria-label="AI별로 보기"><button type="button" data-skill-cli="" aria-pressed="true">전체</button><button type="button" data-skill-cli="claude" aria-pressed="false">Claude Code</button><button type="button" data-skill-cli="codex" aria-pressed="false">Codex</button></div><label for="skillSearch" class="sr-only">스킬 검색</label><input id="skillSearch" type="search" placeholder="스킬 검색" autocomplete="off"></header>
+        <p class="skills-intro">워커 AI에 설치된 스킬입니다. 작업 중에 AI가 스스로 불러 쓰고, 쓴 기록은 여기와 실행 기록에 남습니다. 설치·삭제는 각 AI의 스킬 폴더에서 합니다.</p>
+        <p id="skillsStatus" class="terminal-status" role="status" aria-live="polite"></p>
+        <ul id="skillsList" class="skills-list"></ul>
       </section>
       <section id="designStudio" class="design-studio" data-view="wireframe" aria-label="디자인 작업실" hidden>
         <header class="design-header">
@@ -885,22 +1077,6 @@ label small {margin-left:5px;font-weight:400}
         </aside>
       </section>
     </main>
-    <footer class="usage-bar" aria-label="AI 사용량">
-      <details name="provider-usage" class="usage-provider" data-provider="claude">
-        <summary><img src="/worker-claude.png" alt="" width="14" height="14"><strong>Claude Code</strong><span class="usage-preview">조회 중…</span></summary>
-        <div class="usage-panel" aria-label="Claude Code 사용량과 연결 상태"></div>
-      </details>
-      <details name="provider-usage" class="usage-provider" data-provider="codex">
-        <summary><img src="/worker-codex.png" alt="" width="14" height="14"><strong>Codex</strong><span class="usage-preview">조회 중…</span></summary>
-        <div class="usage-panel" aria-label="Codex 구독 한도"></div>
-      </details>
-      <details name="provider-usage" class="usage-provider" data-provider="antigravity">
-        <summary><img src="/worker-antigravity.png" alt="" width="14" height="14"><strong>Antigravity</strong><span class="usage-preview">조회 중…</span></summary>
-        <div class="usage-panel" aria-label="Antigravity 모델별 구독 한도"></div>
-      </details>
-      <button type="button" class="quiet system-mark" id="systemMark" data-level="ok"><span class="system-dot" aria-hidden="true"></span><strong>자원</strong> <span id="systemPreview">확인 중…</span><span class="system-meter" aria-hidden="true"><i id="systemMeterFill"></i></span></button>
-      <p id="holdStatus" class="sr-only" role="status" aria-live="polite"></p>
-    </footer>
   </div>
 </div>
 <dialog id="createDialog" aria-labelledby="dialogTitle">
@@ -989,7 +1165,9 @@ label small {margin-left:5px;font-weight:400}
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const workerNames = { codex:'Codex CLI', claude:'Claude Code', antigravity:'Antigravity CLI' };
-const workerName = t => (t.auto?.pick==='worker'&&!t.auto.tier)?'AI 고르는 중':(workerNames[t.worker] || workerNames.codex);
+// 파이프라인은 오케스트레이터가 단계 작업을 나눠 맡긴다. 같은 단계를 여러 갈래로 동시에 돌렸으면 갈래 수를 붙인다.
+const parallelCount = t => tasks.filter(c=>c.parent===t.id&&c.group).length;
+const workerName = t => t.pipeline?(parallelCount(t)>1?`오케스트레이터 · 병렬 ${parallelCount(t)}`:'오케스트레이터'):(t.auto?.pick==='worker'&&!t.auto.tier)?'AI 고르는 중':(workerNames[t.worker] || workerNames.codex);
 const labels = {queued:'시작 전',scheduled:'실행 대기',running:'실행 중',verifying:'확인 중',completed:'완료',failed:'실패',stopped:'중단됨',stopping:'멈추는 중',interrupted:'확인 필요',review:'확인 필요'};
 // 로그는 줄 모양만 보고 색을 입힌다. 글자는 그대로라 복사하면 원문 그대로다.
 // +/- 는 diff 안에서만 칠한다. 보고서의 "- 목록" 줄이 빨갛게 되지 않게.
@@ -1099,7 +1277,8 @@ $('sidebarCollapseBtn').onclick=()=>matchMedia('(max-width: 760px)').matches?clo
 $('sidebarExpandBtn').onclick=toggleSidebar;
 $('sidebarBackdrop').onclick=closeMobileNav;
 
-let settingsDraft = null, archiveDays = 7, purgeDays = 30;
+let settingsDraft = null, archiveDays = 7, purgeDays = 1.5;
+const purgeText = () => Number.isInteger(purgeDays) ? `${purgeDays}일` : `${Math.round(purgeDays*24)}시간`;
 // 접힘 상태는 data-fold 이름별로 저장해 다시 열어도 그대로 둔다.
 let foldState={};try{foldState=JSON.parse(localStorage.getItem('agent-desk.folds'))||{}}catch{}
 const isOpen=(name,initial=false)=>foldState[name]??initial;
@@ -1204,7 +1383,7 @@ const badge = t => `<span class="badge status ${esc(t.status)}">${esc(labels[t.s
 const folder = path => path.split(/[\\/]/).filter(Boolean).pop() || path;
 const numberFormat=new Intl.NumberFormat('ko-KR');
 const usdFormat=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:4});
-const tokens=u=>`입력 ${numberFormat.format(u.input)} · 출력 ${numberFormat.format(u.output)}${Number.isFinite(u.costUsd)?` · 세션 추정 ${usdFormat.format(u.costUsd)}`:''}`;
+const tokens=u=>`입력 ${numberFormat.format(u.input)} · 출력 ${numberFormat.format(u.output)}${Number.isFinite(u.costUsd)?` · 추정 비용 ${usdFormat.format(u.costUsd)}`:''}`;
 const effortLabel={none:'None',minimal:'Minimal',low:'Low',medium:'Medium',high:'High',xhigh:'XHigh',max:'Max',ultra:'Ultra'};
 const effortOrder=['',...Object.keys(effortLabel)];
 let models={};
@@ -1254,7 +1433,7 @@ function fillModelOptions(){
 // 아래 입력창의 모델 고르기: 기본은 자동(판단 AI가 워커·모델을 고름), 아니면 워커별 모델·추론 강도.
 function fillQuickModels(){
   const select=$('quickModel');let saved='';try{saved=localStorage.getItem('agent-desk.quickModel')||''}catch{}
-  select.replaceChildren(new Option('자동',''));
+  select.replaceChildren(new Option('자동',''),Object.assign(new Option('AI 팀','team'),{title:'계획 AI가 일을 나누고, 확인 후 여러 AI가 단계별로 실행합니다'}));
   for(const [worker,name] of Object.entries(workerNames)){
     if(!models[worker]?.length)continue;
     const list=document.createElement('optgroup');list.label=name;list.dataset.worker=worker;
@@ -1265,7 +1444,7 @@ function fillQuickModels(){
   syncModelIcon();
 }
 // 고른 AI의 아이콘을 칩에 보인다. 자동이면 작업실 아이콘.
-function syncModelIcon(){const s=$('quickModel'),v=s.value;$('quickModelIcon').src=v?`/worker-${JSON.parse(v).worker}.png`:'/favicon.svg?v=4';$('modelLabel').textContent=s.selectedOptions[0]?.text||'자동'}
+function syncModelIcon(){const s=$('quickModel'),v=s.value;$('quickModelIcon').src=v&&v!=='team'?`/worker-${JSON.parse(v).worker}.png`:'/favicon.svg?v=4';$('modelLabel').textContent=s.selectedOptions[0]?.text||'자동'}
 $('quickModel').onchange=()=>{syncModelIcon();try{localStorage.setItem('agent-desk.quickModel',$('quickModel').value)}catch{}};
 const chosenModel=id=>$(id).value?JSON.parse($(id).value):{};
 fillCodexCriteria();
@@ -1527,41 +1706,38 @@ async function refreshSystem(){try{system=await api('system');systemFetchedAt=Da
 
 const pageDocIcon='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h4"/></svg>';
 function syncBreadcrumb(t){
-  const inAgents=!['#design','#terminal','#quack','#resume'].includes(location.hash);
+  const inAgents=!['#design','#terminal','#browser','#skills','#about','#quack','#resume','#beanstack'].includes(location.hash);
   if(!inAgents){$('crumbSep').hidden=true;$('crumbPage').hidden=true;return}
   $('crumbSep').hidden=false;$('crumbPage').hidden=false;
   $('crumbPage').textContent=t?t.title:'새 작업 페이지';
 }
 function render(){
-  $('total').textContent=tasks.filter(t=>!t.archived).length;
+  if(location.hash==='#about')renderAbout();
+  $('total').textContent=tasks.filter(t=>!t.archived&&!t.parent).length;
   renderSystem();paintContext();
   renderDesignResult();
   const query=$('search').value.toLowerCase();
   $('archivedCount').textContent=tasks.filter(t=>t.archived).length;syncQuickProjects();
-  const shown=tasks.filter(t=>(filter==='archived'?t.archived:!t.archived&&(filter==='all'||filter==='active'&&(active(t)||t.status==='scheduled')||filter==='attention'&&attention(t)))&&`${t.title} ${t.project} ${workerName(t)}`.toLowerCase().includes(query));
+  const shown=tasks.filter(t=>!t.parent&&(filter==='archived'?t.archived:!t.archived&&(filter==='all'||filter==='active'&&(active(t)||t.status==='scheduled')||filter==='attention'&&attention(t)))&&`${t.title} ${t.project} ${workerName(t)}`.toLowerCase().includes(query));
   const byRecent=(a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0);
   const groups=[];
   if(filter==='archived'){
     if(shown.length)groups.push({key:'archived',label:'보관됨',items:[...shown].sort(byRecent)});
   }else{
-    const runningItems=shown.filter(t=>active(t)||t.status==='scheduled').sort((a,b)=>(active(b)?1:0)-(active(a)?1:0)||byRecent(a,b));
-    const attentionItems=shown.filter(attention).sort(byRecent);
-    const queuedItems=shown.filter(t=>t.status==='queued').sort(byRecent);
-    const doneItems=shown.filter(t=>t.status==='completed').sort(byRecent);
-    const known=new Set([...runningItems,...attentionItems,...queuedItems,...doneItems]);
-    const otherItems=shown.filter(t=>!known.has(t)).sort(byRecent);
-    if(runningItems.length)groups.push({key:'running',label:'실행 중',items:runningItems});
-    if(attentionItems.length)groups.push({key:'attention',label:'확인 필요',items:attentionItems});
-    if(queuedItems.length)groups.push({key:'queued',label:'시작 전',items:queuedItems});
-    if(doneItems.length)groups.push({key:'done',label:'끝남',items:doneItems});
-    if(otherItems.length)groups.push({key:'done',label:'기타',items:otherItems});
+    // 폴더(프로젝트)별로 묶는다. 폴더 안에서는 실행 중 → 확인 필요 → 시작 전 → 나머지, 같으면 최근 순. 폴더 순서도 같은 기준.
+    const rank=t=>active(t)||t.status==='scheduled'?0:attention(t)?1:t.status==='queued'?2:3;
+    const byRank=(a,b)=>rank(a)-rank(b)||byRecent(a,b);
+    const byFolder=new Map();
+    for(const t of shown){const key=t.project||'';if(!byFolder.has(key))byFolder.set(key,[]);byFolder.get(key).push(t)}
+    for(const [project,items] of [...byFolder].map(([k,v])=>[k,v.sort(byRank)]).sort((a,b)=>byRank(a[1][0],b[1][0])))
+      groups.push({key:'project',label:folder(project)||'폴더 없음',title:project,items});
   }
   const taskCard=t=>{
     const time=taskTimeInfo(t);
     return `<button type="button" class="task" data-id="${esc(t.id)}" data-status="${esc(t.status)}" aria-current="${t.id===selected}"><span class="task-page-icon" aria-hidden="true">${pageDocIcon}<span class="task-page-dot"></span></span><span class="task-top"><span class="task-title">${esc(t.title)}</span><span class="task-time" data-since="${esc(time.since)}" data-live="${time.live?'1':'0'}" data-prefix="${esc(time.prefix)}">${esc(time.text)}</span></span><span class="task-meta"><span class="task-worker">${esc(labels[t.status]||t.status)} · ${esc(workerName(t))}</span><span class="task-folder" title="${esc(t.project)}">${esc(folder(t.project))}</span></span></button>`;
   };
-  const purgeNote=filter==='archived'&&purgeDays>0?`<p class="list-empty">보관한 지 ${purgeDays}일이 지나면 영구 삭제됩니다. 다시 실행하면 보관에서 빠집니다.</p>`:'';
-  $('tasks').innerHTML=purgeNote+(groups.length?groups.map(g=>`<section class="task-group" data-group="${g.key}" aria-label="${esc(g.label)}"><h3 class="group-heading"><span class="group-icon" aria-hidden="true"></span><span>${esc(g.label)}</span><span class="group-count">${g.items.length}</span></h3>${g.items.map(taskCard).join('')}</section>`).join(''):`<p class="list-empty">${filter==='archived'?'보관된 페이지가 없습니다':tasks.length?'검색·필터 결과가 없습니다':'아직 만든 작업 페이지가 없습니다'}</p>`);
+  const purgeNote=filter==='archived'&&purgeDays>0?`<p class="list-empty">보관한 지 ${purgeText()}이 지나면 영구 삭제됩니다. 다시 실행하면 보관에서 빠집니다.</p>`:'';
+  $('tasks').innerHTML=purgeNote+(groups.length?groups.map(g=>`<section class="task-group" data-group="${g.key}" aria-label="${esc(g.label)}"><h3 class="group-heading"${g.title?` title="${esc(g.title)}"`:''}><span class="group-icon" aria-hidden="true"></span><span>${esc(g.label)}</span><span class="group-count">${g.items.length}</span></h3>${g.items.map(taskCard).join('')}</section>`).join(''):`<p class="list-empty">${filter==='archived'?'보관된 페이지가 없습니다':tasks.length?'검색·필터 결과가 없습니다':'아직 만든 작업 페이지가 없습니다'}</p>`);
   const t=tasks.find(t=>t.id===selected);
   syncBreadcrumb(t);
   syncComposer(t);
@@ -1570,35 +1746,39 @@ function render(){
     $('detail').innerHTML=`<div class="detail-body"><div class="notion-page empty-page"><div class="empty-page-icon" aria-hidden="true">${pageDocIcon}</div><h2>새 작업 페이지</h2></div></div>`;
     return;
   }
-  const canResume=attention(t);const canReuse=canResume&&t.threadId&&!t.design;
+  const canResume=t.pipeline?t.status==='interrupted':attention(t);const canReuse=canResume&&t.threadId&&!t.design;
   tab=tabChoice==='context'?'context':'logs';
   const prevBody=$('detail').querySelector('.detail-body'),bodyScroll=prevBody?.scrollTop||0,sameSelected=$('detail').dataset.taskId===t.id;
   const oldLog=$('output');const scroll=oldLog?.scrollTop||0;const nearBottom=!oldLog||oldLog.scrollHeight-oldLog.clientHeight-scroll<40;
   $('detail').dataset.taskId=t.id;
   const safeNotion=/^https?:\/\//i.test(t.notionUrl||'')?t.notionUrl:'';
   const pickingWorker=t.auto?.pick==='worker'&&!t.auto.tier;
-  const workerAvatar=!pickingWorker&&workerNames[t.worker]?`<img src="/worker-${esc(t.worker)}.png" alt="" width="16" height="16">`:'';
+  const workerAvatar=!t.pipeline&&!pickingWorker&&workerNames[t.worker]?`<img src="/worker-${esc(t.worker)}.png" alt="" width="16" height="16">`:'';
   const checkTone=t.checkResult==='passed'?'ok':t.checkResult==='failed'?'bad':'';
   const checkCmd=t.check==='spring'?`Spring 테스트${t.health?` · ${t.health}`:''}`:t.check==='diff'?'git diff --check':t.check==='node'?'node --test':t.check==='first_run'?'FIRST_RUN.md 확인':'자동 확인 안 함';
   $('detail').innerHTML=`<div class="detail-body"><div class="notion-page">
     <header class="detail-head">
-      <div class="detail-status-row">${badge(t)}${t.archived?'<span class="badge">보관됨</span>':''}${t.worktree?'<span class="badge">별도 복사본</span>':''}</div>
+      <div class="detail-status-row">${badge(t)}${t.archived?'<span class="badge">보관됨</span>':''}${t.worktree?'<span class="badge">별도 복사본</span>':''}${t.parent?`<button type="button" class="link-btn" data-open="${esc(t.parent)}" title="${esc(tasks.find(x=>x.id===t.parent)?.title||'')}">파이프라인으로 돌아가기</button>`:''}</div>
       <h2>${esc(t.title)}</h2>
+      <details class="fold props-fold" ${foldAttr('props',false)}><summary><span class="section-label">속성</span><span class="toggle-count">${esc(folder(t.project))} · ${esc(workerName(t))}</span></summary>
       <div class="props-table" aria-label="작업 속성">
         <div class="prop-row"><span class="prop-key">프로젝트</span><span class="prop-val"><span class="project-path" title="${esc(t.project)}">${esc(folder(t.project))}</span>${safeNotion?`<a class="prop-link" href="${esc(safeNotion)}" target="_blank" rel="noopener noreferrer">노션 원문 ↗</a>`:''}</span></div>
         ${Number.isInteger(t.quack?.id)?`<div class="prop-row"><span class="prop-key">꽥 이슈</span><span class="prop-val"><a class="prop-link mono" href="http://localhost:8765/#issue/${t.quack.id}" target="_blank" rel="noopener noreferrer">QK-${t.quack.id} ↗</a></span></div>`:''}
         <div class="prop-row"><span class="prop-key">담당 AI</span><span class="prop-val">${workerAvatar}<span>${esc(workerName(t))}</span>${t.model?`<span class="prop-tag mono">${esc(t.model)}${t.effort?' · '+esc(effortLabel[t.effort]||t.effort):''}</span>`:''}${t.fast?'<span class="prop-tag" data-tone="info">Fast</span>':''}</span></div>
-        <div class="prop-row"><span class="prop-key">자동 확인</span><span class="prop-val"><span class="prop-tag"${checkTone?` data-tone="${checkTone}"`:''}>${{passed:'통과',failed:'실패',not_run:'안 함'}[t.checkResult]}</span><span class="muted mono" style="font-size:11.5px">${esc(checkCmd)}</span></span></div>
-        <div class="prop-row"><span class="prop-key">실행 · 파일</span><span class="prop-val"><span>실행 ${t.runs.length}회</span><span class="muted">·</span><span>바뀐 파일 ${t.files.length}개</span></span></div>
-      </div>
+        ${t.pipeline?'':`        <div class="prop-row"><span class="prop-key">자동 확인</span><span class="prop-val"><span class="prop-tag"${checkTone?` data-tone="${checkTone}"`:''}>${{passed:'통과',failed:'실패',not_run:'안 함'}[t.checkResult]}</span><span class="muted mono" style="font-size:11.5px">${esc(checkCmd)}</span></span></div>
+        <div class="prop-row"><span class="prop-key">실행 · 파일</span><span class="prop-val"><span>실행 ${t.runs.length}회</span><span class="muted">·</span><span>바뀐 파일 ${t.files.length}개</span></span></div>`}
+      </div></details>
       <div class="actions">${t.archived?'<button id="unarchive" type="button">보관 해제</button>':active(t)||t.status==='scheduled'?'':`<button id="archiveTask" type="button"${t.status==='review'?' class="primary"':''}>${t.status==='review'?'확인 완료':'보관'}</button>`}${t.status==='scheduled'?`<button type="button" data-action="stop" ${busy?'disabled':''}>대기 취소</button>`:active(t)?`<button type="button" data-action="stop" ${busy||t.status==='stopping'?'disabled':''}>중단</button>`:t.status==='queued'||canResume?`<button type="button" class="${t.status==='review'?'':'primary'}" data-action="${canResume?'resume':'run'}" ${busy?'disabled':''}>${canReuse?'이어서 실행':canResume?'다시 실행':'실행'}</button>`:''}${canReuse?`<button type="button" class="quiet" data-action="resumeFresh" ${busy?'disabled':''}>처음부터 다시 시작</button>`:''}<button id="copyHandoff" type="button" class="quiet">진행 상황 복사</button></div>
     </header>
-    <section class="chat" aria-label="대화">${chatHtml(t)}<div id="thinking" class="thinking" hidden><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span><div class="thinking-body"><p class="thinking-title"><span id="thinkingTitle" role="status"></span><span id="thinkingTime" class="thinking-time"></span></p><p id="thinkingDetail" class="thinking-detail"></p><div id="thinkingSkills"></div></div></div></section>
+    ${t.pipeline?pipelineHtml(t):''}
+    <section class="chat" aria-label="대화">${chatHtml(t)}<div id="thinking" class="thinking" hidden><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span><div class="thinking-body"><p class="thinking-title"><span id="thinkingTitle" role="status"></span><span id="thinkingTime" class="thinking-time"></span></p><p id="thinkingDetail" class="thinking-detail"></p><div id="thinkingSkills"></div></div></div></section>${queueHtml(t)}
     <aside class="page-toggles" aria-label="작업 기록과 설정">
-      <details class="fold" ${foldAttr('files',false)}><summary><span class="section-label">바뀐 파일</span><span class="toggle-count">${t.files.length}개</span></summary><div class="toggle-body">${fileTree(t)}${t.runs.length?'<div class="label-row"><small class="muted">파일을 누르면 Git diff를 엽니다.</small><details class="hint"><summary aria-label="설명 보기">?</summary><p>마지막 실행이 끝난 시점에 바뀐 파일 목록입니다. 실행 전부터 있던 변경도 포함합니다.</p></details></div>':''}</div></details>
+      ${t.design?'':`<details class="fold" ${foldAttr('files',false)}><summary><span class="section-label">바뀐 파일</span><span class="toggle-count">${t.files.length}개</span></summary><div class="toggle-body">${fileTree(t)}${t.runs.length&&t.files.length?'<div class="label-row"><small class="muted">파일을 누르면 Git diff를 엽니다.</small><details class="hint"><summary aria-label="설명 보기">?</summary><p>마지막 실행이 끝난 시점에 바뀐 파일 목록입니다. 실행 전부터 있던 변경도 포함합니다.</p></details></div>':''}</div></details>`}
+      <details class="fold" ${foldAttr('more',false)}><summary><span class="section-label">실행 기록 · 설정</span><span class="toggle-count">${t.runs.length}회</span></summary><div class="toggle-body fold-group">
       <details class="fold run-details" ${foldAttr('runlog',false)}><summary><span class="section-label">로그 · 진행 요약</span></summary><div class="toggle-body"><div class="tabs" role="tablist" aria-label="작업 기록"><button type="button" role="tab" id="tabLogs" data-tab="logs" aria-controls="output" aria-selected="${tab==='logs'}" tabindex="${tab==='logs'?0:-1}">실행 기록</button><button type="button" role="tab" id="tabContext" data-tab="context" aria-controls="output" aria-selected="${tab==='context'}" tabindex="${tab==='context'?0:-1}">진행 요약</button></div>${tab==='logs'?`<div id="output" class="log log-pre" role="tabpanel" aria-labelledby="tabLogs" tabindex="0">${renderLogHtml(t.logs||'실행 기록 없음',t.id)}</div>`:`<div id="output" class="md" role="tabpanel" aria-labelledby="tabContext" tabindex="0">${md(t.context||'진행 요약 없음')}</div>`}</div></details>
-      <details class="fold" ${foldAttr('history',false)}><summary><span class="section-label">실행 이력</span><span class="toggle-count">${t.runs.length}회</span></summary><div class="toggle-body">${t.runs.length?`<div class="run-history-list">${t.runs.slice().reverse().map(r=>`<div class="run-history-item"><strong>#${r.number}</strong> · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}${r.worker?` · ${workerNames[r.worker]||esc(r.worker)}`:''}<br><span class="muted">AI ${r.workerExit===null?'진행 중':r.workerExit===0?'종료':'실패'}${r.model?` · ${esc(r.model)}${r.effort?` (${esc(effortLabel[r.effort]||r.effort)})`:''}`:''} · 확인 ${r.checkExit===null?'안 함':r.checkExit===0?'통과':'실패'}${r.healthResult?` · 헬스 ${r.healthResult==='passed'?'통과':'실패'}`:''}${r.resume?` · ${r.resume==='session'?'이어서 실행':'진행 요약으로 새로 시작'}`:''}${r.reverted?' · 변경 되돌림':''}${r.usage?`<br>토큰 · ${tokens(r.usage)}`:''}</span></div>`).join('')}</div>`:'<p class="muted">실행 이력 없음</p>'}</div></details>
+      <details class="fold" ${foldAttr('history',false)}><summary><span class="section-label">실행 이력</span><span class="toggle-count">${t.runs.length}회</span></summary><div class="toggle-body">${t.runs.length?`<div class="run-history-list">${t.runs.slice().reverse().map(r=>`<div class="run-history-item"><strong>#${r.number}</strong> · ${new Date(r.startedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}${r.worker?` · ${workerNames[r.worker]||esc(r.worker)}`:''}<br><span class="muted">${r.workerExit===null?'진행 중':r.workerExit===0?'완료':'실패'}${r.model?` · ${esc(r.model)}${r.effort?` (${esc(effortLabel[r.effort]||r.effort)})`:''}`:''}${r.checkExit===null?'':` · 자동 확인 ${r.checkExit===0?'통과':'실패'}`}${r.healthResult?` · 헬스 ${r.healthResult==='passed'?'통과':'실패'}`:''}${r.resume?` · ${r.resume==='session'?'이어서 실행':'진행 요약으로 새로 시작'}`:''}${r.reverted?' · 변경 되돌림':''}${r.usage?`<br>토큰 ${tokens(r.usage)}`:''}</span></div>`).join('')}</div>`:'<p class="muted">실행 이력 없음</p>'}</div></details>
       ${active(t)||t.status==='scheduled'?'':`<details class="fold" ${foldAttr('settings',false)}><summary><span class="section-label">AI · 모델 바꾸기</span><span class="toggle-count">${esc(workerName(t))}</span></summary><div class="toggle-body"><form id="taskSettings" class="task-settings"><label for="taskSettingsWorker">AI</label><select id="taskSettingsWorker">${t.design?'':'<option value="auto">자동 · 작업에 맞는 AI 선택</option>'}${Object.entries(workerNames).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select><label for="taskSettingsModel">모델 · 추론 강도</label><select id="taskSettingsModel"></select><div class="label-row"><button type="submit">설정 저장</button><details class="hint"><summary aria-label="설명 보기">?</summary><p>AI를 바꾸면 다음 실행은 지금까지 진행 요약을 넘겨 새로 시작합니다.</p></details></div></form></div></details>`}
+      </div></details>
     </aside>
   </div></div>`;
   const nextBody=$('detail').querySelector('.detail-body');
@@ -1607,6 +1787,8 @@ function render(){
   syncUserMsgClamps();
   paintThinking();
   document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>action(b.dataset.action));
+  document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{selected=b.dataset.open;tabChoice='';render()});
+  document.querySelectorAll('[data-unqueue]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api(`tasks/${t.id}/queue/${b.dataset.unqueue}`,{},'DELETE');await refresh();toast('쌓아 둔 지시를 취소함')}catch(e){toast(e.message);b.disabled=false}});
   $('copyHandoff').onclick=async()=>{const button=$('copyHandoff');button.disabled=true;try{const result=await api(`tasks/${t.id}/handoff`);await navigator.clipboard.writeText(result.markdown);toast('진행 상황 복사 완료')}catch(e){toast('진행 상황 복사 실패. 브라우저의 클립보드 권한을 확인하세요.')}finally{button.disabled=false}};
   const diffButton=document.createElement('button');
   diffButton.type='button';
@@ -1616,7 +1798,7 @@ function render(){
   document.querySelectorAll('[data-folder]').forEach(folder=>folder.querySelector('summary').onclick=()=>{
     if(folder.open)closedFolders.add(folder.dataset.folder);else closedFolders.delete(folder.dataset.folder);
   });
-  if (!t.design && (!t.isolate || t.worktree)) $('detail').querySelector('.actions').prepend(diffButton);
+  if (!t.design && !t.pipeline && (!t.isolate || t.worktree)) $('detail').querySelector('.actions').prepend(diffButton);
   if (t.worktree && ['completed','review'].includes(t.status)) {
     const applied=t.applied===t.runs.length,applyButton=document.createElement('button');
     applyButton.type='button';applyButton.className=applied?'':'primary';
@@ -1652,7 +1834,7 @@ function render(){
       tabChoice=tabButtons[nextIdx].dataset.tab;render();document.querySelector(`[data-tab="${tab}"]`)?.focus();
     };
   });
-  if($('archiveTask'))$('archiveTask').onclick=async()=>{try{await api(`tasks/${t.id}`,{archived:true},'PATCH');selected='';await refresh();toast(t.status==='review'?'확인 완료 · 보관함으로 옮겼습니다':'보관함으로 옮겼습니다')}catch(e){toast(e.message)}};
+  if($('archiveTask'))$('archiveTask').onclick=async()=>{try{await api(`tasks/${t.id}`,{archived:true},'PATCH');selected=t.parent||'';await refresh();toast(t.status==='review'?'확인 완료 · 보관함으로 옮겼습니다':'보관함으로 옮겼습니다')}catch(e){toast(e.message)}};
   if($('unarchive'))$('unarchive').onclick=async()=>{try{await api(`tasks/${t.id}`,{archived:false},'PATCH');await refresh();toast('보관 해제됨')}catch(e){toast(e.message)}};
   if($('taskSettings'))setupTaskSettings(t);
 }
@@ -1762,7 +1944,7 @@ $('newTask').onclick=startNewTask;
 $('sidebarNewBtn').onclick=()=>{if(location.hash&&location.hash!=='#agents')location.hash='#agents';startNewTask()};
 $('quickSettings').onclick=()=>{openCreate();$('createMore').open=true};
 let diagnosticText='';
-$('guideButton').onclick=()=>{$('guideArchive').textContent=(archiveDays>0?`완료한 작업은 하루, 그 밖의 작업은 ${archiveDays}일 동안 변경이 없으면 보관 필터로 옮겨집니다.`:'자동 보관은 꺼져 있습니다. 보관 필터에서 보관된 작업을 봅니다.')+(purgeDays>0?` 보관한 지 ${purgeDays}일이 지나면 기록·첨부·되돌리기 기록까지 영구 삭제합니다.`:'');$('guideDialog').showModal();$('guideDialog').querySelector('.guide').scrollTop=0};
+$('guideButton').onclick=()=>{$('guideArchive').textContent=(archiveDays>0?`완료한 작업은 하루, 그 밖의 작업은 ${archiveDays}일 동안 변경이 없으면 보관 필터로 옮겨집니다.`:'자동 보관은 꺼져 있습니다. 보관 필터에서 보관된 작업을 봅니다.')+(purgeDays>0?` 보관한 지 ${purgeText()}이 지나면 기록·첨부·되돌리기 기록까지 영구 삭제합니다.`:'');$('guideDialog').showModal();$('guideDialog').querySelector('.guide').scrollTop=0};
 $('diagnoseButton').onclick=async()=>{const button=$('diagnoseButton');button.disabled=true;diagnosticText='';$('copyDiagnostic').disabled=true;$('diagnosticOutput').textContent='CLI 설치와 Codex 로그인 확인 중…';$('diagnosticDialog').showModal();renderSystem();try{const data=await api('diagnostics',{});diagnosticText=data.markdown;$('diagnosticOutput').textContent=diagnosticText;$('copyDiagnostic').disabled=false}catch(e){$('diagnosticOutput').textContent=e.message+'\n서버에 접속할 수 없다면 agent-desk/check.bat을 실행하세요.'}finally{button.disabled=false}};
 $('closeDiagnostic').onclick=()=>$('diagnosticDialog').close();
 $('copyDiagnostic').onclick=async()=>{try{await navigator.clipboard.writeText(diagnosticText);toast('점검 결과 복사 완료')}catch{toast('자동 복사 실패. 점검 결과를 선택해 복사하세요.')}};
@@ -1956,6 +2138,9 @@ function showCurrentDesign() {
   showingProposal=false;
   $('previewProposal').textContent='제안 미리보기';
 }
+// 디자인 작업 결과는 JSON 대신 시안 그대로 보여 준다. 글자색은 배경 밝기로 고른다(WCAG 상대 휘도).
+const inkOn=hex=>{const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(c=>c<=0.03928?c/12.92:((c+0.055)/1.055)**2.4);return 0.2126*r+0.7152*g+0.0722*b>0.179?'#000000':'#ffffff'};
+const designPreviewHtml=d=>`<div class="design-preview" style="--pv-bg:${esc(d.background)};--pv-ink:${inkOn(d.background)};--pv-accent:${esc(d.accent)};--pv-on:${inkOn(d.accent)}" data-layout="${d.layout==='center'?'center':'left'}">${d.eyebrow?`<small>${esc(d.eyebrow)}</small>`:''}<strong>${esc(d.heading)}</strong>${d.description?`<p>${esc(d.description)}</p>`:''}${d.cta?`<span class="design-preview-cta">${esc(d.cta)}</span>`:''}</div>`;
 function renderDesignResult() {
   const task = tasks.find(item=>item.id===designTaskId);
   const pending = task && (task.status==='queued' || task.status==='scheduled' || active(task));
@@ -2003,27 +2188,136 @@ async function openTool(route){
   frame.hidden=location.hash!==route;toolFrames[route]=frame;$('toolStudio').append(frame);
   if(location.hash===route)$('toolStatus').textContent='';
 }
+const calculator={display:'0',stored:null,operator:null,waiting:false,error:false};
+const calculatorOperators={'+':(a,b)=>a+b,'-':(a,b)=>a-b,'×':(a,b)=>a*b,'÷':(a,b)=>b===0?null:a/b};
+function renderCalculator(){ $('calculatorDisplay').textContent=calculator.display; }
+function calculatorInput(value){
+  if(value==='clear'){calculator.display='0';calculator.stored=null;calculator.operator=null;calculator.waiting=false;calculator.error=false;renderCalculator();return}
+  if(calculator.error)return;
+  if(/^\d$/.test(value)||value==='.'){
+    if(calculator.waiting){calculator.display=value==='.'?'0.':value;calculator.waiting=false}
+    else if(value==='.'&&calculator.display.includes('.'))return;
+    else calculator.display=calculator.display==='0'&&value!=='.'?value:calculator.display+value;
+    renderCalculator();return;
+  }
+  if(value==='backspace'){calculator.display=calculator.display.length>1?calculator.display.slice(0,-1):'0';renderCalculator();return}
+  if(value==='='){if(calculator.operator!==null&&!calculator.waiting)finishCalculator();renderCalculator();return}
+  if(calculatorOperators[value]){
+    if(calculator.operator!==null&&!calculator.waiting)finishCalculator();
+    calculator.stored=Number(calculator.display);calculator.operator=value;calculator.waiting=true;
+  }
+  renderCalculator();
+}
+function finishCalculator(){
+  const result=calculatorOperators[calculator.operator](calculator.stored,Number(calculator.display));
+  if(result===null||!Number.isFinite(result)){calculator.display='오류';calculator.error=true}
+  else calculator.display=String(Number(result.toPrecision(12)));
+  calculator.stored=null;calculator.operator=null;calculator.waiting=true;
+}
+document.querySelectorAll('[data-calculator]').forEach(button=>button.addEventListener('click',()=>calculatorInput(button.dataset.calculator)));
+document.addEventListener('keydown',event=>{
+  if(location.hash!=='#calculator'||document.querySelector('dialog[open]'))return;
+  const key=event.key;
+  if(/^\d$/.test(key)||key==='.')calculatorInput(key);
+  else if(key==='+'||key==='-'||key==='*'||key==='/')calculatorInput({'*':'×','/':'÷'}[key]||key);
+  else if(key==='Enter'||key==='=')calculatorInput('=');
+  else if(key==='Backspace')calculatorInput('backspace');
+  else if(key==='Escape')calculatorInput('clear');
+  else return;
+  event.preventDefault();
+});
+// 내장 브라우저: 데스크톱 앱에서는 작업실과 따로 쓰는 세션의 <webview>로 띄운다(일반 사이트도 열림). 브라우저로 연 작업실에서는 새 창으로 연다.
+const inShell=/\bElectron\//.test(navigator.userAgent);
+let browserView=null;
+function browserTarget(text){
+  text=text.trim();
+  if(!text)return '';
+  if(/^https?:\/\//i.test(text))return text;
+  if(/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(text))return 'http://'+text;
+  if(!/\s/.test(text)&&/^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+(:\d+)?(\/|$)/u.test(text))return 'https://'+text;
+  return 'https://www.google.com/search?q='+encodeURIComponent(text);
+}
+function syncBrowserBar(){
+  const url=browserView?.getURL?.()||'';
+  if(url&&document.activeElement!==$('browserUrl'))$('browserUrl').value=url;
+  $('browserExternal').hidden=!url;if(url)$('browserExternal').href=url;
+  $('browserBack').disabled=!browserView?.canGoBack?.();$('browserForward').disabled=!browserView?.canGoForward?.();$('browserReload').disabled=!url;
+  try{if(url)localStorage.setItem('agent-desk.browser',url)}catch{}
+}
+function openBrowser(url){
+  if(!url)return;
+  if(!inShell){window.open(url,'_blank','noopener');$('browserStatus').textContent='브라우저로 연 작업실에서는 새 창으로 엽니다. 데스크톱 앱에서는 이 화면 안에서 열립니다.';return}
+  $('browserEmpty').hidden=true;$('browserStatus').textContent='';
+  if(browserView){browserView.loadURL(url).catch(()=>{});return}
+  browserView=document.createElement('webview');
+  Object.assign(browserView,{className:'browser-view'});
+  browserView.setAttribute('partition','persist:browser');
+  browserView.setAttribute('src',url);
+  for(const name of ['did-navigate','did-navigate-in-page','did-stop-loading'])browserView.addEventListener(name,syncBrowserBar);
+  browserView.addEventListener('did-fail-load',e=>{if(e.errorCode!==-3&&e.isMainFrame)$('browserStatus').textContent=`페이지를 열지 못했습니다(${e.errorDescription||e.errorCode}). 주소를 확인하거나 서버가 켜져 있는지 보세요.`});
+  browserView.addEventListener('did-start-loading',()=>{$('browserStatus').textContent=''});
+  $('browserStudio').append(browserView);
+}
+$('browserForm').onsubmit=e=>{e.preventDefault();const url=browserTarget($('browserUrl').value);if(!url){$('browserUrl').focus();return}$('browserUrl').blur();openBrowser(url)};
+$('browserBack').onclick=()=>browserView?.goBack();
+$('browserForward').onclick=()=>browserView?.goForward();
+$('browserReload').onclick=()=>browserView?.reload();
+// 스킬: 워커 CLI에 설치된 SKILL.md 목록과 작업실에서 쓴 횟수.
+let skillList=null,skillCli='';
+const cliNames={claude:'Claude Code',codex:'Codex',agents:'공용'};
+const dayText=iso=>iso?new Intl.DateTimeFormat('ko-KR',{month:'long',day:'numeric'}).format(new Date(iso)):'';
+function renderSkills(){
+  if(!skillList)return;
+  const q=$('skillSearch').value.trim().toLowerCase();
+  const rows=skillList.filter(k=>(!skillCli||k.cli===skillCli)&&(!q||(k.name+' '+k.description).toLowerCase().includes(q))).sort((a,b)=>b.uses-a.uses||Number(b.pipeline)-Number(a.pipeline)||a.name.localeCompare(b.name));
+  $('skillsStatus').textContent=rows.length?'':skillList.length?'찾는 스킬이 없습니다. 검색어를 줄이거나 AI 필터를 전체로 바꿔 보세요.':'설치된 스킬이 없습니다. ~/.claude/skills나 ~/.codex/skills에 스킬 폴더를 넣으면 여기에 나타납니다.';
+  $('skillsList').innerHTML=rows.map(k=>`<li><span class="skill-name">${esc(k.name)}</span><span class="skill-tags"><span>${esc(cliNames[k.cli]||k.cli)}</span>${k.pipeline?'<span>파이프라인</span>':''}</span>${k.description?`<p class="skill-desc" title="${esc(k.description)}">${esc(k.description)}</p>`:''}<p class="skill-use">${k.uses?`작업에서 <b>${k.uses}번</b> 사용${k.lastUsed?`, 마지막 ${dayText(k.lastUsed)}`:''}`:'아직 쓴 적 없음'}</p></li>`).join('');
+}
+async function loadSkills(){
+  $('skillsStatus').textContent='불러오는 중…';
+  try{skillList=await api('skills');renderSkills()}catch(e){$('skillsStatus').textContent=`스킬 목록을 읽지 못했습니다. ${e.message}`}
+}
+document.querySelectorAll('[data-skill-cli]').forEach(b=>b.onclick=()=>{skillCli=b.dataset.skillCli;document.querySelectorAll('[data-skill-cli]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderSkills()});
+$('skillSearch').oninput=renderSkills;
+// 소개: 이 PC에서 실제로 맡긴 작업 수로 한 줄을 채운다.
+function renderAbout(){
+  const own=tasks.filter(t=>!t.parent),done=own.filter(t=>t.status==='completed').length,handed=own.filter(t=>new Set((t.runs||[]).map(r=>r.worker)).size>1).length,n=v=>new Intl.NumberFormat('ko-KR').format(v);
+  $('aboutLive').innerHTML=own.length?`이 PC에서 맡긴 작업 <b>${n(own.length)}개</b> 중 <b>${n(done)}개</b>가 완료로 기록됐습니다.${handed?` <b>${n(handed)}개</b>는 두 개 이상의 AI가 이어서 맡았습니다.`:''}`:'아직 맡긴 작업이 없습니다. 첫 작업을 한 줄로 적어 보세요.';
+}
+document.querySelector('[data-about-start]').onclick=()=>addEventListener('hashchange',startNewTask,{once:true});
 function routeStudio() {
   closeMobileNav();
   const inDesign = location.hash==='#design';
   const inTerminal = location.hash==='#terminal';
+  const inBrowser = location.hash==='#browser';
+  const inSkills = location.hash==='#skills';
+  const inCalculator = location.hash==='#calculator';
+  const inAbout = location.hash==='#about';
   const tool = toolRoutes[location.hash];
-  $('workspaceName').textContent=inDesign?'디자인 페이지':inTerminal?'터미널':tool?tool.name:'에이전트';
-  const icon=inDesign?'/icon-design.svg?v=6':tool?tool.icon:'/favicon.svg?v=4';
+  $('workspaceName').textContent=inDesign?'디자인 페이지':inTerminal?'터미널':inBrowser?'브라우저':inSkills?'스킬':inCalculator?'계산기':inAbout?'작업실 소개':tool?tool.name:'에이전트';
+  const icon=inDesign?'/icon-design.svg?v=6':inCalculator?'/favicon.svg?v=4':tool?tool.icon:'/favicon.svg?v=4';
   $('favicon').href=icon;
   $('brandMark').src=icon;
-  const away=inDesign||inTerminal||!!tool;
+  const away=inDesign||inTerminal||inBrowser||inSkills||inCalculator||inAbout||!!tool;
   $('taskToolbar').hidden=away;
+  $('taskUsage').hidden=away;
   $('tasks').hidden=away;
   $('agentWorkspace').hidden=away;
   $('designStudio').hidden=!inDesign;
   $('designSidebar').hidden=!inDesign;
   $('terminalStudio').hidden=!inTerminal;
   $('toolStudio').hidden=!tool;
+  $('calculatorStudio').hidden=!inCalculator;
+  $('browserStudio').hidden=!inBrowser;
+  $('skillsStudio').hidden=!inSkills;
+  $('aboutStudio').hidden=!inAbout;
+  if(inAbout)renderAbout();
+  if(inSkills)void loadSkills();
+  if(inBrowser&&!browserView){let last='';try{last=localStorage.getItem('agent-desk.browser')||''}catch{}if(last&&inShell){$('browserUrl').value=last;openBrowser(last)}else setTimeout(()=>$('browserUrl').focus())}
   syncBreadcrumb(tasks.find(t=>t.id===selected));
   if(tool)void openTool(location.hash);
-  const selectedNav=inDesign?'designLink':inTerminal?'terminalLink':tool?tool.link:'agentsLink';
-  for(const id of ['designLink','terminalLink','quackLink','resumeLink','beanstackLink','agentsLink']){
+  const selectedNav=inDesign?'designLink':inTerminal?'terminalLink':inBrowser?'browserLink':inSkills?'skillsLink':inCalculator?'calculatorLink':inAbout?'aboutLink':tool?tool.link:'agentsLink';
+  for(const id of ['designLink','terminalLink','browserLink','skillsLink','calculatorLink','aboutLink','quackLink','resumeLink','beanstackLink','agentsLink']){
     if(id===selectedNav)$(id).setAttribute('aria-current','page');else $(id).removeAttribute('aria-current');
   }
   try{localStorage.setItem('agent-desk.last-route',inTerminal?'#terminal':'');}catch{}
@@ -2206,11 +2500,22 @@ $('toolRetry').addEventListener('click',()=>{if(toolRoutes[location.hash])void o
 document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&e.key==='\\'){e.preventDefault();toggleSidebar();return}
   if(e.key==='Escape'&&shell.dataset.mobileNav==='open'){closeMobileNav();return}
-  if(['#design','#terminal','#quack','#resume','#beanstack'].includes(location.hash)||document.querySelector('dialog[open]')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))return;
+  if(['#design','#terminal','#browser','#skills','#calculator','#about','#quack','#resume','#beanstack'].includes(location.hash)||document.querySelector('dialog[open]')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))return;
   if(e.key==='n'){e.preventDefault();startNewTask()}
   if(e.key==='/'){e.preventDefault();if(sidebarCollapsed)applySidebar(false);$('search').focus()}
 });
 let defaultProject='';
+// 파이프라인: 단계마다 결과를 확인하고 다음 단계로 넘어간다. 단계 작업은 목록에 따로 띄우지 않고 파이프라인 페이지에서 연다.
+let pipelineTemplates=[];
+const stageLabel={running:'진행 중',passed:'통과',failed:'실패',stopped:'멈춤',waiting:'대기'};
+const stageTone={running:'running',passed:'completed',failed:'failed',stopped:'stopped',waiting:'queued'};
+function pipelineHtml(t){
+  const plan=t.pipeline.outline||pipelineTemplates.find(p=>p.id===t.pipeline.template)?.stages||[],tpl={stages:plan},opened=new Set(t.pipeline.stages.map(s=>s.stage));
+  const nameOf=id=>tpl?.stages.find(s=>s.id===id)?.name||id;
+  const waiting=(tpl?.stages||[]).filter(s=>!opened.has(s.id)).map(s=>({stage:s.id,name:s.name,status:'waiting',note:s.after.length?`${s.after.map(nameOf).join(', ')} 통과 후 시작`:''}));
+  return `<section class="pipeline" aria-labelledby="pipelineTitle"><h3 id="pipelineTitle">단계</h3><ol class="pipeline-stages">${[...t.pipeline.stages,...waiting].map(s=>`<li class="pipeline-stage"><span class="badge status ${stageTone[s.status]||'queued'}">${stageLabel[s.status]||esc(s.status)}</span><span class="pipeline-name">${esc(s.name)}</span>${tpl?.stages.find(x=>x.id===s.stage)?.parallel?'<span class="prop-tag">병렬</span>':''}${tpl?.stages.find(x=>x.id===s.stage)?.approve?'<span class="prop-tag">사람 확인</span>':''}${s.note?`<span class="muted pipeline-note">${esc(s.note)}</span>`:''}${s.taskId?`<button type="button" class="link-btn" data-open="${esc(s.taskId)}">작업 열기</button>`:''}</li>`).join('')}</ol></section>`;
+}
+api('pipelines').then(list=>{pipelineTemplates=list;render()}).catch(()=>{});
 api('health').then(h=>{if(Number.isFinite(h.archiveDays))archiveDays=h.archiveDays;if(Number.isFinite(h.purgeDays))purgeDays=h.purgeDays;defaultProject=h.defaultProject||'';syncQuickProjects()}).catch(()=>{});
 // 한 줄 지시의 프로젝트 후보: 마지막으로 쓴 폴더, 등록된 작업의 폴더, 기본 폴더.
 function syncQuickProjects(){
@@ -2253,8 +2558,6 @@ const topBarEl=document.querySelector('.top');
 const syncBarHeight=()=>{if(topBarEl)document.documentElement.style.setProperty('--bar-height',Math.ceil(topBarEl.getBoundingClientRect().height)+'px')};
 if(typeof ResizeObserver==='function'&&topBarEl)new ResizeObserver(syncBarHeight).observe(topBarEl);
 addEventListener('resize',syncBarHeight);syncBarHeight();
-const usageBarEl=document.querySelector('.usage-bar');
-if(typeof ResizeObserver==='function'&&usageBarEl)new ResizeObserver(()=>document.documentElement.style.setProperty('--usage-h',Math.ceil(usageBarEl.getBoundingClientRect().height)+'px')).observe(usageBarEl);
 function runResultSummary(r){
   if(r.workerExit===null)return {text:'중단됨',tone:'warn'};
   if(r.workerExit!==0)return {text:'실패',tone:'bad'};
@@ -2287,7 +2590,8 @@ function chatHtml(t){
     const meta=[workerAndModel,verdict(r)].filter(Boolean).join(' · ');
     const runNum=r.number||i+1;
     const err=isPast?r.error:(t.error||r.error);
-    const bodyHtml=`${report?reportHtml(report,`${t.id}:r${runNum}`):`<p class="muted">${r.workerExit===null?'실행이 중간에 멈췄어요.':'결과 보고 없이 끝났어요. 아래 실행 기록에서 이유를 확인하세요.'}</p>`}${err?`<div class="error">${esc(err)}</div>`:''}${skillsHtml(r.skills)}<p class="msg-meta">${esc(meta)}</p>`;
+    const look=t.design&&report?designSuggestion(report):null;
+    const bodyHtml=`${look?designPreviewHtml(look):report?reportHtml(report,`${t.id}:r${runNum}`):`<p class="muted">${r.workerExit===null?'실행이 중간에 멈췄어요.':'결과 보고 없이 끝났어요. 아래 실행 기록에서 이유를 확인하세요.'}</p>`}${err?`<div class="error">${esc(err)}</div>`:''}${skillsHtml(r.skills)}<p class="msg-meta">${esc(meta)}</p>`;
     if(isPast){
       const res=runResultSummary(r),runKey=`${t.id}:run:${runNum}`;
       parts.push(`<details class="past-run" data-past-run="${esc(runKey)}"${openPastRuns.has(runKey)?' open':''}><summary><span class="past-run-dot" data-tone="${res.tone}" aria-hidden="true"></span><span class="past-run-label">실행 ${runNum}</span><span class="past-run-meta">${esc(workerAndModel)}</span><span class="past-run-result" data-tone="${res.tone}">${esc(res.text)}</span></summary><div class="past-run-body">${bodyHtml}</div></details>`);
@@ -2339,16 +2643,19 @@ setInterval(paintThinkingTime,1000);
 // 아래 입력창: 끝난 작업을 고른 상태면 그 작업에 이어서 지시하고, 아니면 새 작업을 만든다.
 const followable=t=>Boolean(t&&!t.design&&(attention(t)||t.status==='completed'));
 const runningTask=t=>Boolean(t&&!t.design&&(active(t)||t.status==='scheduled'));
+// 실행 중인 일반 작업에는 이어서 할 지시를 쌓아 둔다. 끝나면 들어온 순서대로 하나씩 실행한다. 파이프라인은 단계 작업에서 지시한다.
+const queueable=t=>runningTask(t)&&!t.pipeline;
+const queueHtml=t=>t.queue?.length?`<section class="queue" aria-labelledby="queueTitle"><h3 id="queueTitle">쌓아 둔 지시 <span class="toggle-count">${t.queue.length}개 · 지금 실행이 끝나면 위에서부터 차례로 실행</span></h3><ol>${t.queue.map((q,i)=>`<li><span class="queue-order" aria-hidden="true">${i+1}</span><p>${esc(q.text)}</p><button type="button" class="quiet queue-cancel" data-unqueue="${esc(q.id)}" aria-label="${i+1}번째 지시 취소">취소</button></li>`).join('')}</ol></section>`:'';
 function syncComposer(t){
-  const follow=followable(t),busyTask=runningTask(t),text=busyTask?'작업이 끝나면 이어서 지시할 수 있어요':follow?'이어서 무엇을 할까요?':'무엇을 할까요?';
+  const follow=followable(t),busyTask=runningTask(t),stack=queueable(t),text=stack?'끝나면 이어서 할 지시를 쌓아 두세요':busyTask?'작업이 끝나면 이어서 지시할 수 있어요':follow?'이어서 무엇을 할까요?':'무엇을 할까요?';
   $('quickTarget').hidden=!(follow||busyTask);
   const titleSuffix=t?.title?' · '+t.title:'';
-  $('quickTargetLabel').textContent=(t?.status==='scheduled'?'대기 중':busyTask?'실행 중':'이어서 지시')+titleSuffix;
-  $('quickRequest').disabled=busyTask;$('quickRequest').placeholder=text;$('quickLabel').textContent=text;
+  $('quickTargetLabel').textContent=(t?.status==='scheduled'?'대기 중':busyTask?'실행 중':'이어서 지시')+(stack&&t.queue?.length?` · 쌓인 지시 ${t.queue.length}개`:'')+titleSuffix;
+  $('quickRequest').disabled=busyTask&&!stack;$('quickRequest').placeholder=text;$('quickLabel').textContent=text;
   $('projectChip').hidden=$('modelChip').hidden=$('quickSettings').hidden=follow||busyTask;
   const send=$('quickForm').querySelector('[type=submit]');
-  send.setAttribute('aria-label',follow?'이어서 지시':'작업 시작');send.title=send.getAttribute('aria-label');
-  if(busyTask)send.disabled=true;else if(!quickSending)send.disabled=false;
+  send.setAttribute('aria-label',stack?'지시 쌓아 두기':follow?'이어서 지시':'작업 시작');send.title=send.getAttribute('aria-label');
+  if(busyTask&&!stack)send.disabled=true;else if(!quickSending)send.disabled=false;
 }
 function startNewTask(){selected='';composingNew=true;tabChoice='';closeMobileNav();render();$('quickRequest').focus()}
 $('quickNew').onclick=startNewTask;
@@ -2356,8 +2663,14 @@ $('quickForm').onsubmit=async e=>{
   e.preventDefault();
   const request=$('quickRequest').value.trim()||(quickAttachments.length?'첨부한 파일을 보고 작업하세요.':''),project=$('quickProject').value,target=tasks.find(t=>t.id===selected);
   if(!request){$('quickRequest').focus();return}
-  if(runningTask(target))return;
   const button=e.target.querySelector('[type=submit]');
+  if(queueable(target)){
+    button.disabled=true;quickSending=true;
+    try{const t=await api(`tasks/${target.id}/enqueue`,{followUp:request,...attachmentPayload()});$('quickRequest').value='';clearAttachments();await refresh();toast(`지시 쌓아 둠 · ${t.queue?.length||1}번째로 실행합니다`)}
+    catch(error){toast(error.message)}finally{quickSending=false;button.disabled=false;render()}
+    return;
+  }
+  if(runningTask(target))return;
   if(followable(target)){
     button.disabled=true;quickSending=true;
     try{
@@ -2370,6 +2683,14 @@ $('quickForm').onsubmit=async e=>{
   if(!project){openCreate();$('request').value=request;return}
   button.disabled=true;quickSending=true;
   try{
+    // AI 팀: 계획 AI가 단계를 나누는 에이전트형 파이프라인으로 시작한다.
+    if($('quickModel').value==='team'){
+      if(quickAttachments.length){toast('AI 팀에는 아직 첨부 파일을 넘기지 못합니다. 첨부를 빼거나 AI를 자동으로 바꾸세요.');return}
+      const t=await api('pipelines',{template:'agentic',project,brief:request});
+      try{localStorage.setItem('agent-desk.project',project)}catch{}
+      $('quickRequest').value='';clearAttachments();selected=t.id;composingNew=false;filter='all';await refresh();
+      toast('AI 팀 시작 · 계획이 나오면 확인을 요청합니다');return;
+    }
     const pick=$('quickModel').value?JSON.parse($('quickModel').value):null;
     const t=await api('tasks',{quick:true,...(pick||{auto:true,worker:'auto'}),request,project,check:'project',...attachmentPayload()});
     await api(`tasks/${t.id}/enqueue`,{});

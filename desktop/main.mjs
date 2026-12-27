@@ -25,7 +25,7 @@ function openWindow(url, label, options = {}) {
   if (windows.has(label)) { windows.get(label).focus(); return windows.get(label); }
   const origin = new URL(url).origin;
   const view = new BrowserWindow({title:label,width:1260,height:860,minWidth:600,minHeight:520,show:!smoke,...options,
-    autoHideMenuBar:process.platform==='win32',backgroundColor:'#f7f7f5',icon:join(here,toolIcons.get(label)||'app-icon.png'),webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
+    autoHideMenuBar:process.platform==='win32',backgroundColor:'#f7f7f5',icon:join(here,toolIcons.get(label)||'app-icon.png'),webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,webviewTag:label==='작업실'}});
   windows.set(label,view);
   view.on('closed',()=>windows.delete(label));
   function openLink(target) {
@@ -44,6 +44,23 @@ function openWindow(url, label, options = {}) {
   void view.loadURL(url).catch(()=>{if(!smoke)dialog.showErrorBox(label,'로컬 서버에 연결하지 못했습니다.');});
   return view;
 }
+
+// 내장 브라우저(<webview>)는 작업실 창에서만 붙인다. 작업실과 따로 쓰는 세션(persist:browser)에 preload·Node 없이 샌드박스로 띄우고,
+// http·https만 열며, 카메라·알림 같은 권한은 모두 거절한다. 터미널 키를 붙이는 기본 세션과도 분리된다.
+const browserPartition='persist:browser';
+const webPage=target=>['http:','https:'].includes(URL.parse(target)?.protocol);
+app.on('web-contents-created',(event,contents)=>{
+  contents.on('will-attach-webview',(attach,prefs,params)=>{
+    if(contents!==window?.webContents||!webPage(params.src||'about:blank')&&params.src)return attach.preventDefault();
+    delete prefs.preload;
+    Object.assign(prefs,{nodeIntegration:false,nodeIntegrationInSubFrames:false,contextIsolation:true,sandbox:true,webSecurity:true,allowRunningInsecureContent:false});
+    params.partition=browserPartition;
+  });
+  if(contents.getType()!=='webview')return;
+  // 새 창 열기는 같은 브라우저 화면에서 연다.
+  contents.setWindowOpenHandler(({url:target})=>{ if(webPage(target))void contents.loadURL(target).catch(()=>{}); return {action:'deny'}; });
+  contents.on('will-navigate',(navigate,target)=>{ if(!webPage(target))navigate.preventDefault(); });
+});
 
 function startSmokeBackend(env) {
   return new Promise((resolve,reject)=>{
@@ -149,6 +166,9 @@ else {
   app.on('activate',()=>{if(address && windows.size===0)window=openWindow(address,'작업실');});
   app.whenReady().then(async()=>{
     if(process.platform==='darwin') app.dock?.setIcon(nativeImage.createFromPath(join(here,'app-icon.png')));
+    const browserSession=session.fromPartition(browserPartition);
+    browserSession.setPermissionRequestHandler((contents,permission,done)=>done(false));
+    browserSession.setPermissionCheckHandler(()=>false);
     if(!smoke)void startTools().catch(()=>{});
     address=await startBackend();
     session.defaultSession.webRequest.onBeforeSendHeaders({urls:[address+'api/terminals*']},(details,callback)=>{
