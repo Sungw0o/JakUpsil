@@ -801,6 +801,29 @@ test('AI 팀은 계획을 사람이 확인한 뒤에 단계를 열고, 파일이
   assert.match(byName('정리').request,/앞 단계 보고[\s\S]*샘플 고치기[\s\S]*변경 완료/);
   assert.match(byName('취합·점검').request,/둘러보기/);
 });
+test('AI 팀은 취합이 끝나도 프로젝트 테스트가 깨지면 완료로 보지 않고, 이어 갈 때 테스트 출력을 넘긴다', async t => {
+  const plan='계획\n```json\n'+JSON.stringify({steps:[{id:'read',name:'둘러보기',request:'읽고 보고하세요',files:[]}]})+'\n```';
+  const synth=pipelineTemplates.agentic.more({stages:[{stage:'plan',status:'passed',result:plan}]}).at(-1);
+  const pipelines={team:{name:'팀',summary:'취합만',stages:[{...synth,after:[],worker:'codex'}]}};
+  const f=await fixture(t,'success',{pipelines,difficulty:async()=>({kind:'docs',tier:'light',reason:'테스트'})});
+  const run=async()=>(await f.api('pipelines',{template:'team',project:f.project})).data.id;
+  const settled=async id=>{for(let i=0;i<500;i++){const p=(await f.api('tasks')).data.find(task=>task.id===id);if(p.status!=='running')return p;await delay(20);}throw Error('끝나지 않음');};
+  let parent=await settled(await run());
+  assert.equal(parent.status,'completed',parent.error);
+  assert.match(parent.pipeline.stages[0].note,/테스트는 확인하지 않음/,'저장된 테스트가 없으면 확인하지 않았다고 알린다');
+
+  assert.equal((await f.api('verification',{project:f.project,check:'node',health:''},{},'PUT')).status,200);
+  const file=join(f.project,'sum.test.mjs');
+  writeFileSync(file,"import test from 'node:test';import assert from 'node:assert';test('합계',()=>assert.equal(1+1,3,'합계가 어긋남'));");
+  const id=await run();parent=await settled(id);
+  assert.equal(parent.status,'failed');assert.match(parent.error,/취합·점검: 검증이 실패/);
+
+  writeFileSync(file,"import test from 'node:test';import assert from 'node:assert';test('합계',()=>assert.equal(1+1,2));");
+  assert.equal((await f.api(`tasks/${id}/enqueue`,{resume:true})).status<300,true);
+  parent=await settled(id);
+  assert.equal(parent.status,'completed',parent.error);assert.match(parent.pipeline.stages[0].note,/프로젝트 테스트 통과/);
+  assert.match(readFileSync(join(f.project,'received.txt'),'utf8'),/검증 출력\(끝부분\)[\s\S]*합계가 어긋남/);
+});
 test('새 도구 찍어내기는 확인된 시안으로 뼈대를 찍고, AI 없이 로컬 전용과 테스트를 확인한다', async () => {
   const [spec,,stamp,,final]=pipelineTemplates['new-tool'].stages;
   const project=mkdtempSync(join(tmpdir(),'agent-desk-tool-')),id='abcdef12-0000-4000-8000-000000000000',dir=join(project,'tool-abcdef12');
