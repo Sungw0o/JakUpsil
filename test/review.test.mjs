@@ -22,7 +22,7 @@ async function desk(t, script, options = {}) {
   writeFileSync(worker, `let prompt='';process.stdin.setEncoding('utf8').on('data',d=>prompt+=d);process.stdin.on('end',()=>{const fs=require('node:fs');${script}});`);
   writeFileSync(blocked, 'process.exitCode=1;'); // 자동 배정이 다른 AI를 골라도 실제 CLI를 띄우지 않는다.
   const other = () => [process.execPath, [blocked]];
-  const server = createDesk({ dataDir, codexHome: join(root, 'codex'), workerCommand: () => [process.execPath, [worker, '-']], agyCommand: other, clCommand: other, timeoutMs: 10_000, quackUrl: '', limits: { cpu: 101, memory: 101, minFreeGb: 0 }, ...options });
+  const server = createDesk({ dataDir, codexHome: join(root, 'codex'), workerCommand: () => [process.execPath, [worker, '-']], agyCommand: other, clCommand: other, timeoutMs: 10_000, quackUrl: '', qmd: null, limits: { cpu: 101, memory: 101, minFreeGb: 0 }, ...options });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(() => new Promise(done => { server.close(done); server.closeAllConnections(); }));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -111,7 +111,7 @@ test('포트 충돌로 시작하지 못한 서버는 실행 중인 파이프라�
   const { data: { id } } = await f.api('pipelines', { template: 'one', project: f.project });
   await f.until(tasks => tasks.find(task => task.id === id && /확인 완료/.test(task.pipeline.stages[0].note || '')), '확인 대기');
   const path = join(f.dataDir, 'tasks.json'), before = readFileSync(path, 'utf8');
-  const second = createDesk({ dataDir: f.dataDir, quackUrl: '', pipelines }); second.listen(Number(new URL(f.base).port), '127.0.0.1');
+  const second = createDesk({ dataDir: f.dataDir, quackUrl: '', qmd: null, pipelines }); second.listen(Number(new URL(f.base).port), '127.0.0.1');
   assert.equal((await once(second, 'error'))[0].code, 'EADDRINUSE'); await delay(100);
   assert.equal(readFileSync(path, 'utf8'), before);
 });

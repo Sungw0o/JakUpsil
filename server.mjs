@@ -10,7 +10,7 @@ import { diagnose, diagnosticMarkdown, classifyFailure } from './diagnostics.mjs
 import { validateDesign, createDesignFiles } from './design-mcp.mjs';
 import { createTerminals } from './terminals.mjs';
 import { buildId } from './build-id.mjs';
-import { checkSpringHealth, springCheck, springCommand, validHealthPath } from './verification.mjs';
+import { checkSpringHealth, failedFiles, findTests, isCode, springCheck, testCommand, testKey, testLabel, springCommand, validHealthPath } from './verification.mjs';
 import { pipelineTemplates } from './pipelines.mjs';
 import { readProcesses, processTree } from './resources.mjs';
 import { workerAdapters, codexCommand, antigravityCommand, claudeCommand, codexSessionFile, sessionId, tokenCount, skillsIn } from './workers.mjs';
@@ -330,7 +330,7 @@ export function handoff(task) {
     const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map(m => m[0].length + 1)));
     return `${fence}text\n${text}\n${fence}`;
   };
-  const check = task.check === 'diff' ? 'git diff --check (변경 형식만 확인, 기능 검증 아님)' : task.check === 'node' ? 'node --test' : task.check === springCheck ? `Spring 테스트${task.health ? ` 및 헬스체크 ${task.health}` : ''}` : task.check === 'first_run' ? 'FIRST_RUN.md 제목·설명 확인' : '검증 생략';
+  const check = task.check === 'diff' ? 'git diff --check (변경 형식만 확인, 기능 검증 아님)' : task.check === 'node' ? 'node --test' : task.check === 'tests' ? `바뀐 폴더의 테스트${task.runs.at(-1)?.testNote ? ` (${task.runs.at(-1).testNote})` : ''}` : task.check === springCheck ? `Spring 테스트${task.health ? ` 및 헬스체크 ${task.health}` : ''}` : task.check === 'first_run' ? 'FIRST_RUN.md 제목·설명 확인' : '검증 생략';
   return [
     '# 작업실 인수인계',
     `작업 ID: ${task.id}\n갱신 시각: ${task.updatedAt}\n워커: ${workerNames[task.worker || 'codex']}\n상태: ${task.status}\n검증 결과: ${task.checkResult}\n검증 방법: ${check}`,
@@ -398,6 +398,12 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   mkdirSync(attachmentsDir, { recursive: true });
   const profilesFile = join(dataDir, 'verification.json');
   const profiles = new Map(existsSync(profilesFile) ? Object.entries(JSON.parse(readFileSync(profilesFile, 'utf8'))) : []);
+  const saveProfile = (project, profile) => {
+    const saved = new Map(profiles); if (profile) saved.set(project, profile); else saved.delete(project);
+    writeFileSync(profilesFile + '.tmp', JSON.stringify(Object.fromEntries(saved), null, 2), 'utf8');
+    renameSync(profilesFile + '.tmp', profilesFile);
+    if (profile) profiles.set(project, profile); else profiles.delete(project);
+  };
   // 손상된 저장 파일은 덮어쓰지 않고 시작을 중단한다.
   const tasks = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : [];
   if (!Array.isArray(tasks)) throw Error('작업 저장 파일 형식이 올바르지 않습니다.');
@@ -585,7 +591,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   const applyTier = async (task, tier) => {
     const groups = task.worker === 'claude' ? claudeModels : withoutBlocked((await modelCatalog().catch(() => ({})))[task.worker], settings().blockedModels);
     const preferred = pickModel(task.worker, groups, tier);
-    const result = preferred && task.check === 'node' && !task.fast
+    const result = preferred && ['node', 'tests'].includes(task.check) && !task.fast
       ? chooseVerifiedModel(task, tier, preferred, groups, history()) : null;
     const choice = result?.choice || preferred;
     task.auto.modelBasis = result?.reason || '';
@@ -823,7 +829,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       active.lingered = true; log(task, '\n워커가 결과를 낸 뒤 30초가 지나도 끝나지 않아 프로세스를 정리했습니다.\n'); terminate(active.child);
     }, settleMs);
   };
-  const runProcess = (task, command, args, input, onLine, onErrorOutput, cwd = taskPath(task), overrides = {}) => new Promise(resolveRun => {
+  const runProcess = (task, command, args, input, onLine, onErrorOutput, cwd = taskPath(task), overrides = {}, limitMs = timeoutMs) => new Promise(resolveRun => {
     const active = running.get(task.id);
     clearTimeout(active.settle); active.settle = null; active.lingered = false;
     // A parent node:test run must not stop the project's own test discovery.
@@ -832,7 +838,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     const child = spawn(command, args, { cwd, env, windowsHide: true, shell: false, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
     active.child = child;
     let buffer = '';
-    const timer = setTimeout(() => { active.timedOut = true; terminate(child); }, timeoutMs);
+    const timer = setTimeout(() => { active.timedOut = true; terminate(child); }, limitMs);
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
     child.stdout.on('data', data => {
@@ -852,6 +858,60 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     child.on('exit', code => setTimeout(() => { if (!done) { child.stdout.destroy(); child.stderr.destroy(); log(task, '\n워커가 남긴 프로세스가 출력을 붙잡고 있어 기다리지 않고 끝냈습니다.\n'); finish(code); } }, 2000));
     child.stdin.end(input || '');
   });
+  // 테스트가 실제로 하나라도 돌았는지. 0개여도 node --test의 종료 코드는 0이다.
+  const nodeTestsIn = text => /^# (?:pass|fail) [1-9]\d*\r?$/m.test(text);
+  // 이 작업이 시작된 뒤 바뀐 파일. 다시 맡긴 실행은 앞 실행이 고친 것까지 함께 본다. 알 수 없으면 null이다.
+  const changedSince = (task, after) => {
+    const before = task.runs.find(run => run.before)?.before;
+    const diff = before && after ? spawnSync('git', ['diff', '--name-only', '-z', '--no-renames', '--relative', before, after], { cwd: task.project, encoding: 'utf8', windowsHide: true, maxBuffer: 16 << 20 }) : null;
+    return diff?.status === 0 ? diff.stdout.split('\0').filter(Boolean) : null;
+  };
+  const runTest = async (task, test, files) => {
+    const active = running.get(task.id), [command, args] = testCommand(task.project, test, files);
+    let output = '', pending = '', flushed = Date.now();
+    const flush = () => { if (pending) log(task, pending); pending = ''; flushed = Date.now(); };
+    log(task, `\n검증: ${testLabel(test)}${files ? ` 다시 확인 · 파일 ${files.length}개` : ''}\n`);
+    // 줄마다 저장하면 느리므로 모아서 남긴다. CI=1은 vitest 같은 도구가 끝나지 않고 지켜보는 것을 막는다.
+    const exit = await runProcess(task, command, args, '', line => { output = (output + line + '\n').slice(-(4 << 20)); pending += line + '\n'; if (Date.now() - flushed > 1000) flush(); }, undefined, join(task.project, test.dir), { CI: '1' }, Math.min(timeoutMs, 15 * 60_000));
+    flush();
+    const timedOut = active.timedOut; active.timedOut = false;
+    return { passed: exit === 0 && !timedOut, timedOut, output, ran: !timedOut && (test.kind === 'node' ? nodeTestsIn(output) : !/^(?:#|ℹ) tests 0\s*$/m.test(output)) };
+  };
+  // 폴더에서 찾은 테스트 가운데 바뀐 폴더의 것만 돌린다. 돌릴 것이 없으면 null.
+  // 통과한 적 있는 테스트가 깨지면 실패, 처음 돌린 테스트가 깨지면 원래 그랬는지 알 수 없으므로 AI의 실패로 세지 않는다(unsure).
+  const checkTests = async (task, run) => {
+    const active = running.get(task.id), saved = profiles.get(task.project), known = new Set(saved?.found ? saved.tests : []), broken = { ...(saved?.found ? saved.broken : {}) };
+    run.after = run.before && snapshot(task, `run-${run.number}-after`) || undefined; // 테스트가 남긴 파일이 AI 변경에 섞이기 전에 남긴다.
+    const code = changedSince(task, run.after)?.filter(isCode), day = 24 * 60 * 60_000;
+    const touched = findTests(task.project).filter(test => task.testAll || !code || code.some(file => !test.dir || file.startsWith(test.dir + '/')));
+    // 통과한 적 없이 깨진 테스트는 하루 동안 건너뛴다. 같은 작업을 이어 갈 때는 고쳤는지 봐야 하므로 다시 돌린다.
+    const wanted = touched.filter(test => known.has(testKey(test)) || !task.testAll && (task.runs.length > 1 || !(Date.now() - Date.parse(broken[testKey(test)]) < day)));
+    if (!wanted.length) {
+      run.testNote = `${code && !code.length ? '바뀐 코드가 없어' : touched.length ? '전부터 실패하던 테스트는 건너뛰고' : '바뀐 곳에 돌릴 테스트가 없어'} 형식만 확인`;
+      return null;
+    }
+    const result = { passed: true, ran: false, unsure: false }, notes = [];
+    for (const test of wanted) {
+      const key = testKey(test);
+      let last = await runTest(task, test);
+      if (active.cancelled) return { ...result, passed: false };
+      if (!last.passed && !last.timedOut) {
+        const files = test.kind === 'node' ? failedFiles(last.output) : [];
+        last = await runTest(task, test, files.length ? files : undefined);
+        if (active.cancelled) return { ...result, passed: false };
+        if (last.passed) { run.flaky = true; notes.push(`${testLabel(test)}는 한 번 실패했지만 다시 돌리니 통과`); }
+      } else if (last.passed) notes.push(last.ran ? `${testLabel(test)} 통과` : `${testLabel(test)}는 실행된 테스트가 없음`);
+      result.ran ||= last.ran;
+      if (last.passed) { if (last.ran) { known.add(key); delete broken[key]; } continue; }
+      notes.push(`${testLabel(test)} ${last.timedOut ? '시간 초과' : '실패'}`);
+      if (known.has(key)) { result.passed = false; result.unsure = false; break; }
+      broken[key] = now(); result.passed = false; result.unsure = true; // 하루 뒤에 다시 돌려 본다.
+    }
+    if (!profiles.has(task.project) || profiles.get(task.project).found) saveProfile(task.project, { found: true, check: 'tests', health: '', tests: [...known], broken });
+    run.testNote = notes.join(', ');
+    log(task, `\n${run.testNote}\n`);
+    return result;
+  };
   const execute = async (task, resume, fresh = false) => {
     if (judging.has(task.id)) await judging.get(task.id);
     const active = running.get(task.id);
@@ -998,11 +1058,13 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       else {
         task.status = 'verifying'; touch(task);
         const cwd = taskPath(task);
-        const [checkCommand, checkArgs] = task.check === springCheck ? springCommand(cwd) : checks[task.check];
+        const tests = task.check === 'tests' ? await checkTests(task, run) : null;
+        const [checkCommand, checkArgs] = task.check === springCheck ? springCommand(cwd) : checks[task.check === 'tests' ? 'diff' : task.check];
         const checkHeader = `\n검증: ${checkCommand} ${checkArgs.join(' ')}\n`;
-        log(task, checkHeader);
-        run.checkExit = await runProcess(task, checkCommand, checkArgs);
-        const nodeTestsRan = task.check === 'node' && /^# (?:pass|fail) [1-9]\d*\r?$/m.test(task.logs.slice(task.logs.lastIndexOf(checkHeader) + 1));
+        if (tests) run.checkExit = tests.passed ? 0 : 1;
+        else { log(task, checkHeader); run.checkExit = active.cancelled ? 1 : await runProcess(task, checkCommand, checkArgs); }
+        const nodeTestsRan = task.check === 'node' && nodeTestsIn(task.logs.slice(task.logs.lastIndexOf(checkHeader) + 1));
+        const testsRan = nodeTestsRan || Boolean(tests?.ran && !tests.unsure && !run.flaky); // 흔들린 테스트로는 AI를 평가하지 않는다.
         if (task.check === springCheck && task.health && run.checkExit === 0 && !active.cancelled && !active.timedOut) {
           const [command, args] = springCommand(cwd, true);
           log(task, `\nSpring 서버 임시 기동 · 127.0.0.1 · ${task.health}\n`);
@@ -1012,13 +1074,14 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           }) ? 'passed' : 'failed';
           if (run.healthResult === 'failed') run.checkExit = 1;
         }
-        if (task.check === 'node' && !nodeTestsRan) run.noTests = true; // 테스트가 0개여도 종료 코드는 0이다.
+        if (task.check === 'node' && !nodeTestsRan || tests && !tests.ran && tests.passed) run.noTests = true; // 테스트가 0개여도 종료 코드는 0이다.
         task.checkResult = run.checkExit === 0 ? 'passed' : 'failed';
         task.status = active.cancelled ? 'stopped' : run.checkExit === 0 && !active.timedOut ? 'completed' : 'failed';
-        if (task.status === 'failed') task.error = run.healthResult === 'failed' ? 'Spring 기동 또는 헬스체크에 실패했습니다.' : '검증이 실패했거나 제한 시간을 초과했습니다.';
-        if (run.number === 1 && !active.cancelled && !active.timedOut && (nodeTestsRan || task.check === springCheck || task.check === 'first_run')) run.verifiedOutcome = true;
-        if (run.number === 1 && run.model && run.tier && run.check === 'node' && !task.fast &&
-            !active.cancelled && !active.timedOut && nodeTestsRan) {
+        if (tests?.unsure && task.status === 'failed') { task.status = 'review'; task.error = '이 폴더에서 처음 돌려 본 테스트가 실패했습니다. 이번 변경 때문인지 원래 깨져 있었는지 알 수 없으니 로그를 확인하세요.'; }
+        else if (task.status === 'failed') task.error = run.healthResult === 'failed' ? 'Spring 기동 또는 헬스체크에 실패했습니다.' : '검증이 실패했거나 제한 시간을 초과했습니다.';
+        if (run.number === 1 && !active.cancelled && !active.timedOut && (testsRan || task.check === springCheck || task.check === 'first_run')) run.verifiedOutcome = true;
+        if (run.number === 1 && run.model && run.tier && ['node', 'tests'].includes(run.check) && !task.fast &&
+            !active.cancelled && !active.timedOut && testsRan) {
           run.modelOutcome = run.checkExit === 0 ? 'pass' : 'fail';
         }
       }
@@ -1039,7 +1102,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         } catch { console.warn('브라우저 MCP 임시 파일을 정리하지 못했습니다.'); }
       }
       if (!task.design && (!task.isolate || task.worktree)) changes(task);
-      if (run.before && (run.after = snapshot(task, `run-${run.number}-after`) || undefined))
+      if (run.before && (run.after ||= snapshot(task, `run-${run.number}-after`) || undefined))
         run.changed = spawnSync('git', ['diff', '--quiet', run.before, run.after, '--', '.'], { cwd: task.project, windowsHide: true }).status === 1;
       run.finishedAt = now();
       run.report = task.report;
@@ -1098,6 +1161,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     // 형식만 보는 diff는 여러 AI의 결과가 맞는지 알려 주지 않으므로, 프로젝트에 저장된 테스트가 있을 때만 켠다.
     const profile = def.projectCheck && profiles.get(parent.project);
     if (profile && ['node', springCheck].includes(profile.check)) { task.check = profile.check; if (profile.health) task.health = profile.health; }
+    // 자동으로 찾은 테스트는 통과한 적 있는 것만, 단계마다 바뀐 것을 합쳐 봐야 하므로 전부 돌린다.
+    else if (profile?.found && profile.tests.length) Object.assign(task, { check: 'tests', testAll: true });
     tasks.unshift(task);
     if (def.design) Object.assign(task, { design: def.design(ctx), project: root, worker: def.worker || 'codex' });
     else if (def.worker) task.worker = def.worker;
@@ -1318,18 +1383,15 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       }
       if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true, service: 'agent-desk', buildId, worker: 'Codex CLI', workers: workerNames, busy: running.size>0, defaultProject, archiveDays, purgeDays });
       if (url.pathname === '/api/verification') {
-        if (req.method === 'GET') return json(res, 200, profiles.get(projectPath(url.searchParams.get('project'))) || { check: 'diff', health: '' });
+        if (req.method === 'GET') return json(res, 200, profiles.get(projectPath(url.searchParams.get('project'))) || { check: 'tests', health: '', found: true, tests: [], broken: {} });
         if (req.method === 'PUT') {
           const data = await body(req);
           const project = projectPath(data.project);
           const health = data.health ?? '';
-          if (!['diff','node',springCheck,''].includes(data.check) || health !== '' && (data.check !== springCheck || !validHealthPath(health))) throw fail(400, '프로젝트 검증 방식과 헬스 경로를 확인하세요.');
+          if (!['diff','node','tests',springCheck,''].includes(data.check) || health !== '' && (data.check !== springCheck || !validHealthPath(health))) throw fail(400, '프로젝트 검증 방식과 헬스 경로를 확인하세요.');
           if (data.check === springCheck) try { springCommand(project); } catch (error) { throw fail(400, error.message); }
           const profile = { check: data.check, health };
-          const saved = new Map(profiles).set(project, profile);
-          writeFileSync(profilesFile + '.tmp', JSON.stringify(Object.fromEntries(saved), null, 2), 'utf8');
-          renameSync(profilesFile + '.tmp', profilesFile);
-          profiles.set(project, profile);
+          saveProfile(project, data.check === 'tests' ? null : profile); // 자동으로 되돌리면 처음부터 다시 찾는다.
           return json(res, 200, profile);
         }
       }
@@ -1464,7 +1526,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         const wireframe = typeof data.wireframe === 'string' ? data.wireframe.trim() : '';
         if (data.wireframe !== undefined && (typeof data.wireframe !== 'string' || data.wireframe.length > 800 || !design)) throw fail(400, '와이어프레임은 디자인 작업에서 800자까지 쓸 수 있습니다.');
         const project = design ? root : projectPath(data.project);
-        const profile = data.check === 'project' ? profiles.get(project) || {check:'diff'} : {check:data.check || ''};
+        // 정하지 않은 폴더는 끝난 뒤 바뀐 폴더의 테스트를 찾아 돌린다. 복사본에는 node_modules처럼 커밋하지 않은 파일이 없어 형식만 본다.
+        const saved = profiles.get(project), profile = data.check !== 'project' ? { check: data.check || '' } : saved && !saved.found ? saved : { check: data.isolate === true ? 'diff' : 'tests' };
         const task = { id: randomUUID(), title: data.title.trim(), request: data.request.trim(), criteria: data.criteria.trim(), project, notionUrl: notionUrl(data.notionUrl), worker, ...profile, ...(attachments.length ? {attachments} : {}), ...(design ? {design} : {}), ...(wireframe ? {wireframe} : {}), ...(data.fast ? {fast:true} : {}), status: 'queued', createdAt: now(), updatedAt: now(), logs: '', report: '', context: '', error: '', files: [], runs: [], checkResult: 'not_run' };
         if (data.auto !== undefined && (data.auto !== true || data.model !== undefined || data.effort !== undefined || design)) throw fail(400, '자동 모델 선택은 모델을 지정하지 않은 일반 작업에서만 쓸 수 있습니다.');
         if(data.model!==undefined || data.effort!==undefined){
