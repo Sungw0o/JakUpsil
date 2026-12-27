@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { applyUpdate, findUpdate } from './update.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = existsSync(join(here,'server.mjs')) ? here : dirname(here);
@@ -91,13 +92,34 @@ async function startBackend() {
   const env={...process.env,PATH:path,AGENT_DESK_PORT:'8769',AGENT_DESK_DATA_DIR:dataDir,AGENT_DESK_DESKTOP:'1',AGENT_DESK_TERMINAL:'1'};
   if(smoke)return startSmokeBackend(env);
   const url='http://127.0.0.1:8769/';
-  const { buildId } = await import(new URL('./build-id.mjs', pathToFileURL(join(root, 'server.mjs'))));
   const probe=async()=>{
     let response;
     try{response=await fetch(url+'api/health',{signal:AbortSignal.timeout(600),redirect:'error'});}
     catch{return null;}
     try{return await response.json();}catch{return {};}
   };
+  // 진행 중인 작업이나 터미널이 있으면 서버가 거절한다. 그때는 false.
+  const stopServer=async next=>{
+    const stopped=await fetch(url+'api/desktop/restart',{
+      method:'POST', headers:{'x-workbench-terminal':terminalKey,'content-type':'application/json'},
+      body:JSON.stringify({buildId:next}),signal:AbortSignal.timeout(2000),redirect:'error',
+    });
+    if(!stopped.ok)return false;
+    for(let attempt=0;attempt<20 && await probe();attempt++)await delay(150);
+    if(await probe())throw Error('이전 작업실 서버 종료를 확인할 수 없습니다.');
+    return true;
+  };
+  // 저장소의 origin/master에 새로 합쳐진 것이 있으면 앱을 바꾸고 다시 연다. 바꾸지 못해도 지금 버전으로 연다.
+  const update=app.isPackaged?findUpdate(here):'';
+  if(update)try{
+    const old=await probe();
+    if(!old || old.service==='agent-desk' && old.buildId && await stopServer(update.slice(0,16))){
+      await applyUpdate(here,update);
+      app.relaunch(); app.exit(0);
+      return new Promise(()=>{});
+    }
+  }catch(error){console.error('작업실을 갱신하지 못했습니다.',error.message);}
+  const { buildId } = await import(new URL('./build-id.mjs', pathToFileURL(join(root, 'server.mjs'))));
   const existing=await probe();
   if(existing?.buildId===buildId){
     const terminal=await fetch(url+'api/terminals',{headers:{'x-workbench-terminal':terminalKey},signal:AbortSignal.timeout(1000),redirect:'error'});
@@ -105,13 +127,7 @@ async function startBackend() {
     throw Error('기존 서버의 작업실 데이터 폴더가 다릅니다. 기존 서버를 종료한 뒤 다시 여세요.');
   }
   if(existing?.service==='agent-desk' && existing.buildId){
-    const stopped=await fetch(url+'api/desktop/restart',{
-      method:'POST', headers:{'x-workbench-terminal':terminalKey,'content-type':'application/json'},
-      body:JSON.stringify({buildId}),signal:AbortSignal.timeout(2000),redirect:'error',
-    });
-    if(!stopped.ok)throw Error('기존 작업실의 실행·대기 작업과 터미널을 정리한 뒤 다시 여세요.');
-    for(let attempt=0;attempt<20 && await probe();attempt++)await delay(150);
-    if(await probe())throw Error('이전 작업실 서버 종료를 확인할 수 없습니다.');
+    if(!await stopServer(buildId))throw Error('기존 작업실의 실행·대기 작업과 터미널을 정리한 뒤 다시 여세요.');
   }else if(existing)throw Error('8769 포트를 쓰는 이전 작업실 또는 다른 서버를 종료한 뒤 다시 여세요.');
   let startupError;
   const log=openSync(join(dataDir,'server.log'),'a');  // 서버가 죽으면 이유가 여기에 남는다

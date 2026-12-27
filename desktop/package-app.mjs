@@ -1,7 +1,9 @@
 import { packager } from '@electron/packager';
+import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { copyAppFiles } from './app-files.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url));
 const root=dirname(here);
@@ -12,13 +14,12 @@ const [platform=process.platform,arch=process.arch]=process.argv.slice(2).filter
 if (!['win32','darwin'].includes(platform)||!['x64','arm64'].includes(arch)) throw Error('Use win32|darwin and x64|arm64');
 const source=join(output,`source-${platform}-${arch}`);
 mkdirSync(source,{recursive:true});
-for(const file of ['server.mjs','workers.mjs','resources.mjs','build-id.mjs','verification.mjs','terminals.mjs','terminal-ui.js','diagnostics.mjs','design-mcp.mjs','orchestrator.mjs','ontology.mjs','pipelines.mjs','index.html','kit.html','favicon.svg','icon-design.svg','icon-quack.svg','icon-beanstack.svg','icon-resume.svg','mascot.png','worker-claude.png','worker-codex.png','worker-antigravity.png'])cpSync(join(root,file),join(source,file));
-cpSync(join(root,'fonts'),join(source,'fonts'),{recursive:true});
-cpSync(join(root,'tool-skeleton'),join(source,'tool-skeleton'),{recursive:true});
+copyAppFiles(root,source);
 cpSync(join(root,'node_modules'),join(source,'node_modules'),{recursive:true});
-for(const file of ['main.mjs','app-icon.png','icon-quack.png','icon-resume.png','icon-beanstack.png'])cpSync(join(here,file),join(source,file));
+// 앱이 스스로 갱신할 때 어디까지 들어 있는지 안다.
+const commit=execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8',windowsHide:true}).trim();
 const manifest=JSON.parse(readFileSync(join(here,'package.json'),'utf8'));
-writeFileSync(join(source,'package.json'),JSON.stringify({name:manifest.name,productName:'작업실',version:manifest.version,type:'module',main:'main.mjs'}));
+writeFileSync(join(source,'package.json'),JSON.stringify({name:manifest.name,productName:'작업실',version:manifest.version,type:'module',main:'main.mjs',commit}));
 if(sync){
   const app=join(output,`Workbench-${platform}-${arch}`,'resources','app');
   if(!existsSync(app))throw Error(`${app}이 없습니다. 먼저 npm run package로 앱을 만드세요.`);
