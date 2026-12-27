@@ -691,6 +691,24 @@ test('보관 기간이 지난 작업은 첨부·스냅샷까지 지우고 자동
   const learned=JSON.parse(readFileSync(join(f.dataDir,'learned.json'),'utf8'));
   assert.deepEqual(learned,[{id:old.id,project:old.project,runs:[{kind:'docs',worker:'codex',outcome:'pass'}]}]);
 });
+test('단계를 확인하는 사이 파이프라인을 멈추면 다음 단계를 열지 않는다', async t => {
+  let release, entered;
+  const held=new Promise(done=>{release=done;}), reached=new Promise(done=>{entered=done;});
+  const pipelines={hold:{name:'멈춤',summary:'확인 → 작업',base:'http://127.0.0.1',stages:[
+    {id:'gate',name:'확인',verify:async()=>{entered();await held;return '';}},
+    {id:'work',name:'작업',after:['gate'],request:()=>'작업',measure:()=>0,check:()=>''},
+  ]}};
+  const f=await fixture(t,'success',{pipelines,difficulty:async()=>({kind:'docs',tier:'light',reason:'테스트'})});
+  const starting=f.api('pipelines',{template:'hold',project:f.project});
+  await reached;
+  const {id}=(await f.api('tasks')).data.find(task=>task.pipeline);
+  assert.equal((await f.api(`tasks/${id}/stop`,{})).status,202);
+  release(); await starting;
+  const after=(await f.api('tasks')).data;
+  assert.equal(after.find(task=>task.id===id).status,'stopped');
+  assert.equal(after.filter(task=>task.parent===id).length,0,'멈춘 뒤에는 단계 작업을 만들지 않는다');
+});
+
 test('파이프라인은 단계 결과를 재서 통과해야 다음 단계를 열고, 병렬 단계는 같은 폴더에서 함께 돌린 뒤 모아서 확인한다', async t => {
   let n=0,grow=true;
   const app=(await import('node:http')).createServer((req,res)=>{if(grow)n++;res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({n}))}).listen(0,'127.0.0.1');

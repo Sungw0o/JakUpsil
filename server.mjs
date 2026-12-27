@@ -399,9 +399,9 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   const profiles = new Map(existsSync(profilesFile) ? Object.entries(JSON.parse(readFileSync(profilesFile, 'utf8'))) : []);
   // 손상된 저장 파일은 덮어쓰지 않고 시작을 중단한다.
   const tasks = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : [];
+  if (!Array.isArray(tasks)) throw Error('작업 저장 파일 형식이 올바르지 않습니다.');
   // 보관 날짜를 기록하기 전에 보관된 작업은 처음 켠 때를 보관 날짜로 본다. 영구 삭제 기간을 줄여도 켜자마자 지우지 않고 그 기간만큼 되살릴 틈을 둔다.
   for (const task of tasks) if (task.archived && !task.archivedAt) task.archivedAt = new Date().toISOString();
-  if (!Array.isArray(tasks)) throw Error('작업 저장 파일 형식이 올바르지 않습니다.');
   // 영구 삭제한 작업은 자동 배정이 배운 실행 결과만 남긴다.
   const learnedFile = join(dataDir, 'learned.json');
   const learned = existsSync(learnedFile) ? JSON.parse(readFileSync(learnedFile, 'utf8')) : [];
@@ -1065,6 +1065,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     const p = parent.pipeline, template = pipelines[p.template], api = pipelineApi(template.base);
     // 에이전트형은 앞 단계(계획) 결과로 단계가 늘어난다. 통과를 확인한 뒤 다시 계산한다.
     const stagesOf = () => [...template.stages, ...(template.more?.(p) || [])];
+    // 결과를 재거나 확인을 기다리는 사이 사용자가 멈출 수 있다. 기다린 뒤에는 멈췄는지 다시 보고 상태를 바꾸지 않는다.
+    const halted = () => parent.status !== 'running';
     let opened = false, stages = stagesOf();
     const ctxOf = extra => ({ brief: p.brief || '', project: parent.project, id: parent.id,
       items: Object.fromEntries(stages.map(stage => [stage.id, p.stages.filter(inst => inst.stage === stage.id && inst.item).map(inst => inst.item)])),
@@ -1078,10 +1080,11 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         if (inst.checkedRun !== child.runs.length) {
           try {
             inst.after = await def.measure(api, inst.item, ctxOf({ report: child.report }));
+            if (halted()) return;
             const reason = def.check(inst.before, inst.after);
             if (reason) { Object.assign(inst, { status: 'failed', note: reason }); continue; }
             Object.assign(inst, { checkedRun: child.runs.length, note: def.passNote?.(inst.before, inst.after) || `확인 통과 (${inst.before} → ${inst.after})` });
-          } catch (error) { Object.assign(inst, { status: 'failed', note: `결과를 확인하지 못했습니다: ${error.message}` }); continue; }
+          } catch (error) { if (halted()) return; Object.assign(inst, { status: 'failed', note: `결과를 확인하지 못했습니다: ${error.message}` }); continue; }
         }
         // 사람 확인 단계: 결과를 보고 그 작업에서 '확인 완료'(보관)를 누를 때까지 기다린다. 마음에 안 들면 그 작업을 다시 실행한다.
         if (def.approve && !child.archived) { inst.note = `${def.passNote?.(inst.before, inst.after) || '확인 통과'}. 결과를 확인하고 그 작업에서 '확인 완료'를 누르면 다음 단계로 넘어갑니다.`; continue; }
@@ -1096,15 +1099,17 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         if (!(def.after || []).every(before => p.stages.some(stage => stage.stage === before) && p.stages.filter(stage => stage.stage === before).every(stage => stage.status === 'passed'))) continue;
         const ctx = ctxOf();
         try {
-          if (def.verify) { const reason = await def.verify(api, ctx); p.stages.push({ id: def.id, stage: def.id, name: def.name, status: reason ? 'failed' : 'passed', note: reason || '확인 통과' }); continue; }
+          if (def.verify) { const reason = await def.verify(api, ctx); if (halted()) return; p.stages.push({ id: def.id, stage: def.id, name: def.name, status: reason ? 'failed' : 'passed', note: reason || '확인 통과' }); continue; }
           const items = def.each ? await def.each(api, ctx) : [null];
+          if (halted()) return;
           if (!items.length) { p.stages.push({ id: def.id, stage: def.id, name: def.name, status: 'failed', note: '이 단계에 맡길 대상이 없습니다.' }); continue; }
           for (const [index, item] of items.entries()) {
             const inst = { id: items.length > 1 ? `${def.id}-${index + 1}` : def.id, stage: def.id, name: item?.label ? `${def.name} · ${item.label}` : def.name, item, status: 'running', before: await def.measure(api, item, ctx) };
+            if (halted()) return;
             inst.taskId = stageTask(parent, def, inst, ctx).id;
             p.stages.push(inst); opened = true;
           }
-        } catch (error) { p.stages.push({ id: def.id, stage: def.id, name: def.name, status: 'failed', note: `단계를 열지 못했습니다: ${error.message}` }); }
+        } catch (error) { if (halted()) return; p.stages.push({ id: def.id, stage: def.id, name: def.name, status: 'failed', note: `단계를 열지 못했습니다: ${error.message}` }); }
       }
       if (!p.stages.some(stage => stage.status === 'running')) {
         const bad = p.stages.find(stage => ['failed', 'stopped'].includes(stage.status));
