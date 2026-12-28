@@ -1,7 +1,7 @@
 import { packager } from '@electron/packager';
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { copyAppFiles } from './app-files.mjs';
 
@@ -25,7 +25,9 @@ if(sync){
   if(!existsSync(app))throw Error(`${app}이 없습니다. 먼저 npm run package로 앱을 만드세요.`);
   // 내용이 같은 파일은 건너뛴다. 실행 중인 서버가 잡고 있는 node-pty 바이너리를 덮어쓰다 막히지 않게 한다.
   const changed=(src,dest)=>{const a=statSync(src);if(a.isDirectory()||!existsSync(dest))return true;return a.size!==statSync(dest).size||!readFileSync(src).equals(readFileSync(dest))};
-  cpSync(source,app,{recursive:true,filter:changed});
+  // package.json에 적힌 커밋은 마지막에 넣는다. 중간에 막히면 새 버전으로 보이지 않고, 다시 실행하면 이어서 끝난다. Windows의 cpSync는 src 앞에 \\?\를 붙이므로 끝부분으로 비교한다.
+  cpSync(source,app,{recursive:true,filter:(src,dest)=>!src.endsWith(join(basename(source),'package.json'))&&changed(src,dest)});
+  cpSync(join(source,'package.json'),join(app,'package.json'));
   console.log(`동기화: ${app}\n작업실을 다시 열면 빌드가 바뀐 서버로 재시작합니다.`);
   process.exit(0);
 }

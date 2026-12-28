@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -30,14 +30,23 @@ export function findUpdate(app, repo = repoOf(app)) {
 }
 
 export async function applyUpdate(app, commit, repo = repoOf(app)) {
-  const temp = mkdtempSync(join(tmpdir(), 'workbench-update-'));
+  const temp = mkdtempSync(join(tmpdir(), 'workbench-update-')), staged = join(temp, 'staged'), old = join(temp, 'old');
   try {
-    const tree = join(temp, 'tree'); mkdirSync(tree);
+    const tree = join(temp, 'tree'); for (const dir of [tree, staged, old]) mkdirSync(dir);
     git(repo, 'archive', '--format=tar', '-o', join(temp, 'tree.tar'), commit);
     // Git Bash의 tar는 C: 경로를 원격 주소로 읽으므로 폴더 안에서 상대 경로로 푼다.
     execFileSync('tar', ['-xf', '../tree.tar'], { cwd: tree, windowsHide: true, timeout: 60_000, stdio: 'ignore' });
     const { copyAppFiles } = await import(pathToFileURL(join(tree, 'desktop', 'app-files.mjs')));
-    copyAppFiles(tree, app);
-    writeFileSync(join(app, 'package.json'), JSON.stringify({ ...manifest(app), commit })); // 끝까지 복사한 뒤에만 적어, 중간에 막히면 다음에 다시 한다.
+    copyAppFiles(tree, staged);
+    const names = [...readdirSync(staged), 'package.json']; // 커밋은 마지막에 적는다.
+    writeFileSync(join(staged, 'package.json'), JSON.stringify({ ...manifest(app), commit }));
+    const copy = (from, to, name) => cpSync(join(from, name), join(to, name), { recursive: true });
+    for (const name of names) if (existsSync(join(app, name))) copy(app, old, name);
+    // ponytail: 복사 중에 전원이 꺼지면 되돌리지 못한다. 다음에 열 때 다시 갱신하고, 그것도 안 되면 다시 패키징한다.
+    try { for (const name of names) copy(staged, app, name); }
+    catch (error) {
+      for (const name of readdirSync(old)) try { copy(old, app, name); } catch { /* 막힌 파일은 바뀌지 않았다. */ }
+      throw error;
+    }
   } finally { rmSync(temp, { recursive: true, force: true }); }
 }
