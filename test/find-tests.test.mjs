@@ -13,7 +13,7 @@ import { findTests, testKey } from '../verification.mjs';
 // 폴더마다 count-<폴더>.log에 돈 횟수를 남긴다. 테스트는 워커가 쓰는 파일을 보고 통과·실패를 정한다.
 const suite = (name, body = '') => `require('node:test')('${name}',()=>{const fs=require('node:fs'),path=require('node:path'),root=${JSON.stringify('ROOT')};fs.appendFileSync(path.join(root,'count-${name}.log'),'x');const runs=fs.readFileSync(path.join(root,'count-${name}.log'),'utf8').length;${body}});`;
 // 워커는 요청에 적힌 파일(쓰기:<경로>)만 쓴다.
-async function desk(t, { suites = { '': suite('root') }, kind = 'fix' } = {}) {
+async function desk(t, { suites = { '': suite('root') }, kind = 'fix', fullAccess = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'agent-desk-find-')), project = join(root, 'project');
   for (const [dir, body] of Object.entries(suites)) {
     mkdirSync(join(project, dir, 'test'), { recursive: true });
@@ -33,6 +33,7 @@ async function desk(t, { suites = { '': suite('root') }, kind = 'fix' } = {}) {
     const res = await fetch(`http://127.0.0.1:${server.address().port}/api/${path}`, { method, headers: { 'content-type': 'application/json' }, body: data === undefined ? undefined : JSON.stringify(data) });
     return { status: res.status, data: await res.json() };
   };
+  assert.equal((await api('orchestrator', { fullAccess }, 'PATCH')).status, 200);
   const find = async (id, ok) => { for (let i = 0; i < 600; i++) { const task = (await api('tasks')).data.find(item => item.id === id); if (ok(task)) return task; await delay(25); } throw Error('시간 초과'); };
   const start = async (file, extra = {}) => {
     const made = await api('tasks', { title: '작업', project, request: file ? `쓰기:${file}` : '읽기만', criteria: '바뀜', check: 'project', ...extra });
@@ -80,7 +81,7 @@ test('통과하던 테스트가 깨지면 실패로, 다시 돌려 통과하면 
   assert.equal((await f.run('a.js')).runs[0].verifiedOutcome, true);
   const flaky = await f.run('b.js');
   assert.equal(flaky.status, 'completed', flaky.logs); assert.equal(flaky.runs[0].flaky, true); assert.equal(flaky.runs[0].verifiedOutcome, undefined, '흔들린 결과로 AI를 평가하지 않는다');
-  assert.match(flaky.logs, /다시 확인 · 파일 1개/); assert.equal(f.count(), 3);
+  assert.equal(f.count(), 3);
   const bad = await f.run('bad.js');
   assert.equal(bad.status, 'failed'); assert.equal(bad.runs[0].verifiedOutcome, true); assert.equal(f.count(), 5);
 });
@@ -91,6 +92,34 @@ test('직접 저장한 방식은 그대로 쓰고, 자동으로 되돌리면 다
   assert.equal((await f.run('a.js')).check, 'diff'); assert.equal(f.count(), 0);
   await f.api('verification', { project: f.project, check: 'tests', health: '' }, 'PUT');
   assert.equal((await f.run('b.js')).check, 'tests'); assert.equal(f.count(), 1);
+});
+
+test('모든 권한 승인이 꺼져 있으면 AI가 고친 테스트를 저절로 실행하지 않고, 폴더에 자동을 직접 저장했을 때만 돌린다', async t => {
+  const f = await desk(t, { fullAccess: false });
+  const first = await f.run('test/a.test.cjs');
+  assert.equal(first.status, 'completed', first.logs); assert.equal(f.count(), 0);
+  assert.match(first.runs[0].testNote, /권한 승인'이 꺼져/); assert.equal(first.runs[0].noTests, true); assert.equal(first.runs[0].verifiedOutcome, undefined);
+  assert.equal((await f.profile()).allowed, false);
+  await f.api('verification', { project: f.project, check: 'tests', health: '' }, 'PUT');
+  assert.equal((await f.profile()).allowed, true);
+  await f.run('a.js'); await f.run('b.js'); assert.equal(f.count(), 2, '한 번 돌린 뒤에도 고른 것을 기억한다');
+});
+
+test('아래 폴더에 테스트가 있어도 루트 코드가 바뀌면 루트 npm 테스트를 돌린다', async t => {
+  const f = await desk(t, { suites: { '': suite('root'), child: suite('child') } });
+  writeFileSync(join(f.project, 'package.json'), JSON.stringify({ scripts: { test: 'node --test test/a.test.cjs' } }));
+  assert.match((await f.run('a.js')).runs[0].testNote, /npm run test/); assert.deepEqual([f.count(), f.count('child')], [1, 0]);
+  await f.run('child/a.js'); assert.deepEqual([f.count(), f.count('child')], [1, 1], '아래 폴더만 바뀌면 루트 스크립트로 두 번 돌리지 않는다');
+});
+
+test('공용 파일에서 만든 테스트가 계속 실패하면 흔들린 테스트로 넘기지 않는다', async t => {
+  const f = await desk(t);
+  assert.equal((await f.run('a.js')).status, 'completed');
+  mkdirSync(join(f.project, 'lib'));
+  writeFileSync(join(f.project, 'lib', 'define.cjs'), "module.exports=()=>require('node:test')('공용',()=>{throw Error('깨짐')});");
+  writeFileSync(join(f.project, 'test', 'b.test.cjs'), "require('../lib/define.cjs')();");
+  const task = await f.run('b.js');
+  assert.equal(task.status, 'failed', task.logs); assert.equal(task.runs[0].flaky, undefined);
 });
 
 test('테스트를 돌리는 중에 멈추면 중단으로 끝난다', async t => {
@@ -109,7 +138,7 @@ test('루트와 바로 아래 폴더에서 돌릴 수 있는 테스트를 찾는
   scripts('', { 'workspace:test': 'node --test scripts/a.test.mjs', build: 'x' }); assert.deepEqual(found(), ['npm|workspace:test']);
   scripts('', { 'a:test': 'x', 'b:test': 'x' }); assert.deepEqual(found(), [], '어느 것인지 모르면 고르지 않는다');
   scripts('', { test: 'npm --prefix web run test' }); scripts('web', { test: 'vitest run' }); scripts('node_modules/x', { test: 'node --test' });
-  assert.deepEqual(found(), ['web|npm|test'], '아래 폴더를 모아 부르는 루트 스크립트는 두 번 돌리지 않는다');
+  assert.deepEqual(found(), ['npm|test', 'web|npm|test']);
   scripts('', { test: 'node --test' }); assert.deepEqual(found(), ['node', 'web|npm|test']);
   mkdirSync(join(root, 'api')); for (const name of ['gradlew', 'gradlew.bat']) writeFileSync(join(root, 'api', name), '');
   writeFileSync(join(root, 'api', 'build.gradle'), "plugins { id 'org.springframework.boot' }");

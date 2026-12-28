@@ -10,7 +10,7 @@ import { diagnose, diagnosticMarkdown, classifyFailure } from './diagnostics.mjs
 import { validateDesign, createDesignFiles } from './design-mcp.mjs';
 import { createTerminals } from './terminals.mjs';
 import { buildId } from './build-id.mjs';
-import { checkSpringHealth, failedFiles, findTests, isCode, springCheck, testCommand, testKey, testLabel, springCommand, validHealthPath } from './verification.mjs';
+import { checkSpringHealth, findTests, isCode, springCheck, testCommand, testKey, testLabel, springCommand, validHealthPath } from './verification.mjs';
 import { pipelineTemplates } from './pipelines.mjs';
 import { readProcesses, processTree } from './resources.mjs';
 import { workerAdapters, codexCommand, antigravityCommand, claudeCommand, codexSessionFile, sessionId, tokenCount, skillsIn } from './workers.mjs';
@@ -866,24 +866,29 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     const diff = before && after ? spawnSync('git', ['diff', '--name-only', '-z', '--no-renames', '--relative', before, after], { cwd: task.project, encoding: 'utf8', windowsHide: true, maxBuffer: 16 << 20 }) : null;
     return diff?.status === 0 ? diff.stdout.split('\0').filter(Boolean) : null;
   };
-  const runTest = async (task, test, files) => {
-    const active = running.get(task.id), [command, args] = testCommand(task.project, test, files);
+  const runTest = async (task, test) => {
+    const active = running.get(task.id), [command, args] = testCommand(task.project, test);
     let output = '', pending = '', flushed = Date.now();
     const flush = () => { if (pending) log(task, pending); pending = ''; flushed = Date.now(); };
-    log(task, `\n검증: ${testLabel(test)}${files ? ` 다시 확인 · 파일 ${files.length}개` : ''}\n`);
+    log(task, `\n검증: ${testLabel(test)}\n`);
     // 줄마다 저장하면 느리므로 모아서 남긴다. CI=1은 vitest 같은 도구가 끝나지 않고 지켜보는 것을 막는다.
     const exit = await runProcess(task, command, args, '', line => { output = (output + line + '\n').slice(-(4 << 20)); pending += line + '\n'; if (Date.now() - flushed > 1000) flush(); }, undefined, join(task.project, test.dir), { CI: '1' }, Math.min(timeoutMs, 15 * 60_000));
     flush();
     const timedOut = active.timedOut; active.timedOut = false;
     return { passed: exit === 0 && !timedOut, timedOut, output, ran: !timedOut && (test.kind === 'node' ? nodeTestsIn(output) : !/^(?:#|ℹ) tests 0\s*$/m.test(output)) };
   };
+  // 권한 승인이 꺼진 AI는 명령을 못 돌리지만 테스트 파일은 고칠 수 있다. 그것을 대신 실행해 제한을 풀어 주지 않도록, 사용자가 허용했을 때만 돌린다.
+  const testsAllowed = project => settings().fullAccess || profiles.get(project)?.chosen === true;
   // 폴더에서 찾은 테스트 가운데 바뀐 폴더의 것만 돌린다. 돌릴 것이 없으면 null.
   // 통과한 적 있는 테스트가 깨지면 실패, 처음 돌린 테스트가 깨지면 원래 그랬는지 알 수 없으므로 AI의 실패로 세지 않는다(unsure).
   const checkTests = async (task, run) => {
     const active = running.get(task.id), saved = profiles.get(task.project), known = new Set(saved?.found ? saved.tests : []), broken = { ...(saved?.found ? saved.broken : {}) };
     run.after = run.before && snapshot(task, `run-${run.number}-after`) || undefined; // 테스트가 남긴 파일이 AI 변경에 섞이기 전에 남긴다.
     const code = changedSince(task, run.after)?.filter(isCode), day = 24 * 60 * 60_000;
-    const touched = findTests(task.project).filter(test => task.testAll || !code || code.some(file => !test.dir || file.startsWith(test.dir + '/')));
+    if (!testsAllowed(task.project)) { run.testNote = "'모든 권한 승인'이 꺼져 있어 테스트는 돌리지 않고 형식만 확인"; return null; }
+    const all = findTests(task.project), within = (file, dir) => file.startsWith(dir + '/');
+    // 루트의 npm 스크립트는 대개 아래 폴더 테스트를 모아 부르므로, 바뀐 곳이 모두 자기 테스트가 있는 아래 폴더면 두 번 돌리지 않는다.
+    const touched = all.filter(test => task.testAll || !code || code.some(file => test.dir ? within(file, test.dir) : test.kind !== 'npm' || !all.some(other => other.dir && within(file, other.dir))));
     // 통과한 적 없이 깨진 테스트는 하루 동안 건너뛴다. 같은 작업을 이어 갈 때는 고쳤는지 봐야 하므로 다시 돌린다.
     const wanted = touched.filter(test => known.has(testKey(test)) || !task.testAll && (task.runs.length > 1 || !(Date.now() - Date.parse(broken[testKey(test)]) < day)));
     if (!wanted.length) {
@@ -896,8 +901,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       let last = await runTest(task, test);
       if (active.cancelled) return { ...result, passed: false };
       if (!last.passed && !last.timedOut) {
-        const files = test.kind === 'node' ? failedFiles(last.output) : [];
-        last = await runTest(task, test, files.length ? files : undefined);
+        log(task, '\n실패해서 한 번 더 확인합니다.\n');
+        last = await runTest(task, test);
         if (active.cancelled) return { ...result, passed: false };
         if (last.passed) { run.flaky = true; notes.push(`${testLabel(test)}는 한 번 실패했지만 다시 돌리니 통과`); }
       } else if (last.passed) notes.push(last.ran ? `${testLabel(test)} 통과` : `${testLabel(test)}는 실행된 테스트가 없음`);
@@ -907,7 +912,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       if (known.has(key)) { result.passed = false; result.unsure = false; break; }
       broken[key] = now(); result.passed = false; result.unsure = true; // 하루 뒤에 다시 돌려 본다.
     }
-    if (!profiles.has(task.project) || profiles.get(task.project).found) saveProfile(task.project, { found: true, check: 'tests', health: '', tests: [...known], broken });
+    if (!profiles.has(task.project) || profiles.get(task.project).found) saveProfile(task.project, { ...profiles.get(task.project), found: true, check: 'tests', health: '', tests: [...known], broken });
     run.testNote = notes.join(', ');
     log(task, `\n${run.testNote}\n`);
     return result;
@@ -1074,7 +1079,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           }) ? 'passed' : 'failed';
           if (run.healthResult === 'failed') run.checkExit = 1;
         }
-        if (task.check === 'node' && !nodeTestsRan || tests && !tests.ran && tests.passed) run.noTests = true; // 테스트가 0개여도 종료 코드는 0이다.
+        if (task.check === 'node' && !nodeTestsRan || task.check === 'tests' && !tests || tests && !tests.ran && tests.passed) run.noTests = true; // 테스트가 0개여도 종료 코드는 0이다.
         task.checkResult = run.checkExit === 0 ? 'passed' : 'failed';
         task.status = active.cancelled ? 'stopped' : run.checkExit === 0 && !active.timedOut ? 'completed' : 'failed';
         if (tests?.unsure && task.status === 'failed') { task.status = 'review'; task.error = '이 폴더에서 처음 돌려 본 테스트가 실패했습니다. 이번 변경 때문인지 원래 깨져 있었는지 알 수 없으니 로그를 확인하세요.'; }
@@ -1383,7 +1388,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       }
       if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true, service: 'agent-desk', buildId, worker: 'Codex CLI', workers: workerNames, busy: running.size>0, defaultProject, archiveDays, purgeDays });
       if (url.pathname === '/api/verification') {
-        if (req.method === 'GET') return json(res, 200, profiles.get(projectPath(url.searchParams.get('project'))) || { check: 'tests', health: '', found: true, tests: [], broken: {} });
+        if (req.method === 'GET') { const project = projectPath(url.searchParams.get('project')); return json(res, 200, { ...(profiles.get(project) || { check: 'tests', health: '', found: true, tests: [], broken: {} }), allowed: testsAllowed(project) }); }
         if (req.method === 'PUT') {
           const data = await body(req);
           const project = projectPath(data.project);
@@ -1391,7 +1396,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           if (!['diff','node','tests',springCheck,''].includes(data.check) || health !== '' && (data.check !== springCheck || !validHealthPath(health))) throw fail(400, '프로젝트 검증 방식과 헬스 경로를 확인하세요.');
           if (data.check === springCheck) try { springCommand(project); } catch (error) { throw fail(400, error.message); }
           const profile = { check: data.check, health };
-          saveProfile(project, data.check === 'tests' ? null : profile); // 자동으로 되돌리면 처음부터 다시 찾는다.
+          saveProfile(project, data.check === 'tests' ? { ...profile, found: true, chosen: true, tests: [], broken: {} } : profile); // 자동으로 되돌리면 처음부터 다시 찾는다. chosen은 사용자가 직접 허용했다는 뜻이다.
           return json(res, 200, profile);
         }
       }
