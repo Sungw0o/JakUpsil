@@ -25,4 +25,10 @@ test('앱은 합쳐진 커밋으로만 갱신하고, 합치지 않은 브랜치�
   installed(git('rev-parse', 'HEAD')); assert.equal(findUpdate(app), '', '아직 합치지 않은 브랜치를 넣은 앱을 되돌리지 않는다');
   installed(second); merged(commit('package-lock.json', '{}')); assert.equal(findUpdate(app), '', '의존성이 바뀌면 다시 패키징해야 한다');
   assert.equal(existsSync(join(app, 'node_modules')), false);
+  // 받아 둔 것이 없어도 앱을 열 때 원격에서 직접 받아 온다.
+  const remote = mkdtempSync(join(tmpdir(), 'agent-desk-origin-'));
+  execFileSync('git', ['init', '--bare', remote], { windowsHide: true, stdio: 'ignore' });
+  git('push', remote, second + ':refs/heads/master'); git('remote', 'add', 'origin', remote);
+  installed(first); merged(first); assert.equal(findUpdate(app), second, 'git pull 없이 새 커밋을 안다');
+  git('remote', 'set-url', 'origin', join(remote, 'gone')); assert.equal(findUpdate(app), second, '원격에 닿지 못하면 받아 둔 것으로 본다');
 });

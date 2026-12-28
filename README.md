@@ -84,7 +84,7 @@ npm --prefix desktop start
 
 데스크톱 앱은 `127.0.0.1:8769`에서 서버를 띄우고, 작업 기록은 사용자 데이터 폴더(Windows는 `%APPDATA%\작업실\tasks`, macOS는 `~/Library/Application Support/작업실/tasks`)에 둔다. 브라우저로만 쓰려면 루트에서 `npm start`를 실행한 뒤 `http://127.0.0.1:8766`을 연다. 이때 기록은 저장소의 `data/`에 쌓인다. 설치 상태와 CLI 로그인은 `npm run doctor`로 점검한다.
 
-데스크톱 앱을 묶으려면 루트에서 `npm --prefix desktop run package -- win32 x64`를 실행한다. macOS는 마지막 인자를 `darwin arm64`(Apple 실리콘) 또는 `darwin x64`로 바꾸고, 앱 묶음의 심볼릭 링크와 실행 권한이 보존되도록 맥에서 직접 묶는다. 결과 위치는 `desktop/dist`다. Windows에서 이 위치의 앱을 열면 `origin/master`에 새로 합쳐진 커밋을 스스로 가져와 다시 연다. 네트워크는 쓰지 않으므로 `git fetch`나 `git pull`로 받아 둔 것까지만 반영하고, 진행 중인 작업이나 터미널이 있으면 다음에 열 때로 미룬다. 의존성이나 Electron 버전이 바뀌었으면 다시 묶어야 한다. 합치기 전의 코드를 앱에서 써 보려면 `npm --prefix desktop run sync`를 실행한다. 서명하지 않은 앱이라 처음 열 때는 Finder에서 우클릭 → 열기를 쓴다. Finder로 연 앱도 로그인 셸의 PATH를 읽어 nvm·Homebrew로 설치한 node와 CLI를 찾는다.
+데스크톱 앱을 묶으려면 루트에서 `npm --prefix desktop run package -- win32 x64`를 실행한다. macOS는 마지막 인자를 `darwin arm64`(Apple 실리콘) 또는 `darwin x64`로 바꾸고, 앱 묶음의 심볼릭 링크와 실행 권한이 보존되도록 맥에서 직접 묶는다. 결과 위치는 `desktop/dist`다. Windows에서 이 위치의 앱을 열면 `origin`의 `master`에 새로 합쳐진 커밋을 스스로 받아 갱신하고 다시 연다. `git pull`은 필요 없고, 작업 폴더의 파일과 브랜치도 바꾸지 않는다. 인터넷이 없으면 받아 둔 것까지만 반영하고, 진행 중인 작업이나 터미널이 있으면 다음에 열 때로 미룬다. 의존성이나 Electron 버전이 바뀌었으면 다시 묶어야 한다. 합치기 전의 코드를 앱에서 써 보려면 `npm --prefix desktop run sync`를 실행한다. 서명하지 않은 앱이라 처음 열 때는 Finder에서 우클릭 → 열기를 쓴다. Finder로 연 앱도 로그인 셸의 PATH를 읽어 nvm·Homebrew로 설치한 node와 CLI를 찾는다.
 
 로컬 꽥(`http://localhost:8765`, `AGENT_DESK_QUACK_URL`로 변경)이 켜져 있으면 일반 작업마다 꽥 이슈를 하나 만들고 작업 상태에 따라 todo → doing → done으로 옮긴다. 이슈의 프로젝트는 작업 폴더 이름이다. 요청에 적은 기존 `QK-번호` 이슈는 원문만 읽어 참고하고 고치지 않는다. 꽥이 꺼져 있으면 작업 로그에 남기고 다음 상태 변화 때 다시 시도한다.
 

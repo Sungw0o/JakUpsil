@@ -10,11 +10,16 @@ const git = (repo, ...args) => execFileSync('git', ['-C', repo, ...args], { enco
 const manifest = app => JSON.parse(readFileSync(join(app, 'package.json'), 'utf8'));
 
 // 새로 합쳐진 커밋을 돌려준다. 없거나 자동으로 바꿀 수 없으면 ''.
-// ponytail: 네트워크는 쓰지 않아 마지막으로 받아 둔 origin/master까지만 안다. 의존성이나 Electron이 바뀌면 다시 패키징해야 한다.
+// ponytail: 의존성이나 Electron이 바뀌면 다시 패키징해야 한다.
 export function findUpdate(app, repo = repoOf(app)) {
   try {
     const installed = manifest(app).commit;
     if (!installed || !existsSync(join(repo, '.git'))) return '';
+    // 인터넷이 없거나 느리면 이미 받아 둔 origin/master로 본다. 앱을 여는 중이라 로그인 창은 띄우지 않는다.
+    try {
+      execFileSync('git', ['-C', repo, 'fetch', '--quiet', '--no-tags', '--no-write-fetch-head', 'origin', '+refs/heads/master:refs/remotes/origin/master'],
+        { windowsHide: true, timeout: 8_000, stdio: 'ignore', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' } });
+    } catch {}
     const latest = git(repo, 'rev-parse', '--verify', 'origin/master^{commit}');
     if (latest === installed) return '';
     git(repo, 'merge-base', '--is-ancestor', installed, latest); // 아직 합치지 않은 브랜치에서 동기화한 앱을 옛 버전으로 되돌리지 않는다.
