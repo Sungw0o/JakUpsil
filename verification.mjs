@@ -1,6 +1,7 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { stripVTControlCharacters } from 'node:util';
 
 export const springCheck = 'spring';
 
@@ -16,6 +17,43 @@ export function springCommand(project, start = false) {
   // NoDefaultCurrentDirectoryInExePath가 켜진 환경에서는 cmd가 현재 폴더를 찾지 않으므로 경로를 붙여 부른다.
   return windows ? [cmd, ['/d', '/c', `.\\${wrapper}`, ...args]] : ['bash', [join(project, wrapper), ...args]];
 }
+
+const skipDirs = /^\.|^(?:node_modules|dist|build|out|output|target|tmp|temp|vendor|coverage|examples?|fixtures?|samples?|sample-.*)$/i;
+// 폴더와 바로 아래 폴더에서 테스트를 찾는다. 찾기만 하고 실행하지 않는다. dir은 루트면 빈 문자열이다.
+// ponytail: 한 단계 아래까지만 보고 Node·npm 스크립트·Spring만 안다. packages/* 같은 모노레포나 pytest가 필요해지면 여기에 더한다.
+export function findTests(project) {
+  const at = dir => {
+    const read = name => { try { return readFileSync(join(project, dir, name), 'utf8'); } catch { return ''; } };
+    // 테스트가 하나도 없는 Spring은 test가 그냥 통과하므로 src/test가 있을 때만 쓴다.
+    if (['build.gradle', 'build.gradle.kts', 'pom.xml'].some(name => read(name).includes('org.springframework.boot')) && existsSync(join(project, dir, 'src', 'test'))) {
+      try { springCommand(join(project, dir)); return { dir, kind: springCheck }; } catch { /* 래퍼가 없다. */ }
+    }
+    let scripts, needs; try { const info = JSON.parse(read('package.json')); scripts = info.scripts || {}; needs = Object.keys({ ...info.dependencies, ...info.devDependencies }).length; } catch { return null; }
+    // 설치하지 않은 폴더의 테스트는 시작도 못 한다. 실패로 보이지 않게 건너뛴다.
+    if (needs && ![dir, ''].some(place => existsSync(join(project, place, 'node_modules')))) return null;
+    // test가 없으면 이름이 test로 끝나는 스크립트가 하나뿐일 때 그것을 쓴다(예: workspace:test).
+    if (scripts.test === 'echo "Error: no test specified" && exit 1') delete scripts.test; // npm init이 넣은 문구다.
+    const named = Object.keys(scripts).filter(name => /^[\w:.-]+[:.-]test$/.test(name)), script = scripts.test ? 'test' : named.length === 1 ? named[0] : '';
+    if (!script || typeof scripts[script] !== 'string') return null;
+    return scripts[script].trim() === 'node --test' ? { dir, kind: 'node' } : { dir, kind: 'npm', script };
+  };
+  let dirs = []; try { dirs = readdirSync(project, { withFileTypes: true }).filter(item => item.isDirectory() && !skipDirs.test(item.name)).map(item => item.name).sort(); } catch { /* 읽을 수 없는 폴더 */ }
+  const below = dirs.map(at).filter(Boolean), top = at('');
+  return top ? [top, ...below] : below;
+}
+export const testKey = test => [test.dir, test.kind, test.script].filter(Boolean).join('|');
+export const testLabel = test => `${test.dir || '루트'} ${test.kind === springCheck ? 'Spring' : test.kind === 'npm' ? `npm run ${test.script}` : 'Node'} 테스트`;
+export function testCommand(project, test) {
+  if (test.kind === springCheck) return springCommand(join(project, test.dir));
+  if (test.kind === 'node') return [process.execPath, ['--test', '--test-reporter=tap']];
+  const args = ['run', '--silent', test.script];
+  return process.platform === 'win32' ? [process.env.ComSpec || 'cmd.exe', ['/d', '/c', 'npm', ...args]] : ['npm', args];
+}
+// 테스트가 실제로 하나라도 돌았는지. 0개여도 종료 코드가 0인 도구가 많아 요약 줄의 통과·실패 개수로 본다. Node, vitest, jest, mocha, playwright, ava, pytest의 요약을 안다.
+// ponytail: 모르는 도구의 결과는 작업 상태에만 쓰고 AI 평가에는 넣지 않는다. 그런 도구를 쓰게 되면 여기에 더한다.
+export const ranTests = text => { const plain = stripVTControlCharacters(text); return /^(?:#|ℹ) (?:pass|fail) [1-9]/m.test(plain) || /^[ \t=]*(?:Tests?:?[ \t]+)?(?:\d+ \w+[ \t]*[,|][ \t]*)*[1-9]\d* (?:tests? )?(?:pass(?:ed|ing)?|fail(?:ed|ing)?)\b/im.test(plain); };
+// 문서와 그림만 바뀌었으면 테스트가 알려 줄 것이 없다.
+export const isCode = file => !/\.(?:md|png|jpe?g|gif|webp|ico|pdf)$/i.test(file);
 
 export function validHealthPath(path) {
   return typeof path === 'string' && /^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\/?$/.test(path) && path.length <= 100;
