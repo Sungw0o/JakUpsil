@@ -18,7 +18,7 @@ export function findUpdate(app, repo = repoOf(app)) {
     // 인터넷이 없거나 느리면 이미 받아 둔 origin/master로 본다. 앱을 여는 중이라 로그인 창은 띄우지 않는다.
     try {
       execFileSync('git', ['-C', repo, 'fetch', '--quiet', '--no-tags', '--no-write-fetch-head', 'origin', '+refs/heads/master:refs/remotes/origin/master'],
-        { windowsHide: true, timeout: 8_000, stdio: 'ignore', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' } });
+        { windowsHide: true, timeout: 8_000, stdio: 'ignore', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_ASKPASS: '' } });
     } catch {}
     const latest = git(repo, 'rev-parse', '--verify', 'origin/master^{commit}');
     if (latest === installed) return '';
