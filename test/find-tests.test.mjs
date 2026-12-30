@@ -8,12 +8,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createDesk } from '../server.mjs';
-import { findTests, testKey } from '../verification.mjs';
+import { findTests, ranTests, testKey } from '../verification.mjs';
 
 // 폴더마다 count-<폴더>.log에 돈 횟수를 남긴다. 테스트는 워커가 쓰는 파일을 보고 통과·실패를 정한다.
 const suite = (name, body = '') => `require('node:test')('${name}',()=>{const fs=require('node:fs'),path=require('node:path'),root=${JSON.stringify('ROOT')};fs.appendFileSync(path.join(root,'count-${name}.log'),'x');const runs=fs.readFileSync(path.join(root,'count-${name}.log'),'utf8').length;${body}});`;
-// 워커는 요청에 적힌 파일(쓰기:<경로>)만 쓴다.
-async function desk(t, { suites = { '': suite('root') }, kind = 'fix', fullAccess = true } = {}) {
+// 워커는 요청에 적힌 파일(쓰기:<경로>,<경로>)만 쓴다.
+async function desk(t, { suites = { '': suite('root') }, kind = 'fix', fullAccess = true, timeoutMs = 20_000 } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'agent-desk-find-')), project = join(root, 'project');
   for (const [dir, body] of Object.entries(suites)) {
     mkdirSync(join(project, dir, 'test'), { recursive: true });
@@ -24,9 +24,9 @@ async function desk(t, { suites = { '': suite('root') }, kind = 'fix', fullAcces
   const git = (...args) => assert.equal(spawnSync('git', ['-C', project, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', ...args], { windowsHide: true }).status, 0);
   git('init'); git('config', 'core.autocrlf', 'false'); git('add', '.'); git('commit', '-m', 'base');
   const worker = join(root, 'worker.cjs');
-  writeFileSync(worker, `let text='';process.stdin.setEncoding('utf8').on('data',d=>text+=d).on('end',()=>{const fs=require('node:fs');const file=[...text.matchAll(/쓰기:(\\S+)/g)].at(-1)?.[1];if(file)fs.appendFileSync(file,'// x\\n');console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'끝'}}));});`);
+  writeFileSync(worker, `let text='';process.stdin.setEncoding('utf8').on('data',d=>text+=d).on('end',()=>{const fs=require('node:fs');const file=[...text.matchAll(/쓰기:(\\S+)/g)].at(-1)?.[1];for(const one of file?.split(',')||[])fs.appendFileSync(one,'// x\\n');console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'끝'}}));});`);
   const command = () => [process.execPath, [worker, '-']];
-  const server = createDesk({ dataDir: join(root, 'data'), codexHome: join(root, 'codex'), workerCommand: command, agyCommand: command, clCommand: command, timeoutMs: 20_000, quackUrl: '', qmd: null, limits: { cpu: 101, memory: 101, minFreeGb: 0 }, difficulty: async () => ({ kind, tier: 'light', reason: '테스트' }) });
+  const server = createDesk({ dataDir: join(root, 'data'), codexHome: join(root, 'codex'), workerCommand: command, agyCommand: command, clCommand: command, timeoutMs, quackUrl: '', qmd: null, limits: { cpu: 101, memory: 101, minFreeGb: 0 }, difficulty: async () => ({ kind, tier: 'light', reason: '테스트' }) });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(() => new Promise(done => { server.close(done); server.closeAllConnections(); }));
   const api = async (path, data, method = data === undefined ? 'GET' : 'POST') => {
@@ -110,6 +110,30 @@ test('아래 폴더에 테스트가 있어도 루트 코드가 바뀌면 루트 
   writeFileSync(join(f.project, 'package.json'), JSON.stringify({ scripts: { test: 'node --test test/a.test.cjs' } }));
   assert.match((await f.run('a.js')).runs[0].testNote, /npm run test/); assert.deepEqual([f.count(), f.count('child')], [1, 0]);
   await f.run('child/a.js'); assert.deepEqual([f.count(), f.count('child')], [1, 1], '아래 폴더만 바뀌면 루트 스크립트로 두 번 돌리지 않는다');
+  writeFileSync(join(f.project, 'package.json'), JSON.stringify({ scripts: { test: 'node --test' } }));
+  await f.run('child/b.js'); assert.deepEqual([f.count(), f.count('child')], [1, 2], '루트 node --test도 아래 폴더까지 훑으므로 마찬가지다');
+});
+
+test('한 폴더가 통과해도 다른 폴더가 시간을 넘기면 AI의 실패로 평가하지 않는다', async t => {
+  const f = await desk(t, { timeoutMs: 8000, suites: { a: suite('a'), b: suite('b', "if(fs.existsSync(path.join(root,'b','slow.js')))return new Promise(done=>setTimeout(done,60000))") } });
+  assert.equal((await f.run('a/x.js,b/x.js')).runs[0].verifiedOutcome, true);
+  const slow = await f.run('a/y.js,b/slow.js');
+  assert.equal(slow.status, 'failed', slow.logs); assert.match(slow.runs[0].testNote, /a Node 테스트 통과, b Node 테스트 시간 초과/); assert.equal(slow.runs[0].verifiedOutcome, undefined);
+});
+
+test('몇 개 돌았는지 알 수 없는 npm 스크립트는 통과해도 확인한 것으로 세지 않는다', async t => {
+  const f = await desk(t);
+  writeFileSync(join(f.project, 'package.json'), JSON.stringify({ scripts: { test: 'echo no tests executed' } }));
+  const task = await f.run('a.js');
+  assert.equal(task.status, 'completed', task.logs); assert.equal(task.runs[0].noTests, true); assert.equal(task.runs[0].verifiedOutcome, undefined);
+  assert.deepEqual((await f.profile()).tests, []);
+});
+
+test('테스트 도구마다 다른 요약에서 하나라도 돌았는지 읽는다', () => {
+  for (const text of ['# pass 3', 'ℹ fail 1', '\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[32m3 passed\u001b[39m\u001b[22m\u001b[90m (3)\u001b[39m', ' Tests  1 failed | 2 passed (3)', 'Tests:       1 skipped, 3 passed, 4 total', '  3 passing (10ms)', '  12 passed (4.2s)', '1 test passed', '===== 3 passed in 0.12s ====='])
+    assert.equal(ranTests('빌드\n' + text + '\n'), true, text);
+  for (const text of ['', '# tests 0\n# pass 0\n# fail 0', 'ℹ pass 0', 'no tests executed', 'No test files found, exiting with code 0', ' Tests  no tests', 'Tests:       0 total', '  0 passing (1ms)', 'Tests  2 skipped (2)', '> echo 10 files'])
+    assert.equal(ranTests(text), false, text);
 });
 
 test('공용 파일에서 만든 테스트가 계속 실패하면 흔들린 테스트로 넘기지 않는다', async t => {
@@ -140,6 +164,7 @@ test('루트와 바로 아래 폴더에서 돌릴 수 있는 테스트를 찾는
   scripts('', { test: 'npm --prefix web run test' }); scripts('web', { test: 'vitest run' }); scripts('node_modules/x', { test: 'node --test' });
   assert.deepEqual(found(), ['npm|test', 'web|npm|test']);
   scripts('', { test: 'node --test' }); assert.deepEqual(found(), ['node', 'web|npm|test']);
+  scripts('web', { test: 'echo "Error: no test specified" && exit 1' }); assert.deepEqual(found(), ['node'], 'npm init이 넣은 문구는 테스트가 아니다'); scripts('web', { test: 'vitest run' });
   mkdirSync(join(root, 'api')); for (const name of ['gradlew', 'gradlew.bat']) writeFileSync(join(root, 'api', name), '');
   writeFileSync(join(root, 'api', 'build.gradle'), "plugins { id 'org.springframework.boot' }");
   assert.deepEqual(found(), ['node', 'web|npm|test'], '테스트가 없는 Spring은 통과해도 확인한 것이 없다');

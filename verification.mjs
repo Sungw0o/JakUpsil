@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { stripVTControlCharacters } from 'node:util';
 
 export const springCheck = 'spring';
 
@@ -31,6 +32,7 @@ export function findTests(project) {
     // 설치하지 않은 폴더의 테스트는 시작도 못 한다. 실패로 보이지 않게 건너뛴다.
     if (needs && ![dir, ''].some(place => existsSync(join(project, place, 'node_modules')))) return null;
     // test가 없으면 이름이 test로 끝나는 스크립트가 하나뿐일 때 그것을 쓴다(예: workspace:test).
+    if (scripts.test === 'echo "Error: no test specified" && exit 1') delete scripts.test; // npm init이 넣은 문구다.
     const named = Object.keys(scripts).filter(name => /^[\w:.-]+[:.-]test$/.test(name)), script = scripts.test ? 'test' : named.length === 1 ? named[0] : '';
     if (!script || typeof scripts[script] !== 'string') return null;
     return scripts[script].trim() === 'node --test' ? { dir, kind: 'node' } : { dir, kind: 'npm', script };
@@ -47,6 +49,9 @@ export function testCommand(project, test) {
   const args = ['run', '--silent', test.script];
   return process.platform === 'win32' ? [process.env.ComSpec || 'cmd.exe', ['/d', '/c', 'npm', ...args]] : ['npm', args];
 }
+// 테스트가 실제로 하나라도 돌았는지. 0개여도 종료 코드가 0인 도구가 많아 요약 줄의 통과·실패 개수로 본다. Node, vitest, jest, mocha, playwright, ava, pytest의 요약을 안다.
+// ponytail: 모르는 도구의 결과는 작업 상태에만 쓰고 AI 평가에는 넣지 않는다. 그런 도구를 쓰게 되면 여기에 더한다.
+export const ranTests = text => { const plain = stripVTControlCharacters(text); return /^(?:#|ℹ) (?:pass|fail) [1-9]/m.test(plain) || /^[ \t=]*(?:Tests?:?[ \t]+)?(?:\d+ \w+[ \t]*[,|][ \t]*)*[1-9]\d* (?:tests? )?(?:pass(?:ed|ing)?|fail(?:ed|ing)?)\b/im.test(plain); };
 // 문서와 그림만 바뀌었으면 테스트가 알려 줄 것이 없다.
 export const isCode = file => !/\.(?:md|png|jpe?g|gif|webp|ico|pdf)$/i.test(file);
 

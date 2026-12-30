@@ -327,7 +327,8 @@ test('워커 점수에는 같은 프로젝트와 검증 방식의 첫 검증 기
   // 처음 맡기는 폴더는 다른 폴더의 확인 기록을 절반만 쳐서 고른다.
   const elsewhere=['pass','pass','pass'].map(outcome=>record('project-b','claude','node',outcome));
   const [first]=rankWorkers('fix',normalizeSettings(),elsewhere,{project:'new',check:'tests'});
-  assert.deepEqual([first.worker,first.runs,first.otherRuns,first.score],['claude',0,3,(1.5+1)/(1.5+2)]);assert.equal(basis(first),'다른 폴더 검증 3/3 통과');
+  assert.deepEqual([first.worker,first.runs,first.otherRuns,first.score],['claude',0,3,(1.5+1)/(1.5+2)]);assert.equal(basis(first),'다른 폴더·확인 방식의 테스트 3/3 통과');
+  assert.equal(rankWorkers('fix',normalizeSettings(),[1,2,3].map(()=>record('project-b','claude','first_run','pass')),{project:'new',check:'tests'})[0].worker,'codex','문서 형식만 본 기록은 테스트로 세지 않는다');
   assert.equal(rankWorkers('fix',normalizeSettings(),[record('project-b','claude','diff','pass',false)],{project:'new',check:'tests'})[0].worker,'codex','테스트로 확인하지 않은 기록은 세지 않는다');
 });
 

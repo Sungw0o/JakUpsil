@@ -10,7 +10,7 @@ import { diagnose, diagnosticMarkdown, classifyFailure } from './diagnostics.mjs
 import { validateDesign, createDesignFiles } from './design-mcp.mjs';
 import { createTerminals } from './terminals.mjs';
 import { buildId } from './build-id.mjs';
-import { checkSpringHealth, findTests, isCode, springCheck, testCommand, testKey, testLabel, springCommand, validHealthPath } from './verification.mjs';
+import { checkSpringHealth, findTests, isCode, ranTests, springCheck, testCommand, testKey, testLabel, springCommand, validHealthPath } from './verification.mjs';
 import { pipelineTemplates } from './pipelines.mjs';
 import { readProcesses, processTree } from './resources.mjs';
 import { workerAdapters, codexCommand, antigravityCommand, claudeCommand, codexSessionFile, sessionId, tokenCount, skillsIn } from './workers.mjs';
@@ -868,14 +868,15 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   };
   const runTest = async (task, test) => {
     const active = running.get(task.id), [command, args] = testCommand(task.project, test);
-    let output = '', pending = '', flushed = Date.now();
+    let output = '', errors = '', pending = '', flushed = Date.now();
     const flush = () => { if (pending) log(task, pending); pending = ''; flushed = Date.now(); };
     log(task, `\n검증: ${testLabel(test)}\n`);
     // 줄마다 저장하면 느리므로 모아서 남긴다. CI=1은 vitest 같은 도구가 끝나지 않고 지켜보는 것을 막는다.
-    const exit = await runProcess(task, command, args, '', line => { output = (output + line + '\n').slice(-(4 << 20)); pending += line + '\n'; if (Date.now() - flushed > 1000) flush(); }, undefined, join(task.project, test.dir), { CI: '1' }, Math.min(timeoutMs, 15 * 60_000));
+    const exit = await runProcess(task, command, args, '', line => { output = (output + line + '\n').slice(-(4 << 20)); pending += line + '\n'; if (Date.now() - flushed > 1000) flush(); }, data => { errors = (errors + data).slice(-(1 << 20)); }, join(task.project, test.dir), { CI: '1' }, Math.min(timeoutMs, 15 * 60_000));
     flush();
     const timedOut = active.timedOut; active.timedOut = false;
-    return { passed: exit === 0 && !timedOut, timedOut, output, ran: !timedOut && (test.kind === 'node' ? nodeTestsIn(output) : !/^(?:#|ℹ) tests 0\s*$/m.test(output)) };
+    // jest는 요약을 stderr에 쓴다. Gradle·Maven은 개수를 알려 주지 않지만 src/test가 있을 때만 고른다.
+    return { passed: exit === 0 && !timedOut, timedOut, ran: !timedOut && (test.kind === springCheck || ranTests(output) || ranTests(errors)) };
   };
   // 권한 승인이 꺼진 AI는 명령을 못 돌리지만 테스트 파일은 고칠 수 있다. 그것을 대신 실행해 제한을 풀어 주지 않도록, 사용자가 허용했을 때만 돌린다.
   const testsAllowed = project => settings().fullAccess || profiles.get(project)?.chosen === true;
@@ -887,15 +888,15 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     const code = changedSince(task, run.after)?.filter(isCode), day = 24 * 60 * 60_000;
     if (!testsAllowed(task.project)) { run.testNote = "'모든 권한 승인'이 꺼져 있어 테스트는 돌리지 않고 형식만 확인"; return null; }
     const all = findTests(task.project), within = (file, dir) => file.startsWith(dir + '/');
-    // 루트의 npm 스크립트는 대개 아래 폴더 테스트를 모아 부르므로, 바뀐 곳이 모두 자기 테스트가 있는 아래 폴더면 두 번 돌리지 않는다.
-    const touched = all.filter(test => task.testAll || !code || code.some(file => test.dir ? within(file, test.dir) : test.kind !== 'npm' || !all.some(other => other.dir && within(file, other.dir))));
+    // 루트의 테스트는 대개 아래 폴더 테스트까지 함께 돌리므로, 바뀐 곳이 모두 자기 테스트가 있는 아래 폴더면 두 번 돌리지 않는다.
+    const touched = all.filter(test => task.testAll || !code || code.some(file => test.dir ? within(file, test.dir) : !all.some(other => other.dir && within(file, other.dir))));
     // 통과한 적 없이 깨진 테스트는 하루 동안 건너뛴다. 같은 작업을 이어 갈 때는 고쳤는지 봐야 하므로 다시 돌린다.
     const wanted = touched.filter(test => known.has(testKey(test)) || !task.testAll && (task.runs.length > 1 || !(Date.now() - Date.parse(broken[testKey(test)]) < day)));
     if (!wanted.length) {
       run.testNote = `${code && !code.length ? '바뀐 코드가 없어' : touched.length ? '전부터 실패하던 테스트는 건너뛰고' : '바뀐 곳에 돌릴 테스트가 없어'} 형식만 확인`;
       return null;
     }
-    const result = { passed: true, ran: false, unsure: false }, notes = [];
+    const result = { passed: true, ran: false, unsure: false, timedOut: false }, notes = [];
     for (const test of wanted) {
       const key = testKey(test);
       let last = await runTest(task, test);
@@ -905,8 +906,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         last = await runTest(task, test);
         if (active.cancelled) return { ...result, passed: false };
         if (last.passed) { run.flaky = true; notes.push(`${testLabel(test)}는 한 번 실패했지만 다시 돌리니 통과`); }
-      } else if (last.passed) notes.push(last.ran ? `${testLabel(test)} 통과` : `${testLabel(test)}는 실행된 테스트가 없음`);
-      result.ran ||= last.ran;
+      } else if (last.passed) notes.push(last.ran ? `${testLabel(test)} 통과` : `${testLabel(test)}는 끝났지만 실행된 테스트를 확인하지 못함`);
+      result.ran ||= last.ran; result.timedOut ||= last.timedOut;
       if (last.passed) { if (last.ran) { known.add(key); delete broken[key]; } continue; }
       notes.push(`${testLabel(test)} ${last.timedOut ? '시간 초과' : '실패'}`);
       if (known.has(key)) { result.passed = false; result.unsure = false; break; }
@@ -1069,7 +1070,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         if (tests) run.checkExit = tests.passed ? 0 : 1;
         else { log(task, checkHeader); run.checkExit = active.cancelled ? 1 : await runProcess(task, checkCommand, checkArgs); }
         const nodeTestsRan = task.check === 'node' && nodeTestsIn(task.logs.slice(task.logs.lastIndexOf(checkHeader) + 1));
-        const testsRan = nodeTestsRan || Boolean(tests?.ran && !tests.unsure && !run.flaky); // 흔들린 테스트로는 AI를 평가하지 않는다.
+        const testsRan = nodeTestsRan || Boolean(tests?.ran && !tests.unsure && !tests.timedOut && !run.flaky); // 흔들리거나 시간을 넘긴 테스트로는 AI를 평가하지 않는다.
         if (task.check === springCheck && task.health && run.checkExit === 0 && !active.cancelled && !active.timedOut) {
           const [command, args] = springCommand(cwd, true);
           log(task, `\nSpring 서버 임시 기동 · 127.0.0.1 · ${task.health}\n`);

@@ -70,7 +70,7 @@ export function ruleJudgment(task) {
 }
 
 // 강점표 순위를 사전값으로 두고 이 유형의 검증 결과로 갱신한다. 사전값은 실행 두 번 분량의 무게를 가진다.
-// 다른 폴더에서 테스트로 확인한 결과는 절반만 쳐준다. 처음 맡기는 폴더도 강점표만 보고 고르지 않게 한다.
+// 다른 폴더나 다른 확인 방식의 테스트로 확인한 결과는 절반만 쳐준다. 처음 맡기는 폴더도 강점표만 보고 고르지 않게 한다.
 const prior = [0.7, 0.5, 0.3];
 export function rankWorkers(kind, settings, tasks, task) {
   return settings.strengths[kind].map((worker, index) => {
@@ -78,13 +78,16 @@ export function rankWorkers(kind, settings, tasks, task) {
     for (const previous of tasks) for (const run of previous.runs || []) {
       if (run.kind !== kind || run.worker !== worker || !run.outcome) continue;
       if (task && !run.verifiedOutcome) continue;
-      if (task && (previous.project !== task.project || run.check !== task.check || (run.health || '') !== (task.health || ''))) { otherRuns++; if (run.outcome === 'pass') otherPasses++; continue; }
+      if (task && (previous.project !== task.project || run.check !== task.check || (run.health || '') !== (task.health || ''))) {
+        if (['node', 'tests', 'spring'].includes(run.check)) { otherRuns++; if (run.outcome === 'pass') otherPasses++; }
+        continue;
+      }
       runs++; if (run.outcome === 'pass') passes++;
     }
     return { worker, rank: index + 1, passes, runs, otherPasses, otherRuns, score: (passes + otherPasses / 2 + 2 * prior[index]) / (runs + otherRuns / 2 + 2) };
   }).sort((a, b) => b.score - a.score || a.rank - b.rank);
 }
-export const basis = choice => choice.runs ? `이 유형 검증 ${choice.passes}/${choice.runs} 통과` : choice.otherRuns ? `다른 폴더 검증 ${choice.otherPasses}/${choice.otherRuns} 통과` : `강점표 ${choice.rank}순위`;
+export const basis = choice => choice.runs ? `이 유형 검증 ${choice.passes}/${choice.runs} 통과` : choice.otherRuns ? `다른 폴더·확인 방식의 테스트 ${choice.otherPasses}/${choice.otherRuns} 통과` : `강점표 ${choice.rank}순위`;
 
 export function chooseVerifiedModel(task, tier, preferred, groups, tasks) {
   const options = new Map([[preferred.model, { choice: preferred, passes: 0, runs: 0 }]]);
