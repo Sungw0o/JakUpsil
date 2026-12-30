@@ -11,6 +11,7 @@ import { validateDesign, createDesignFiles } from './design-mcp.mjs';
 import { createTerminals } from './terminals.mjs';
 import { buildId } from './build-id.mjs';
 import { checkSpringHealth, findTests, isCode, ranTests, springCheck, testCommand, testKey, testLabel, springCommand, validHealthPath } from './verification.mjs';
+import { createSandbox } from './containers.mjs';
 import { pipelineTemplates } from './pipelines.mjs';
 import { readProcesses, processTree } from './resources.mjs';
 import { workerAdapters, codexCommand, antigravityCommand, claudeCommand, codexSessionFile, sessionId, tokenCount, skillsIn } from './workers.mjs';
@@ -387,7 +388,7 @@ export function prometheusText(families) {
     ...samples.map(([labels, value, suffix = '']) => `${name}${suffix}${Object.keys(labels).length ? `{${Object.entries(labels).map(([key, val]) => `${key}="${label(val)}"`).join(',')}}` : ''} ${Number.isFinite(value) ? value : 0}`)].join('\n')).join('\n') + '\n';
 }
 
-export function createDesk({ dataDir = join(root, 'data'), workerCommand = codexCommand, agyCommand = antigravityCommand, clCommand = claudeCommand, timeoutMs = 30 * 60_000, terminalKey = '', qmd = qmdRunner(), archiveDays = Number(process.env.AGENT_DESK_ARCHIVE_DAYS ?? 7), purgeDays = Number(process.env.AGENT_DESK_PURGE_DAYS ?? 1.5), difficulty = null, limits = {}, processes = readProcesses, processMs = 15_000, codexHome = process.env.CODEX_HOME || join(homedir(), '.codex'), quackUrl = process.env.AGENT_DESK_QUACK_URL || 'http://localhost:8765', pipelines = pipelineTemplates, home = homedir(), settleMs = 30_000 } = {}) {
+export function createDesk({ dataDir = join(root, 'data'), workerCommand = codexCommand, agyCommand = antigravityCommand, clCommand = claudeCommand, timeoutMs = 30 * 60_000, terminalKey = '', qmd = qmdRunner(), archiveDays = Number(process.env.AGENT_DESK_ARCHIVE_DAYS ?? 7), purgeDays = Number(process.env.AGENT_DESK_PURGE_DAYS ?? 1.5), difficulty = null, limits = {}, processes = readProcesses, processMs = 15_000, codexHome = process.env.CODEX_HOME || join(homedir(), '.codex'), quackUrl = process.env.AGENT_DESK_QUACK_URL || 'http://localhost:8765', pipelines = pipelineTemplates, home = homedir(), settleMs = 30_000, sandbox = createSandbox(resolve(dataDir)) } = {}) {
   // 자원 자동 관리 기준. CPU·메모리는 이미 실행 중인 작업이 있을 때만 새 실행을 잡아 둔다(혼자 도는 작업은 막지 않는다).
   // ponytail: Claude·Antigravity는 CLI가 크기를 알려주지 않으면 컨텍스트 창을 20만 토큰으로 가정한다.
   // 넘겨받은 limits 객체에 기본값을 채워 그대로 쓴다. 실행 중에 기준을 바꾸면 다음 표본부터 반영된다.
@@ -878,8 +879,20 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     // jest는 요약을 stderr에 쓴다. Gradle·Maven은 개수를 알려 주지 않지만 src/test가 있을 때만 고른다.
     return { passed: exit === 0 && !timedOut, timedOut, ran: !timedOut && (test.kind === springCheck || ranTests(output) || ranTests(errors)) };
   };
-  // 권한 승인이 꺼진 AI는 명령을 못 돌리지만 테스트 파일은 고칠 수 있다. 그것을 대신 실행해 제한을 풀어 주지 않도록, 사용자가 허용했을 때만 돌린다.
-  const testsAllowed = project => settings().fullAccess || profiles.get(project)?.chosen === true;
+  // 같은 테스트를 일회용 컨테이너에서 돌린다. 여러 폴더가 함께 돌아 로그가 섞이므로 줄마다 폴더를 붙인다.
+  const runBoxed = async (task, test, signal) => {
+    const tag = `[${test.dir || '루트'}] `;
+    let rest = '', pending = '', flushed = Date.now();
+    const flush = () => { if (pending) log(task, pending); pending = ''; flushed = Date.now(); };
+    log(task, `\n검증: ${testLabel(test)} · 컨테이너\n`);
+    try {
+      const { passed, timedOut, output } = await sandbox.run({ project: task.project, test, signal, limitMs: Math.min(timeoutMs, 15 * 60_000), note: text => log(task, `${tag}${text}\n`),
+        onText: data => { const lines = (rest + data).split('\n'); rest = lines.pop(); pending += lines.map(line => `${tag}${line}\n`).join(''); if (Date.now() - flushed > 1000) flush(); } });
+      return { passed, timedOut, ran: !timedOut && ranTests(output) };
+    } finally { if (rest) pending += `${tag}${rest}\n`; flush(); }
+  };
+  // 권한 승인이 꺼진 AI는 명령을 못 돌리지만 테스트 파일은 고칠 수 있다. 그것을 대신 실행해 제한을 풀어 주지 않도록, 사용자가 허용했거나 컨테이너로 떼어 놓았을 때만 돌린다.
+  const testsAllowed = project => settings().fullAccess || ['chosen', 'container'].some(key => profiles.get(project)?.[key] === true);
   // 폴더에서 찾은 테스트 가운데 바뀐 폴더의 것만 돌린다. 돌릴 것이 없으면 null.
   // 통과한 적 있는 테스트가 깨지면 실패, 처음 돌린 테스트가 깨지면 원래 그랬는지 알 수 없으므로 AI의 실패로 세지 않는다(unsure).
   const checkTests = async (task, run) => {
@@ -887,7 +900,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     run.after = run.before && snapshot(task, `run-${run.number}-after`) || undefined; // 테스트가 남긴 파일이 AI 변경에 섞이기 전에 남긴다.
     const code = changedSince(task, run.after)?.filter(isCode), day = 24 * 60 * 60_000;
     if (!testsAllowed(task.project)) { run.testNote = "'모든 권한 승인'이 꺼져 있어 테스트는 돌리지 않고 형식만 확인"; return null; }
-    const all = findTests(task.project), within = (file, dir) => file.startsWith(dir + '/');
+    const box = saved?.container === true, all = findTests(task.project, box).filter(test => !box || test.kind !== springCheck), within = (file, dir) => file.startsWith(dir + '/');
     // 루트의 테스트는 대개 아래 폴더 테스트까지 함께 돌리므로, 바뀐 곳이 모두 자기 테스트가 있는 아래 폴더면 두 번 돌리지 않는다.
     const touched = all.filter(test => task.testAll || !code || code.some(file => test.dir ? within(file, test.dir) : !all.some(other => other.dir && within(file, other.dir))));
     // 통과한 적 없이 깨진 테스트는 하루 동안 건너뛴다. 같은 작업을 이어 갈 때는 고쳤는지 봐야 하므로 다시 돌린다.
@@ -897,13 +910,15 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       return null;
     }
     const result = { passed: true, ran: false, unsure: false, timedOut: false }, notes = [];
-    for (const test of wanted) {
+    // 컨테이너는 서로 떨어져 있어 한꺼번에 시작한다. 결과는 하나씩 차례로 판정한다.
+    const halt = active.halt = new AbortController(), first = box ? wanted.map(test => runBoxed(task, test, halt.signal)) : [], settled = Promise.allSettled(first);
+    try { for (const [index, test] of wanted.entries()) {
       const key = testKey(test);
-      let last = await runTest(task, test);
+      let last = await (first[index] || runTest(task, test));
       if (active.cancelled) return { ...result, passed: false };
       if (!last.passed && !last.timedOut) {
         log(task, '\n실패해서 한 번 더 확인합니다.\n');
-        last = await runTest(task, test);
+        last = await (box ? runBoxed(task, test, halt.signal) : runTest(task, test));
         if (active.cancelled) return { ...result, passed: false };
         if (last.passed) { run.flaky = true; notes.push(`${testLabel(test)}는 한 번 실패했지만 다시 돌리니 통과`); }
       } else if (last.passed) notes.push(last.ran ? `${testLabel(test)} 통과` : `${testLabel(test)}는 끝났지만 실행된 테스트를 확인하지 못함`);
@@ -912,9 +927,14 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       notes.push(`${testLabel(test)} ${last.timedOut ? '시간 초과' : '실패'}`);
       if (known.has(key)) { result.passed = false; result.unsure = false; break; }
       broken[key] = now(); result.passed = false; result.unsure = true; // 하루 뒤에 다시 돌려 본다.
-    }
+    } } catch (error) {
+      if (!box) throw error;
+      if (active.cancelled) return { ...result, passed: false };
+      // 엔진이 꺼졌거나 의존성을 받지 못한 것은 테스트 실패가 아니다.
+      Object.assign(result, { passed: false, unsure: true, reason: `컨테이너에서 테스트하지 못했습니다. ${error.message}` }); notes.push('컨테이너를 준비하지 못함');
+    } finally { halt.abort(); await settled; active.halt = null; }
     if (!profiles.has(task.project) || profiles.get(task.project).found) saveProfile(task.project, { ...profiles.get(task.project), found: true, check: 'tests', health: '', tests: [...known], broken });
-    run.testNote = notes.join(', ');
+    run.testNote = (box ? '컨테이너에서 ' : '') + notes.join(', ');
     log(task, `\n${run.testNote}\n`);
     return result;
   };
@@ -1083,7 +1103,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         if (task.check === 'node' && !nodeTestsRan || task.check === 'tests' && !tests || tests && !tests.ran && tests.passed) run.noTests = true; // 테스트가 0개여도 종료 코드는 0이다.
         task.checkResult = run.checkExit === 0 ? 'passed' : 'failed';
         task.status = active.cancelled ? 'stopped' : run.checkExit === 0 && !active.timedOut ? 'completed' : 'failed';
-        if (tests?.unsure && task.status === 'failed') { task.status = 'review'; task.error = '이 폴더에서 처음 돌려 본 테스트가 실패했습니다. 이번 변경 때문인지 원래 깨져 있었는지 알 수 없으니 로그를 확인하세요.'; }
+        if (tests?.unsure && task.status === 'failed') { task.status = 'review'; task.error = tests.reason || '이 폴더에서 처음 돌려 본 테스트가 실패했습니다. 이번 변경 때문인지 원래 깨져 있었는지 알 수 없으니 로그를 확인하세요.'; }
         else if (task.status === 'failed') task.error = run.healthResult === 'failed' ? 'Spring 기동 또는 헬스체크에 실패했습니다.' : '검증이 실패했거나 제한 시간을 초과했습니다.';
         if (run.number === 1 && !active.cancelled && !active.timedOut && (testsRan || task.check === springCheck || task.check === 'first_run')) run.verifiedOutcome = true;
         if (run.number === 1 && run.model && run.tier && ['node', 'tests'].includes(run.check) && !task.fast &&
@@ -1394,10 +1414,12 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           const data = await body(req);
           const project = projectPath(data.project);
           const health = data.health ?? '';
-          if (!['diff','node','tests',springCheck,''].includes(data.check) || health !== '' && (data.check !== springCheck || !validHealthPath(health))) throw fail(400, '프로젝트 검증 방식과 헬스 경로를 확인하세요.');
+          if (!['diff','node','tests','container',springCheck,''].includes(data.check) || health !== '' && (data.check !== springCheck || !validHealthPath(health))) throw fail(400, '프로젝트 검증 방식과 헬스 경로를 확인하세요.');
           if (data.check === springCheck) try { springCommand(project); } catch (error) { throw fail(400, error.message); }
-          const profile = { check: data.check, health };
-          saveProfile(project, data.check === 'tests' ? { ...profile, found: true, chosen: true, tests: [], broken: {} } : profile); // 자동으로 되돌리면 처음부터 다시 찾는다. chosen은 사용자가 직접 허용했다는 뜻이다.
+          const box = data.check === 'container';
+          if (box && !await sandbox.installed()) throw fail(400, '컨테이너를 쓰려면 Docker Desktop이나 OrbStack을 설치한 뒤 다시 저장하세요.');
+          const profile = { check: box ? 'tests' : data.check, health };
+          saveProfile(project, profile.check === 'tests' ? { ...profile, found: true, [box ? 'container' : 'chosen']: true, tests: [], broken: {} } : profile); // 자동으로 되돌리면 처음부터 다시 찾는다. chosen은 사용자가 직접 허용했다는 뜻이다.
           return json(res, 200, profile);
         }
       }
@@ -1670,7 +1692,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           for (const inst of task.pipeline.stages.filter(stage => stage.status === 'running')) {
             const child = tasks.find(item => item.id === inst.taskId), active = child && running.get(child.id);
             Object.assign(inst, { status: 'stopped', note: '사용자가 멈췄습니다.' });
-            if (active) { active.cancelled = true; child.status = 'stopping'; touch(child); terminate(active.child); } // 판단을 기다리는 중이어도 이미 시작한 실행이다.
+            if (active) { active.cancelled = true; child.status = 'stopping'; touch(child); active.halt?.abort(); terminate(active.child); } // 판단을 기다리는 중이어도 이미 시작한 실행이다.
             else if (child?.status === 'scheduled') { child.status = 'stopped'; delete child.dispatch; touch(child); }
           }
           touch(task); drain();
@@ -1686,7 +1708,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           }
           const active = running.get(task.id);
           if (!active) throw fail(409, '실행 중인 작업이 아닙니다.');
-          active.cancelled = true; task.status = 'stopping'; touch(task); terminate(active.child); return json(res, 202, task);
+          active.cancelled = true; task.status = 'stopping'; touch(task); active.halt?.abort(); terminate(active.child); return json(res, 202, task);
         }
         // 끝난 작업에 이어서 지시하면 같은 작업을 재개하면서 그 지시를 워커에게 넘긴다.
         const followUpAttachments = saveAttachments(options.attachments);
@@ -1722,7 +1744,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       throw fail(404, '요청한 경로를 찾을 수 없습니다.');
     } catch (error) { if (!res.headersSent) json(res, error.status || 500, { error: error.status ? error.message : '저장 또는 실행 중 오류가 발생했습니다. 서버 로그를 확인하세요.' }); if (!error.status) console.error(error); }
   });
-  server.once('close', () => { clearInterval(archiveTimer); clearInterval(systemTimer); clearInterval(processTimer); terminals.close(); for(const active of running.values()){ active.cancelled = true; terminate(active.child); } });
+  server.once('close', () => { clearInterval(archiveTimer); clearInterval(systemTimer); clearInterval(processTimer); terminals.close(); for(const active of running.values()){ active.cancelled = true; active.halt?.abort(); terminate(active.child); } });
   server.closeDesk=()=>{terminals.close();server.close();};
   // 포트 충돌로 시작하지 못한 두 번째 서버가 실행 중 작업의 저장 파일을 바꾸지 않게 한다.
   server.once('listening', () => {

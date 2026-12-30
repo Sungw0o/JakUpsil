@@ -13,7 +13,7 @@ import { findTests, ranTests, testKey } from '../verification.mjs';
 // 폴더마다 count-<폴더>.log에 돈 횟수를 남긴다. 테스트는 워커가 쓰는 파일을 보고 통과·실패를 정한다.
 const suite = (name, body = '') => `require('node:test')('${name}',()=>{const fs=require('node:fs'),path=require('node:path'),root=${JSON.stringify('ROOT')};fs.appendFileSync(path.join(root,'count-${name}.log'),'x');const runs=fs.readFileSync(path.join(root,'count-${name}.log'),'utf8').length;${body}});`;
 // 워커는 요청에 적힌 파일(쓰기:<경로>,<경로>)만 쓴다.
-async function desk(t, { suites = { '': suite('root') }, kind = 'fix', fullAccess = true, timeoutMs = 20_000 } = {}) {
+async function desk(t, { suites = { '': suite('root') }, kind = 'fix', fullAccess = true, timeoutMs = 20_000, sandbox } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'agent-desk-find-')), project = join(root, 'project');
   for (const [dir, body] of Object.entries(suites)) {
     mkdirSync(join(project, dir, 'test'), { recursive: true });
@@ -26,7 +26,7 @@ async function desk(t, { suites = { '': suite('root') }, kind = 'fix', fullAcces
   const worker = join(root, 'worker.cjs');
   writeFileSync(worker, `let text='';process.stdin.setEncoding('utf8').on('data',d=>text+=d).on('end',()=>{const fs=require('node:fs');const file=[...text.matchAll(/쓰기:(\\S+)/g)].at(-1)?.[1];for(const one of file?.split(',')||[])fs.appendFileSync(one,'// x\\n');console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'끝'}}));});`);
   const command = () => [process.execPath, [worker, '-']];
-  const server = createDesk({ dataDir: join(root, 'data'), codexHome: join(root, 'codex'), workerCommand: command, agyCommand: command, clCommand: command, timeoutMs, quackUrl: '', qmd: null, limits: { cpu: 101, memory: 101, minFreeGb: 0 }, difficulty: async () => ({ kind, tier: 'light', reason: '테스트' }) });
+  const server = createDesk({ dataDir: join(root, 'data'), codexHome: join(root, 'codex'), workerCommand: command, agyCommand: command, clCommand: command, timeoutMs, sandbox, quackUrl: '', qmd: null, limits: { cpu: 101, memory: 101, minFreeGb: 0 }, difficulty: async () => ({ kind, tier: 'light', reason: '테스트' }) });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(() => new Promise(done => { server.close(done); server.closeAllConnections(); }));
   const api = async (path, data, method = data === undefined ? 'GET' : 'POST') => {
@@ -144,6 +144,25 @@ test('공용 파일에서 만든 테스트가 계속 실패하면 흔들린 테�
   writeFileSync(join(f.project, 'test', 'b.test.cjs'), "require('../lib/define.cjs')();");
   const task = await f.run('b.js');
   assert.equal(task.status, 'failed', task.logs); assert.equal(task.runs[0].flaky, undefined);
+});
+
+test('컨테이너로 정한 폴더는 권한 승인이 꺼져 있어도 폴더별 테스트를 함께 돌리고, 준비하지 못하면 실패로 세지 않는다', async t => {
+  let installed = false, now = 0, most = 0, act = async () => ({ passed: true, timedOut: false, output: '# pass 1\n' });
+  const sandbox = { installed: async () => installed, run: async options => { most = Math.max(most, ++now); await delay(100); try { options.onText('줄\n'); return await act(options); } finally { now--; } } };
+  const f = await desk(t, { fullAccess: false, sandbox, suites: { a: suite('a'), b: suite('b') } }), choose = () => f.api('verification', { project: f.project, check: 'container', health: '' }, 'PUT');
+  assert.equal((await choose()).status, 400, 'docker가 없으면 저장하지 않는다'); installed = true; assert.equal((await choose()).status, 200);
+  assert.deepEqual([(await f.profile()).container, (await f.profile()).allowed], [true, true]);
+  const both = await f.run('a/x.js,b/x.js');
+  assert.equal(both.status, 'completed', both.logs); assert.equal(most, 2, '두 폴더를 동시에 돌린다'); assert.equal(both.runs[0].verifiedOutcome, true);
+  assert.equal(both.runs[0].testNote, '컨테이너에서 a Node 테스트 통과, b Node 테스트 통과'); assert.match(both.logs, /\[a\] 줄/); assert.deepEqual([f.count('a'), f.count('b')], [0, 0], '이 PC에서는 돌리지 않는다');
+  act = async ({ test }) => ({ passed: test.dir !== 'b', timedOut: false, output: '# fail 1\n' });
+  assert.equal((await f.run('a/y.js,b/y.js')).status, 'failed'); assert.equal((await f.profile()).container, true);
+  act = async () => { throw Error('엔진이 꺼져 있습니다.'); };
+  const off = await f.run('a/z.js');
+  assert.equal(off.status, 'review', off.logs); assert.match(off.error, /엔진이 꺼져/); assert.equal(off.runs[0].verifiedOutcome, undefined);
+  act = ({ signal }) => new Promise(done => { const end = () => done({ passed: false, timedOut: false, output: '' }); if (signal.aborted) end(); else signal.addEventListener('abort', end); });
+  const { id } = await f.start('a/w.js'); for (let i = 0; i < 400 && !now; i++) await delay(25);
+  await f.api(`tasks/${id}/stop`, {}); await f.find(id, item => item.status === 'stopped'); assert.equal(now, 0, '멈추면 컨테이너도 멈춘다');
 });
 
 test('테스트를 돌리는 중에 멈추면 중단으로 끝난다', async t => {

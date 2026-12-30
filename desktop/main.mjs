@@ -15,7 +15,7 @@ if (smoke) app.setPath('userData',join(app.getPath('temp'),`workbench-smoke-${pr
 app.setName('작업실');
 app.enableSandbox();
 app.setAppUserModelId('local.workbench.desktop');
-if(process.platform==='darwin')process.env.PATH=[loginPath(),process.env.PATH,'/opt/homebrew/bin','/usr/local/bin'].filter(Boolean).join(delimiter);
+if(process.platform==='darwin')process.env.PATH=[loginPath(),process.env.PATH,'/opt/homebrew/bin','/usr/local/bin',join(homedir(),'.orbstack','bin')].filter(Boolean).join(delimiter);
 
 let backend, window, address, terminalKey;
 const windows = new Map();
@@ -163,13 +163,8 @@ async function startTools(){
   const down=[];
   for(const s of stacks)if(existsSync(join(s.dir,'docker-compose.yml')) && !await answers(s.url))down.push(s);
   if(!down.length)return;
-  if(await exitCode('docker',['info'],down[0].dir)!==0){
-    const docker=join(process.env.ProgramFiles||'C:\\Program Files','Docker','Docker','Docker Desktop.exe');
-    if(process.platform==='darwin')spawn('open',['-a','Docker'],{detached:true,stdio:'ignore'}).on('error',()=>{}).unref();
-    else if(process.platform==='win32' && existsSync(docker))spawn(docker,[],{detached:true,stdio:'ignore'}).on('error',()=>{}).unref();
-    else return;
-    for(let i=0;i<120 && await exitCode('docker',['info'],down[0].dir)!==0;i++)await delay(2000);
-  }
+  const { ensureEngine }=await import(new URL('./containers.mjs',pathToFileURL(join(root,'server.mjs'))));
+  if(!await ensureEngine(240_000))return;
   for(const s of down)await exitCode('docker',['compose','up','-d'],s.dir,s.env);
 }
 

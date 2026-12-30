@@ -21,7 +21,8 @@ export function springCommand(project, start = false) {
 const skipDirs = /^\.|^(?:node_modules|dist|build|out|output|target|tmp|temp|vendor|coverage|examples?|fixtures?|samples?|sample-.*)$/i;
 // 폴더와 바로 아래 폴더에서 테스트를 찾는다. 찾기만 하고 실행하지 않는다. dir은 루트면 빈 문자열이다.
 // ponytail: 한 단계 아래까지만 보고 Node·npm 스크립트·Spring만 안다. packages/* 같은 모노레포나 pytest가 필요해지면 여기에 더한다.
-export function findTests(project) {
+// box면 컨테이너가 의존성을 따로 설치하므로 이 PC의 node_modules를 보지 않는다.
+export function findTests(project, box = false) {
   const at = dir => {
     const read = name => { try { return readFileSync(join(project, dir, name), 'utf8'); } catch { return ''; } };
     // 테스트가 하나도 없는 Spring은 test가 그냥 통과하므로 src/test가 있을 때만 쓴다.
@@ -30,7 +31,7 @@ export function findTests(project) {
     }
     let scripts, needs; try { const info = JSON.parse(read('package.json')); scripts = info.scripts || {}; needs = Object.keys({ ...info.dependencies, ...info.devDependencies }).length; } catch { return null; }
     // 설치하지 않은 폴더의 테스트는 시작도 못 한다. 실패로 보이지 않게 건너뛴다.
-    if (needs && ![dir, ''].some(place => existsSync(join(project, place, 'node_modules')))) return null;
+    if (needs && !box && ![dir, ''].some(place => existsSync(join(project, place, 'node_modules')))) return null;
     // test가 없으면 이름이 test로 끝나는 스크립트가 하나뿐일 때 그것을 쓴다(예: workspace:test).
     if (scripts.test === 'echo "Error: no test specified" && exit 1') delete scripts.test; // npm init이 넣은 문구다.
     const named = Object.keys(scripts).filter(name => /^[\w:.-]+[:.-]test$/.test(name)), script = scripts.test ? 'test' : named.length === 1 ? named[0] : '';
