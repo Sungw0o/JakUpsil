@@ -715,6 +715,16 @@ label small {margin-left:5px;font-weight:400}
 .meter-row small:empty {display:none}
 .system-panel .label-row {margin:0}
 .system-hold {color:var(--warn);font-weight:600}
+.container-head {display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.container-head h3 {margin:0 auto 0 0;font-size:13.5px}
+.container-head label {margin:0;font-size:12.5px}
+.container-head select {width:auto}
+.container-row {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:2px 12px;padding:6px 0;border-top:1px solid var(--line);font-size:12.5px}
+.container-row b {display:block;font-weight:600;overflow-wrap:anywhere}
+.container-row small {font-variant-numeric:tabular-nums}
+.container-row label {display:flex;align-items:center;gap:6px;min-height:40px;margin:0;font-size:12.5px;font-weight:400}
+.container-row label input {width:auto}
+.container-row button {min-height:40px;min-width:52px}
 
 #guideDialog {width:min(640px,calc(100% - 24px))}
 .guide {overflow:auto;max-height:calc(100dvh - 190px);font-size:14.5px;line-height:1.62;text-wrap:pretty}
@@ -1155,7 +1165,7 @@ label small {margin-left:5px;font-weight:400}
 <p>상단 <b>연결 상태</b>으로 AI 설치와 로그인 상태를 확인합니다. 로그인이 풀렸다면 터미널에서 해당 AI에 다시 로그인하세요. 작업실은 자격 증명을 저장하지 않습니다.</p>
 </div>
 <form method="dialog" class="dialog-footer"><button>닫기</button></form></dialog>
-<dialog id="diagnosticDialog" aria-labelledby="diagnosticTitle"><h2 id="diagnosticTitle">연결 상태</h2><p class="muted" style="font-size:12.5px;margin-bottom:10px">PC 자원 상태와 AI 설치·로그인 상태를 확인합니다.</p><section class="system-panel" id="systemPanel" aria-label="자원"></section><pre id="diagnosticOutput" tabindex="0" style="max-height:48vh"></pre><div class="dialog-footer"><button id="closeDiagnostic" type="button">닫기</button><button id="copyDiagnostic" class="primary" type="button" disabled>점검 결과 복사</button></div></dialog>
+<dialog id="diagnosticDialog" aria-labelledby="diagnosticTitle"><h2 id="diagnosticTitle">연결 상태</h2><p class="muted" style="font-size:12.5px;margin-bottom:10px">PC 자원과 컨테이너, AI 설치·로그인 상태를 확인합니다.</p><section class="system-panel" id="systemPanel" aria-label="자원"></section><section class="system-panel" aria-labelledby="containerTitle"><div class="container-head"><h3 id="containerTitle">컨테이너</h3><label for="containerIdle">안 쓰면 자동으로 끄기</label><select id="containerIdle"><option value="15">15분 뒤</option><option value="30">30분 뒤</option><option value="60">1시간 뒤</option><option value="0">끄지 않음</option></select></div><div id="containerRows"><p class="muted">불러오는 중…</p></div><p id="containerStatus" class="note" role="status"></p></section><pre id="diagnosticOutput" tabindex="0" style="max-height:48vh"></pre><div class="dialog-footer"><button id="closeDiagnostic" type="button">닫기</button><button id="copyDiagnostic" class="primary" type="button" disabled>점검 결과 복사</button></div></dialog>
 <script src="/xterm.js"></script>
 <script src="/xterm-fit.js"></script>
 <script src="/terminal-ui.js"></script>
@@ -1704,6 +1714,26 @@ function renderSystem(){
 }
 const hint=text=>`<details class="hint"><summary aria-label="설명 보기">?</summary><p>${text}</p></details>`;
 $('systemMark').onclick=()=>$('diagnoseButton').click();
+// 컨테이너는 창을 연 동안에만 5초마다 잰다. 다시 그려도 누르던 버튼의 초점을 잃지 않게 한다.
+let containerTimer=0;
+async function loadContainers(){
+  clearTimeout(containerTimer);if(!$('diagnosticDialog').open)return;
+  try{
+    const view=await api('containers'),total=view.groups.reduce((sum,g)=>sum+g.memory,0),states={start:'켜는 중…',stop:'끄는 중…',asleep:'꺼짐'};
+    const html=!view.engine&&!view.groups.length?'<p class="muted">Docker가 꺼져 있어 떠 있는 컨테이너가 없습니다. 도구를 열면 함께 켜집니다.</p>':!view.groups.length?'<p class="muted">떠 있는 컨테이너가 없습니다.</p>':
+      `<p class="muted">컨테이너가 메모리 ${mem(total)}를 쓰고 있습니다.${view.tight?` 메모리가 모자라 ${view.tight}분만 쉬어도 끕니다.`:''}</p>`+view.groups.map(g=>{
+        const detail=g.state==='running'?`${mem(g.memory)}, CPU ${g.cpu}%, ${g.count}개${g.test?', 끝나면 지움':g.auto&&view.minutes?`, ${g.idle?`${g.idle}분째 안 씀`:'쓰는 중'}`:''}`:states[g.state]+(g.state==='asleep'?`, ${g.why}`:'');
+        return `<div class="container-row"><span><b>${esc(g.name)}</b><small class="muted">${esc(detail)}</small></span>${g.test?'<span></span><span></span>':`<label><input type="checkbox" data-auto="${esc(g.group)}" ${g.auto?'checked':''} ${view.minutes?'':'disabled'}>자동으로 끄기</label><button type="button" data-power="${esc(g.group)}" data-action="${g.state==='asleep'?'start':'stop'}" aria-label="${esc(g.name)} ${g.state==='asleep'?'켜기':'끄기'}" ${['start','stop'].includes(g.state)?'disabled':''}>${g.state==='asleep'?'켜기':'끄기'}</button>`}</div>`}).join('');
+    const box=$('containerRows');
+    if(box.dataset.html!==html){const at=document.activeElement,key=box.contains(at)&&(at.dataset.auto?['auto',at.dataset.auto]:['power',at.dataset.power]);box.innerHTML=html;box.dataset.html=html;if(key)[...box.querySelectorAll(`[data-${key[0]}]`)].find(item=>item.dataset[key[0]]===key[1])?.focus()}
+    if(document.activeElement!==$('containerIdle'))$('containerIdle').value=String(view.minutes);
+  }catch(error){$('containerStatus').textContent=error.message}
+  containerTimer=setTimeout(loadContainers,5000);
+}
+async function changeContainers(data,method,done){try{const work=api('containers',data,method);setTimeout(loadContainers,300);await work;$('containerStatus').textContent=done}catch(error){$('containerStatus').textContent=error.message}void loadContainers()}
+$('containerIdle').onchange=()=>void changeContainers({minutes:Number($('containerIdle').value)},'PATCH','자동으로 끄는 시간을 저장했습니다.');
+$('containerRows').onchange=event=>{const group=event.target.dataset.auto;if(group)void changeContainers({group,auto:event.target.checked},'PATCH',event.target.checked?'안 쓰면 자동으로 끕니다.':'자동으로 끄지 않습니다.')};
+$('containerRows').onclick=event=>{const button=event.target.closest('[data-power]');if(!button)return;const {power:group,action}=button.dataset,name=button.closest('.container-row').querySelector('b').textContent;button.disabled=true;$('containerStatus').textContent=`${name} ${action==='start'?'켜는':'끄는'} 중…`;void changeContainers({group,action},'POST',`${name} 컨테이너를 ${action==='start'?'켰습니다.':'껐습니다. 데이터는 그대로 있습니다.'}`)};
 async function refreshSystem(){try{system=await api('system');systemFetchedAt=Date.now();renderSystem();paintContext()}catch{}}
 
 const pageDocIcon='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h4"/></svg>';
@@ -1947,7 +1977,7 @@ $('sidebarNewBtn').onclick=()=>{if(location.hash&&location.hash!=='#agents')loca
 $('quickSettings').onclick=()=>{openCreate();$('createMore').open=true};
 let diagnosticText='';
 $('guideButton').onclick=()=>{$('guideArchive').textContent=(archiveDays>0?`완료한 작업은 하루, 그 밖의 작업은 ${archiveDays}일 동안 변경이 없으면 보관 필터로 옮겨집니다.`:'자동 보관은 꺼져 있습니다. 보관 필터에서 보관된 작업을 봅니다.')+(purgeDays>0?` 보관한 지 ${purgeText()}이 지나면 기록·첨부·되돌리기 기록까지 영구 삭제합니다.`:'');$('guideDialog').showModal();$('guideDialog').querySelector('.guide').scrollTop=0};
-$('diagnoseButton').onclick=async()=>{const button=$('diagnoseButton');button.disabled=true;diagnosticText='';$('copyDiagnostic').disabled=true;$('diagnosticOutput').textContent='CLI 설치와 Codex 로그인 확인 중…';$('diagnosticDialog').showModal();renderSystem();try{const data=await api('diagnostics',{});diagnosticText=data.markdown;$('diagnosticOutput').textContent=diagnosticText;$('copyDiagnostic').disabled=false}catch(e){$('diagnosticOutput').textContent=e.message+'\n서버에 접속할 수 없다면 agent-desk/check.bat을 실행하세요.'}finally{button.disabled=false}};
+$('diagnoseButton').onclick=async()=>{const button=$('diagnoseButton');button.disabled=true;diagnosticText='';$('copyDiagnostic').disabled=true;$('diagnosticOutput').textContent='CLI 설치와 Codex 로그인 확인 중…';$('diagnosticDialog').showModal();renderSystem();void loadContainers();try{const data=await api('diagnostics',{});diagnosticText=data.markdown;$('diagnosticOutput').textContent=diagnosticText;$('copyDiagnostic').disabled=false}catch(e){$('diagnosticOutput').textContent=e.message+'\n서버에 접속할 수 없다면 agent-desk/check.bat을 실행하세요.'}finally{button.disabled=false}};
 $('closeDiagnostic').onclick=()=>$('diagnosticDialog').close();
 $('copyDiagnostic').onclick=async()=>{try{await navigator.clipboard.writeText(diagnosticText);toast('점검 결과 복사 완료')}catch{toast('자동 복사 실패. 점검 결과를 선택해 복사하세요.')}};
 function dirty(){return ['title','request','criteria','notionUrl'].some(id=>$(id).value.trim())}
@@ -2174,17 +2204,27 @@ function refreshDesignFileSelection() {
 }
 async function loadDesignFiles(){try{designFiles=await api('designs');renderDesignFiles()}catch(e){$('designFileStatus').textContent=e.message}}
 // 꽥·리쥬메·BeanStack은 각자 로컬 서버를 그대로 iframe으로 띄운다. 한 번 연 화면은 다른 화면에 다녀와도 유지한다.
-const toolRoutes={'#quack':{name:'꽥',url:'http://localhost:8765/',icon:'/icon-quack.svg?v=6',link:'quackLink'},'#resume':{name:'리쥬메',url:'http://127.0.0.1:4343/',icon:'/icon-resume.svg?v=6',link:'resumeLink'},'#beanstack':{name:'BeanStack',url:'http://localhost:8082/',icon:'/icon-beanstack.svg?v=1',link:'beanstackLink'}};
+const toolRoutes={'#quack':{name:'꽥',url:'http://localhost:8765/',icon:'/icon-quack.svg?v=6',link:'quackLink',group:'quack'},'#resume':{name:'리쥬메',url:'http://127.0.0.1:4343/',icon:'/icon-resume.svg?v=6',link:'resumeLink'},'#beanstack':{name:'BeanStack',url:'http://localhost:8082/',icon:'/icon-beanstack.svg?v=1',link:'beanstackLink',group:'beanstack'}};
 const toolFrames={};let toolOpening='';
+const waking=new Set();
+function wakeTool(route){
+  const {group,name}=toolRoutes[route];if(!group||waking.has(group))return;
+  waking.add(group);api('containers',{group,action:'start'}).catch(error=>{if(location.hash===route&&!toolFrames[route])toast(`${name} 컨테이너를 켜지 못했습니다. ${error.message}`)}).finally(()=>setTimeout(()=>waking.delete(group),10_000));
+}
 async function openTool(route){
   const {name,url}=toolRoutes[route];
   $('toolTitle').textContent=name;$('toolExternal').href=url;
   for(const [r,frame] of Object.entries(toolFrames))frame.hidden=r!==route;
   $('toolRetry').hidden=true;$('toolStatus').textContent='';
-  if(toolFrames[route]||toolOpening===route)return;
+  if(toolOpening===route)return;
+  if(toolFrames[route]){
+    const alive=await fetch(url,{mode:'no-cors',cache:'no-store'}).then(()=>true,()=>false);
+    if(alive||location.hash!==route)return;
+    toolFrames[route].remove();delete toolFrames[route];
+  }
   toolOpening=route;$('toolStatus').textContent=`${name} 불러오는 중…`;
   try{await fetch(url,{mode:'no-cors',cache:'no-store'})}
-  catch{toolOpening='';if(location.hash===route){$('toolStatus').textContent=`${name} 서버(${new URL(url).host})가 아직 응답하지 않습니다. 켜지는 중이면 곧 자동으로 연결됩니다.`;$('toolRetry').hidden=false;setTimeout(()=>{if(location.hash===route&&!toolFrames[route])void openTool(route)},3000)}return}
+  catch{toolOpening='';if(location.hash===route){$('toolStatus').textContent=`${name} 서버(${new URL(url).host})가 아직 응답하지 않습니다. 켜지면 자동으로 연결됩니다.`;wakeTool(route);$('toolRetry').hidden=false;setTimeout(()=>{if(location.hash===route&&!toolFrames[route])void openTool(route)},3000)}return}
   toolOpening='';
   const frame=Object.assign(document.createElement('iframe'),{src:url,title:name,className:'tool-frame'});
   frame.hidden=location.hash!==route;toolFrames[route]=frame;$('toolStudio').append(frame);

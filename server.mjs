@@ -12,6 +12,7 @@ import { createTerminals } from './terminals.mjs';
 import { buildId } from './build-id.mjs';
 import { checkSpringHealth, findTests, isCode, ranTests, springCheck, testCommand, testKey, testLabel, springCommand, validHealthPath } from './verification.mjs';
 import { createSandbox } from './containers.mjs';
+import { createServices, idleChoices } from './services.mjs';
 import { pipelineTemplates } from './pipelines.mjs';
 import { readProcesses, processTree } from './resources.mjs';
 import { workerAdapters, codexCommand, antigravityCommand, claudeCommand, codexSessionFile, sessionId, tokenCount, skillsIn } from './workers.mjs';
@@ -388,7 +389,7 @@ export function prometheusText(families) {
     ...samples.map(([labels, value, suffix = '']) => `${name}${suffix}${Object.keys(labels).length ? `{${Object.entries(labels).map(([key, val]) => `${key}="${label(val)}"`).join(',')}}` : ''} ${Number.isFinite(value) ? value : 0}`)].join('\n')).join('\n') + '\n';
 }
 
-export function createDesk({ dataDir = join(root, 'data'), workerCommand = codexCommand, agyCommand = antigravityCommand, clCommand = claudeCommand, timeoutMs = 30 * 60_000, terminalKey = '', qmd = qmdRunner(), archiveDays = Number(process.env.AGENT_DESK_ARCHIVE_DAYS ?? 7), purgeDays = Number(process.env.AGENT_DESK_PURGE_DAYS ?? 1.5), difficulty = null, limits = {}, processes = readProcesses, processMs = 15_000, codexHome = process.env.CODEX_HOME || join(homedir(), '.codex'), quackUrl = process.env.AGENT_DESK_QUACK_URL || 'http://localhost:8765', pipelines = pipelineTemplates, home = homedir(), settleMs = 30_000, sandbox = createSandbox(resolve(dataDir)) } = {}) {
+export function createDesk({ dataDir = join(root, 'data'), workerCommand = codexCommand, agyCommand = antigravityCommand, clCommand = claudeCommand, timeoutMs = 30 * 60_000, terminalKey = '', qmd = qmdRunner(), archiveDays = Number(process.env.AGENT_DESK_ARCHIVE_DAYS ?? 7), purgeDays = Number(process.env.AGENT_DESK_PURGE_DAYS ?? 1.5), difficulty = null, limits = {}, processes = readProcesses, processMs = 15_000, codexHome = process.env.CODEX_HOME || join(homedir(), '.codex'), quackUrl = process.env.AGENT_DESK_QUACK_URL || 'http://localhost:8765', pipelines = pipelineTemplates, home = homedir(), settleMs = 30_000, sandbox = createSandbox(resolve(dataDir)), tools = [], services = null } = {}) {
   // 자원 자동 관리 기준. CPU·메모리는 이미 실행 중인 작업이 있을 때만 새 실행을 잡아 둔다(혼자 도는 작업은 막지 않는다).
   // ponytail: Claude·Antigravity는 CLI가 크기를 알려주지 않으면 컨텍스트 창을 20만 토큰으로 가정한다.
   // 넘겨받은 limits 객체에 기본값을 채워 그대로 쓴다. 실행 중에 기준을 바꾸면 다음 표본부터 반영된다.
@@ -562,6 +563,10 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     if (running.size && system.memory >= limit.memory) return `메모리 사용률이 ${system.memory}%라 실행 중인 작업이 끝나거나 여유가 생기면 시작합니다.${loads()[0] ? ` 실행 중인 작업 중에는 "${loads()[0].title}"이 ${(loads()[0].memory / 1024 ** 3).toFixed(1)}GB로 가장 많이 씁니다.` : ''}`;
     return '';
   };
+  // 메모리가 모자라 새 작업이 기다리게 되면 안 쓰는 도구부터 빨리 끈다.
+  services ||= createServices({ file: join(dataDir, 'containers.json'), tools, pressed: () => running.size > 0 && system.memory >= limit.memory });
+  let ticking = false;
+  const serviceTimer = setInterval(async () => { if (ticking) return; ticking = true; try { await services.tick(); } catch (error) { console.warn('컨테이너 상태를 확인하지 못했습니다.', error.message); } finally { ticking = false; } }, 30_000); serviceTimer.unref();
   // 같은 세션에서 이어 온 실행 수와 마지막 실행의 컨텍스트로 세션이 너무 길어졌는지 본다.
   const sessionRuns = runs => { let count = 0; for (let index = runs.length - 1; index >= 0; index--) { count++; if (runs[index].resume !== 'session') break; } return count; };
   const contextFull = runs => (runs.at(-1)?.context || 0) >= (runs.at(-1)?.contextWindow || limit.contextTokens) * limit.contextRatio || sessionRuns(runs) >= limit.sessionRuns;
@@ -680,7 +685,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   // 일반 작업마다 꽥 이슈를 하나 만들고 작업 상태(대기 todo · 진행 doing · 완료 done)를 따라 옮긴다.
   // 요청에 적힌 기존 QK 이슈는 참고로만 링크하고 고치지 않는다. 꽥이 꺼져 있으면 로그만 남기고 다음 상태 변화에 다시 시도한다.
   const quackBusy = new Set();
-  const quackCall = (path, method, data) => fetch(`${quackUrl}/api/${path}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(data), signal: AbortSignal.timeout(3000), redirect: 'error' })
+  const quackCall = async (path, method, data) => await services.wake('quack').catch(() => {}) ?? fetch(`${quackUrl}/api/${path}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(data), signal: AbortSignal.timeout(3000), redirect: 'error' })
     .then(async res => { if (!res.ok) throw Error(`HTTP ${res.status}`); return res.json(); });
   function quackSync(task) {
     const q = task.quack, status = task.status === 'completed' ? 'done' : task.status === 'queued' ? 'todo' : 'doing';
@@ -728,6 +733,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   async function quackInput(task, text) {
     const ids = [...new Set((String(text).match(/\bQK-\d{1,9}\b/gi) || []).map(key => key.slice(3)))].slice(0, 3);
     let out = '';
+    if (ids.length) await services.wake('quack').catch(() => {});
     for (const id of ids) {
       try {
         const res = await fetch(`${quackUrl}/api/items/${id}`, { signal: AbortSignal.timeout(2000), redirect: 'error' });
@@ -1602,6 +1608,20 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         try { worktrees = readdirSync(join(dataDir, 'worktrees')).length; } catch {}
         return json(res, 200, { ...system, running: running.size, waiting: tasks.filter(task => task.status === 'scheduled').length, worktrees, workers: loads(), hold: hold(), limits: limit });
       }
+      if (url.pathname === '/api/containers' && req.method === 'GET') return json(res, 200, await services.view());
+      if (url.pathname === '/api/containers' && req.method === 'POST') {
+        const { action, group } = await body(req);
+        if (action === 'launch') { void services.launch(); return json(res, 202, { ok: true }); }
+        if (!['start', 'stop'].includes(action) || typeof group !== 'string' || !await services.known(group)) throw fail(400, '켜거나 끌 컨테이너를 확인하세요.');
+        try { await services[action](group); } catch (error) { throw fail(409, error.message); }
+        return json(res, 200, { ok: true });
+      }
+      if (url.pathname === '/api/containers' && req.method === 'PATCH') {
+        const { minutes, group, auto } = await body(req);
+        if (minutes !== undefined && !idleChoices.includes(minutes)) throw fail(400, '자동으로 끌 시간을 확인하세요.');
+        if (group !== undefined && (typeof group !== 'string' || typeof auto !== 'boolean' || !await services.known(group))) throw fail(400, '자동으로 끌 컨테이너를 확인하세요.');
+        services.configure({ minutes, group, auto }); return json(res, 200, { ok: true });
+      }
       if (url.pathname === '/api/orchestrator' && req.method === 'GET') return json(res, 200, { ...settings(), kinds, savings: routingSavings(tasks, settings().tierCost), readable: readSettings() !== null, file: settingsFile });
       if (url.pathname === '/api/orchestrator' && req.method === 'PATCH') {
         const data = await body(req);
@@ -1744,7 +1764,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       throw fail(404, '요청한 경로를 찾을 수 없습니다.');
     } catch (error) { if (!res.headersSent) json(res, error.status || 500, { error: error.status ? error.message : '저장 또는 실행 중 오류가 발생했습니다. 서버 로그를 확인하세요.' }); if (!error.status) console.error(error); }
   });
-  server.once('close', () => { clearInterval(archiveTimer); clearInterval(systemTimer); clearInterval(processTimer); terminals.close(); for(const active of running.values()){ active.cancelled = true; active.halt?.abort(); terminate(active.child); } });
+  server.once('close', () => { clearInterval(archiveTimer); clearInterval(systemTimer); clearInterval(processTimer); clearInterval(serviceTimer); terminals.close(); for(const active of running.values()){ active.cancelled = true; active.halt?.abort(); terminate(active.child); } });
   server.closeDesk=()=>{terminals.close();server.close();};
   // 포트 충돌로 시작하지 못한 두 번째 서버가 실행 중 작업의 저장 파일을 바꾸지 않게 한다.
   server.once('listening', () => {
@@ -1761,7 +1781,10 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const dataDir=process.env.AGENT_DESK_DATA_DIR||undefined;
   const terminalKey=process.env.AGENT_DESK_TERMINAL==='1'?readFileSync(join(dataDir,'terminal-access.key'),'utf8').trim():'';
-  const server = createDesk({dataDir,terminalKey});
+  // ponytail: 도구 폴더는 이 PC 배치(바탕화면\Queck, BeanStack)에 고정. 다른 PC면 이 두 줄만 고친다. BeanStack은 8080을 다른 Java 앱이 써서 8082로 띄운다.
+  const toolsDir=process.env.AGENT_DESK_TOOLS_DIR;
+  const tools=toolsDir?[{group:'quack',name:'꽥',dir:join(toolsDir,'Queck'),url:'http://localhost:8765/api/stages'},{group:'beanstack',name:'BeanStack',dir:join(toolsDir,'BeanStack'),url:'http://localhost:8082/',env:{APP_PORT:'8082'}}]:[];
+  const server = createDesk({dataDir,terminalKey,tools});
   const address = `http://127.0.0.1:${Number(process.env.AGENT_DESK_PORT || 8766)}`;
   const open = () => {
     if (!process.argv.includes('--open')) return;

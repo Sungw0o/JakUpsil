@@ -20,6 +20,7 @@ if(process.platform==='darwin')process.env.PATH=[loginPath(),process.env.PATH,'/
 let backend, window, address, terminalKey;
 const windows = new Map();
 const localTools=new Map([[8765,'꽥'],[4343,'리쥬메'],[8082,'BeanStack']]);
+const toolGroups=new Map([['꽥','quack'],['BeanStack','beanstack']]);
 const toolIcons=new Map([['꽥','icon-quack.png'],['리쥬메','icon-resume.png'],['BeanStack','icon-beanstack.png']]);
 
 function openWindow(url, label, options = {}) {
@@ -34,7 +35,8 @@ function openWindow(url, label, options = {}) {
     if (!next || next.username || next.password) return;
     const localLabel=next.protocol==='http:' && ['localhost','127.0.0.1'].includes(next.hostname) && localTools.get(Number(next.port));
     if(address && next.origin===new URL(address).origin && window && !window.isDestroyed()){window.show();window.focus();}
-    else if(localLabel)openWindow(next.href,localLabel);
+    // 안 써서 꺼 둔 도구면 켜질 때까지 기다렸다 연다.
+    else if(localLabel)void (toolGroups.has(localLabel)?callContainers({action:'start',group:toolGroups.get(localLabel)}):Promise.resolve()).catch(()=>{}).then(()=>openWindow(next.href,localLabel));
     else if(next.protocol==='https:')void shell.openExternal(next.href).catch(()=>{});
   }
   view.webContents.on('will-navigate',(event,target)=>{
@@ -89,7 +91,7 @@ async function startBackend() {
   if(!existsSync(keyFile))writeFileSync(keyFile,randomBytes(24).toString('hex'),{mode:0o600,flag:'wx'});
   terminalKey=readFileSync(keyFile,'utf8').trim();
   if(!/^[a-f0-9]{48}$/.test(terminalKey))throw Error('작업실 터미널 접근 설정을 확인하세요.');
-  const env={...process.env,PATH:path,AGENT_DESK_PORT:'8769',AGENT_DESK_DATA_DIR:dataDir,AGENT_DESK_DESKTOP:'1',AGENT_DESK_TERMINAL:'1'};
+  const env={...process.env,PATH:path,AGENT_DESK_PORT:'8769',AGENT_DESK_DATA_DIR:dataDir,AGENT_DESK_DESKTOP:'1',AGENT_DESK_TERMINAL:'1',...(smoke?{}:{AGENT_DESK_TOOLS_DIR:app.getPath('desktop')})};
   if(smoke)return startSmokeBackend(env);
   const url='http://127.0.0.1:8769/';
   const probe=async()=>{
@@ -144,12 +146,9 @@ async function startBackend() {
 }
 
 // 꽥·리쥬메를 작업실과 함께 켠다. Resume.exe·Quack.exe 실행기와 같은 방식: 이미 켜져 있으면 두고, 끌 때도 같이 끄지 않는다.
-// ponytail: 경로는 이 PC 배치(다운로드\이력서 & 포트폴리오, 바탕화면\Queck)에 고정. 다른 PC면 이 두 줄만 고친다.
+// ponytail: 경로는 이 PC 배치(다운로드\이력서 & 포트폴리오)에 고정. 다른 PC면 이 줄만 고친다.
 const answers=url=>fetch(url,{signal:AbortSignal.timeout(1500),redirect:'manual'}).then(()=>true,()=>false);
-const exitCode=(command,args,cwd,env)=>new Promise(resolve=>{
-  const child=spawn(command,args,{cwd,windowsHide:true,stdio:'ignore',...(env?{env:{...process.env,...env}}:{})});
-  child.once('error',()=>resolve(-1)); child.once('exit',code=>resolve(code));
-});
+const callContainers=data=>fetch(new URL('api/containers',address),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),redirect:'error'});
 async function startTools(){
   const resume=join(app.getPath('downloads'),'이력서 & 포트폴리오');
   if(existsSync(join(resume,'scripts','career-workspace.mjs')) && !await answers('http://127.0.0.1:4343/')){
@@ -157,15 +156,8 @@ async function startTools(){
     const log=openSync(join(logDir,'server.log'),'a');
     spawn('node',['scripts/career-workspace.mjs'],{cwd:resume,windowsHide:true,detached:true,stdio:['ignore',log,log]}).on('error',()=>{}).unref();
   }
-  // 꽥과 BeanStack은 Docker로 돈다. BeanStack은 8080을 이 PC의 다른 Java 앱이 써서 APP_PORT=8082로 띄운다(BeanStack.exe와 같음).
-  const desk=app.getPath('desktop');
-  const stacks=[{dir:join(desk,'Queck'),url:'http://localhost:8765/api/stages'},{dir:join(desk,'BeanStack'),url:'http://localhost:8082/',env:{APP_PORT:'8082'}}];
-  const down=[];
-  for(const s of stacks)if(existsSync(join(s.dir,'docker-compose.yml')) && !await answers(s.url))down.push(s);
-  if(!down.length)return;
-  const { ensureEngine }=await import(new URL('./containers.mjs',pathToFileURL(join(root,'server.mjs'))));
-  if(!await ensureEngine(240_000))return;
-  for(const s of down)await exitCode('docker',['compose','up','-d'],s.dir,s.env);
+  // 꽥과 BeanStack은 Docker로 돈다. 켜고 끄는 일은 서버(services.mjs)가 맡는다.
+  await callContainers({action:'launch'});
 }
 
 if (!smoke && !app.requestSingleInstanceLock()) app.quit();

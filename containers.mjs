@@ -18,11 +18,11 @@ const locked = ['--cap-drop', 'ALL', '--security-opt', 'no-new-privileges'];
 const hash = value => createHash('sha256').update(value).digest('hex').slice(0, 16);
 
 // 컨테이너는 docker 명령을 끊어도 계속 돌므로, 멈추거나 시간이 넘으면 이름으로 지운다.
-function docker(args, { input = '', onText, signal, limitMs = 60_000, name } = {}) {
+export function docker(args, { input = '', onText, signal, limitMs = 60_000, name, cwd, env } = {}) {
   return new Promise(done => {
     if (signal?.aborted) return done({ code: -1, output: '', timedOut: false });
     let output = '', timedOut = false, fallback;
-    const child = spawn('docker', args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn('docker', args, { cwd, env: { ...process.env, ...env }, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     const stop = () => {
       if (name) execFile('docker', ['rm', '-f', '-v', name], { windowsHide: true }, () => {});
       fallback = setTimeout(() => child.kill(), name ? 10_000 : 0);
