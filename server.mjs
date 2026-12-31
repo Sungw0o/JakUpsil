@@ -888,7 +888,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     try {
       const { passed, timedOut, output } = await sandbox.run({ project: task.project, test, signal, limitMs: Math.min(timeoutMs, 15 * 60_000), note: text => log(task, `${tag}${text}\n`),
         onText: data => { const lines = (rest + data).split('\n'); rest = lines.pop(); pending += lines.map(line => `${tag}${line}\n`).join(''); if (Date.now() - flushed > 1000) flush(); } });
-      return { passed, timedOut, ran: !timedOut && ranTests(output) };
+      return { passed, timedOut, ran: !timedOut && (test.kind === springCheck || ranTests(output)) };
     } finally { if (rest) pending += `${tag}${rest}\n`; flush(); }
   };
   // 권한 승인이 꺼진 AI는 명령을 못 돌리지만 테스트 파일은 고칠 수 있다. 그것을 대신 실행해 제한을 풀어 주지 않도록, 사용자가 허용했거나 컨테이너로 떼어 놓았을 때만 돌린다.
@@ -900,7 +900,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     run.after = run.before && snapshot(task, `run-${run.number}-after`) || undefined; // 테스트가 남긴 파일이 AI 변경에 섞이기 전에 남긴다.
     const code = changedSince(task, run.after)?.filter(isCode), day = 24 * 60 * 60_000;
     if (!testsAllowed(task.project)) { run.testNote = "'모든 권한 승인'이 꺼져 있어 테스트는 돌리지 않고 형식만 확인"; return null; }
-    const box = saved?.container === true, all = findTests(task.project, box).filter(test => !box || test.kind !== springCheck), within = (file, dir) => file.startsWith(dir + '/');
+    const box = saved?.container === true, all = findTests(task.project, box), within = (file, dir) => file.startsWith(dir + '/');
     // 루트의 테스트는 대개 아래 폴더 테스트까지 함께 돌리므로, 바뀐 곳이 모두 자기 테스트가 있는 아래 폴더면 두 번 돌리지 않는다.
     const touched = all.filter(test => task.testAll || !code || code.some(file => test.dir ? within(file, test.dir) : !all.some(other => other.dir && within(file, other.dir))));
     // 통과한 적 없이 깨진 테스트는 하루 동안 건너뛴다. 같은 작업을 이어 갈 때는 고쳤는지 봐야 하므로 다시 돌린다.
