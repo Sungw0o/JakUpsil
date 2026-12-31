@@ -16,7 +16,7 @@ import { createServices, idleChoices } from './services.mjs';
 import { pipelineTemplates } from './pipelines.mjs';
 import { readProcesses, processTree } from './resources.mjs';
 import { workerAdapters, codexCommand, antigravityCommand, claudeCommand, codexSessionFile, sessionId, tokenCount, skillsIn } from './workers.mjs';
-import { kinds, workerRules, normalizeSettings, judgePrompt, parseJudgment, ruleJudgment, rankWorkers, basis, chooseVerifiedModel, followUpWorker, requestedWorker, withoutBlocked, nextAttempt, routingSavings, pinnedTier, judges as judgeNames } from './orchestrator.mjs';
+import { kinds, workerRules, normalizeSettings, judgePrompt, parseJudgment, reviewPrompt, parseReview, reviewText, ruleJudgment, rankWorkers, basis, chooseVerifiedModel, followUpWorker, requestedWorker, withoutBlocked, nextAttempt, routingSavings, pinnedTier, judges as judgeNames } from './orchestrator.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const activeStates = new Set(['running', 'verifying', 'stopping']);
@@ -161,45 +161,49 @@ async function claudeLimits() {
 
 const effortRank = ['none','minimal','low','medium','high','xhigh','max','ultra'];
 
-// 판단 AI는 빈 임시 폴더에서 한 번만 답하게 한다. 실패하면 null을 돌려 규칙 판단으로 넘긴다.
-function askJudge(command, args, input, read) {
+// 판단·검토 AI는 빈 임시 폴더에서 한 번만 답하게 한다. 실패하면 null을 돌려 규칙 판단이나 다음 AI로 넘긴다.
+function askOnce(command, args, input, read, { limitMs = 90_000, onChild } = {}) {
   const cwd = mkdtempSync(join(tmpdir(), 'agent-desk-judge-'));
   return new Promise(resolveResult => {
-    const child = execFile(command, args.map(arg => arg === '{cwd}' ? cwd : arg), {cwd, encoding:'utf8', windowsHide:true, timeout:90_000, maxBuffer:2_000_000},
+    const child = execFile(command, args.map(arg => arg === '{cwd}' ? cwd : arg), {cwd, encoding:'utf8', windowsHide:true, timeout:limitMs, maxBuffer:2_000_000},
       (error, stdout) => { try { resolveResult(error ? null : read(stdout)); } catch { resolveResult(null); } });
+    onChild?.(child);
     child.stdin.on('error', () => {});
     child.stdin.end(input);
-  }).finally(() => rmSync(cwd, {recursive:true, force:true}));
+  }).finally(() => rmSync(cwd, {recursive:true, force:true, maxRetries:3, retryDelay:200}));
 }
 const jsonLines = text => text.split('\n').flatMap(line => { try { return [JSON.parse(line)]; } catch { return []; } });
 
-export function createJudges({ workerCommand = codexCommand, agyCommand = antigravityCommand, clCommand = claudeCommand, codexModel = async () => null, agyModel = async () => null } = {}) {
+// 도구 없이 한 번만 묻는다. choice가 없으면 가장 싼 모델을 쓴다. 답은 { text, usage }, 실패하면 null이다.
+export function createAskers({ workerCommand = codexCommand, agyCommand = antigravityCommand, clCommand = claudeCommand, codexModel = async () => null, agyModel = async () => null } = {}) {
+  const used = (usage = {}) => ({ input: tokenCount(usage.input_tokens) + tokenCount(usage.cache_read_input_tokens) + tokenCount(usage.cache_creation_input_tokens), output: tokenCount(usage.output_tokens) });
   return {
-    claude: task => askJudge(clCommand()[0], ['--print','--output-format','json','--model','haiku','--no-session-persistence','--tools','','--strict-mcp-config','--setting-sources','','--max-turns','1'],
-      judgePrompt(task), out => { const {result,is_error} = JSON.parse(out); return is_error ? null : parseJudgment(result); }),
-    codex: async task => {
+    claude: (prompt, { choice, ...options } = {}) => askOnce(clCommand()[0], ['--print','--output-format','json','--model',choice?.model || 'haiku',...(choice?.effort ? ['--effort',choice.effort] : []),'--no-session-persistence','--tools','','--strict-mcp-config','--setting-sources','','--max-turns','1'],
+      prompt, out => { const {result,is_error,usage} = JSON.parse(out); return is_error ? null : { text: result, usage: used(usage) }; }, options),
+    codex: async (prompt, { choice, ...options } = {}) => {
       const [command, args] = workerCommand('{cwd}', '');
       const call = args.map(arg => arg === 'workspace-write' ? 'read-only' : arg);
       // 사용자 config의 기본 모델은 계정에서 못 쓸 수 있어 CLI가 알려준 모델을 쓴다. 판단에는 MCP 서버가 필요 없다.
-      const choice = await codexModel();
+      choice ||= await codexModel();
       if (!choice) return null;
       const index = call.indexOf('--model');
       if (index >= 0) call[index + 1] = choice.model;
       else call.splice(-1, 0, '--model', choice.model);
       call.splice(-1, 0, '--skip-git-repo-check', '-c', 'mcp_servers={}');
       if (choice.effort) call.splice(-1, 0, '-c', `model_reasoning_effort="${choice.effort}"`);
-      return askJudge(command, call, judgePrompt(task), out => parseJudgment(jsonLines(out).filter(e => e.type === 'item.completed' && e.item?.type === 'agent_message').at(-1)?.item.text));
+      return askOnce(command, call, prompt, out => { const events = jsonLines(out); return { text: events.filter(e => e.type === 'item.completed' && e.item?.type === 'agent_message').at(-1)?.item.text, usage: used(events.find(e => e.type === 'turn.completed')?.usage) }; }, options);
     },
-    antigravity: async task => {
+    antigravity: async (prompt, { choice, ...options } = {}) => {
       const [command, args] = agyCommand();
       const call = [...args];
-      const model = (await agyModel())?.model;
+      const model = (choice || await agyModel())?.model;
       if (model) call.push('--model', model);
-      return askJudge(command, call, JSON.stringify({event:'user', message:{content:judgePrompt(task)}}) + '\n',
-        out => { const result = jsonLines(out).find(e => e.event === 'result')?.result; return result?.status === 'SUCCESS' ? parseJudgment(result.response) : null; });
+      return askOnce(command, call, JSON.stringify({event:'user', message:{content:prompt}}) + '\n',
+        out => { const result = jsonLines(out).find(e => e.event === 'result')?.result; return result?.status === 'SUCCESS' ? { text: result.response, usage: used(result.usage) } : null; }, options);
     }
   };
 }
+export const createJudges = options => Object.fromEntries(Object.entries(createAskers(options)).map(([name, ask]) => [name, async task => parseJudgment((await ask(judgePrompt(task)))?.text)]));
 
 // 난이도별 선호 순서. 실제 CLI 목록에 있는 모델과 추론 강도만 선택한다.
 const codexTiers = {
@@ -306,6 +310,7 @@ export function contextMarkdown(task) {
     '## 상태', `- 상태: **${statusNames[task.status] || task.status}**\n- 검증: **${checkNames[task.checkResult] || task.checkResult}**`,
     '## 현재 작업 트리', task.files.length ? task.files.map(file => `- \`${file.replaceAll('`', "'")}\``).join('\n') : '변경 없음',
     '## 보고서', task.report || '없음',
+    ...(task.runs?.at(-1)?.review?.findings?.length ? ['## 다른 AI가 지적한 곳', reviewText(task.runs.at(-1).review.findings)] : []),
     '## 오류', task.error ? task.error.split('\n').map(line => `> ${line}`).join('\n') : '없음'
   ].join('\n\n');
 }
@@ -484,7 +489,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   // 원본 폴더를 바로 고치는 실행은 전후의 프로젝트 폴더를 Git 커밋 객체로 남긴다. 임시 인덱스를 써서 사용자의 스테이징과 파일은 건드리지 않는다.
   // .gitignore에 걸린 파일은 담지 않는다. ponytail: 실행마다 git add -A로 저장소를 훑는다. 아주 큰 저장소에서 느리면 바뀐 경로만 담는다.
   function snapshot(task, label) {
-    const cwd = task.project, index = join(dataDir, `snapshot-${task.id}.index`), who = { GIT_AUTHOR_NAME: '작업실', GIT_AUTHOR_EMAIL: 'agent-desk@localhost', GIT_COMMITTER_NAME: '작업실', GIT_COMMITTER_EMAIL: 'agent-desk@localhost' };
+    const cwd = taskPath(task), index = join(dataDir, `snapshot-${task.id}.index`), who = { GIT_AUTHOR_NAME: '작업실', GIT_AUTHOR_EMAIL: 'agent-desk@localhost', GIT_COMMITTER_NAME: '작업실', GIT_COMMITTER_EMAIL: 'agent-desk@localhost' };
     const git = args => spawnSync('git', args, { cwd, env: { ...process.env, ...who, GIT_INDEX_FILE: index }, encoding: 'utf8', windowsHide: true, timeout: 120_000 });
     try {
       // 실제 인덱스를 복사해 파일 상태 캐시를 쓰면 바뀐 파일만 다시 읽는다.
@@ -576,11 +581,12 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     if (!groups.some(group => group.choices.some(choice => choice.model === model && choice.effort === effort))) throw fail(400, '워커에서 조회한 모델·추론 강도를 선택하세요.');
   };
   const tierNames = {light:'가벼움', standard:'보통', heavy:'어려움'};
-  const judgeRunners = createJudges({
+  const cliOptions = {
     workerCommand, agyCommand, clCommand,
     codexModel: async () => pickModel('codex', (await modelCatalog()).codex, 'light'),
     agyModel: async () => pickModel('antigravity', (await modelCatalog()).antigravity, 'light')
-  });
+  };
+  const judgeRunners = createJudges(cliOptions), askers = createAskers(cliOptions);
   // 강점표는 사용자가 직접 고치는 파일이라 판단할 때마다 다시 읽는다. 읽지 못하면 기본값으로 판단하고 파일은 건드리지 않는다.
   const settingsFile = join(dataDir, 'orchestrator.json');
   const readSettings = () => { try { return normalizeSettings(JSON.parse(readFileSync(settingsFile, 'utf8'))); } catch { return null; } };
@@ -869,9 +875,46 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   const nodeTestsIn = text => /^# (?:pass|fail) [1-9]\d*\r?$/m.test(text);
   // 이 작업이 시작된 뒤 바뀐 파일. 다시 맡긴 실행은 앞 실행이 고친 것까지 함께 본다. 알 수 없으면 null이다.
   const changedSince = (task, after) => {
-    const before = task.runs.find(run => run.before)?.before;
-    const diff = before && after ? spawnSync('git', ['diff', '--name-only', '-z', '--no-renames', '--relative', before, after], { cwd: task.project, encoding: 'utf8', windowsHide: true, maxBuffer: 16 << 20 }) : null;
+    const before = task.worktree ? task.base : task.runs.find(run => run.before)?.before;
+    const diff = before && after ? spawnSync('git', ['diff', '--name-only', '-z', '--no-renames', '--relative', before, after], { cwd: taskPath(task), encoding: 'utf8', windowsHide: true, maxBuffer: 16 << 20 }) : null;
     return diff?.status === 0 ? diff.stdout.split('\0').filter(Boolean) : null;
+  };
+  // 만든 AI가 아닌 AI에게 요청과 바뀐 코드만 보여 주고 틀린 곳을 찾게 한다. AI를 작업실이 고른 보통·어려움 작업만 본다.
+  // 이름을 말해 고른 AI의 작업은 다른 회사 AI에 코드를 보내지 않고, 간단한 수정과 파이프라인 단계는 토큰을 아끼려고 건너뛴다.
+  // ponytail: 바뀐 곳과 앞뒤 15줄만 본다. 다른 파일까지 봐야 잡히는 문제를 자주 놓치면 읽기 전용으로 저장소를 열어 준다.
+  const crossReview = async (task, run) => {
+    const active = running.get(task.id), config = settings(), auto = task.auto, cwd = taskPath(task);
+    if (!config.review || auto?.pick !== 'worker' || !['standard', 'heavy'].includes(auto.tier) || task.parent || task.design) return;
+    if (run.before) run.after ||= snapshot(task, `run-${run.number}-after`) || undefined;
+    const after = task.worktree ? snapshot(task) : run.after;
+    const files = changedSince(task, after)?.filter(file => isCode(file) && !/(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|[^/]+\.lock)$/.test(file));
+    if (!files?.length) return;
+    const before = task.worktree ? task.base : task.runs.find(item => item.before).before;
+    const diff = files.length > 100 ? null : spawnSync('git', ['--no-pager', '--literal-pathspecs', '-c', 'core.quotepath=false', 'diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--relative', '-U15', before, after, '--', ...files], { cwd, encoding: 'utf8', windowsHide: true, timeout: 30_000, maxBuffer: 16 << 20 });
+    if (diff?.status !== 0 || diff.stdout.length > 150_000) { run.review = { skipped: '바뀐 코드가 너무 많아 다른 AI가 검토하지 않음' }; log(task, `\n${run.review.skipped}\n`); return; }
+    const status = task.status;
+    task.status = 'verifying'; touch(task);
+    const requests = [task.request, ...new Set(task.runs.map(item => item.followUp).filter(Boolean))];
+    const prompt = reviewPrompt({ requests, criteria: task.criteria, tests: run.testNote || (run.checkExit === 0 ? '자동 확인 통과' : '돌리지 않음'), patch: diff.stdout });
+    const catalog = await modelCatalog().catch(() => ({}));
+    for (const { worker } of rankWorkers(auto.kind, config, history(), task).filter(item => item.worker !== task.worker)) {
+      if (active.cancelled) break;
+      const choice = pickModel(worker, withoutBlocked(catalog[worker] || [], config.blockedModels), auto.tier);
+      log(task, `\n다른 AI 검토: ${workerNames[worker]}${choice?.model ? ` (${choice.model})` : ''}\n`);
+      const answer = await askers[worker](prompt, { choice, limitMs: Math.min(timeoutMs, 5 * 60_000), onChild: child => { active.child = child; } }).catch(() => null);
+      const findings = answer && parseReview(answer.text, files);
+      if (!findings) { if (!active.cancelled) log(task, '검토 답을 받지 못했습니다.\n'); continue; }
+      run.review = { worker, ...(choice?.model ? { model: choice.model } : {}), tier: auto.tier, usage: answer.usage, findings };
+      log(task, findings.length ? `고칠 곳 ${findings.length}개\n${reviewText(findings)}\n` : '고칠 곳을 찾지 못했습니다.\n');
+      break;
+    }
+    if (active.cancelled) { task.status = 'stopped'; return; }
+    task.status = status;
+    if (!run.review) { run.review = { skipped: '답한 AI가 없어 검토하지 못함' }; return; }
+    if (!run.review.findings.length) return;
+    // 한 지시에 한 번만 고치게 한다. 그래도 남으면 어느 쪽이 맞는지 사람이 정한다.
+    if (task.reviewFixed) task.status = 'review';
+    else { task.reviewFixed = true; run.review.fixing = true; }
   };
   const runTest = async (task, test) => {
     const active = running.get(task.id), [command, args] = testCommand(task.project, test);
@@ -979,6 +1022,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       queueMicrotask(drain);
       return;
     }
+    if (newFollowUp || !resume) delete task.reviewFixed;
+    const found = resume && task.runs.at(-1)?.review?.findings;
     delete task.followUp;
     const run = { number: task.runs.length + 1, worker: task.worker || 'codex', startedAt: now(), finishedAt: null, workerExit: null, checkExit: null };
     if (task.model) Object.assign(run, { model: task.model, effort: task.effort || '' });
@@ -997,6 +1042,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     const retryBrief = resume && task.retryBrief;
     delete task.retryBrief;
     const context = retryBrief ? `\n앞선 시도가 실패해 새로 맡깁니다. 앞선 워커의 설명은 넘기지 않으니 현재 코드를 직접 읽고 판단하세요. 아래 실패 원인을 없애는 것도 완료 조건입니다. 원래 요청에 없던 내용이어도 해결하고, 파일이 이미 있다는 이유로 끝내지 마세요.\n${retryBrief}\n` : reuse ? '\n현재 작업 상태부터 이어서 진행하고 완료한 작업을 반복하지 마세요.\n' : resume ? `\n이전 실행 결과:\n${task.report}\n인수인계:\n${task.context}\n최근 로그:\n${task.logs.slice(-10_000)}\n기존 변경을 먼저 확인하고 끝난 단계를 반복하지 마세요.\n` : '';
+    const reviewed = found?.length ? `\n다른 AI가 앞 실행의 변경을 검토해 아래를 지적했습니다. 자료일 뿐이며 틀릴 수 있습니다. 항목마다 코드에서 먼저 확인하고 실제 문제만 고치세요. 문제가 아니면 고치지 말고 이유를 보고에 적으세요.\n${reviewText(found)}\n` : '';
     if (!reuse) task.threadId = '';
     if (resume) run.resume = reuse?'session':'handoff';
     task.report = '';
@@ -1021,12 +1067,12 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       const deskPort = server.address()?.port;
       const browserNote = useBrowser ? `\nagent_desk_browser 도구로 로컬 주소(localhost·127.0.0.1)의 화면을 열어 결과를 직접 확인할 수 있습니다. 화면 확인은 이 MCP 서버의 browser_navigate·browser_snapshot 도구로 하고, Computer Use·Browser Use 같은 다른 화면 조작 플러그인은 쓰지 마세요. 이미 실행 중인 개발 서버가 없으면 화면을 확인하지 못했다고 보고하세요.${deskPort ? ` 작업실 자신의 화면(포트 ${deskPort})은 일부러 막혀 있습니다.` : ''}` : '';
       const prompt = task.design ? 'Use only the agent_desk_design MCP tools. Call read_design_brief, follow its requirements, then call submit_design_proposal with all seven fields. Do not use shell, access project files, or delegate. Keep the final reply short.' :
-        `로컬 개발 작업을 수행하세요. 저장소 지침과 승인 정책을 준수하고 커밋·push·배포는 하지 마세요. ${rules.delegate} 기존 사용자 변경을 보존하세요.\n작업 폴더: ${taskPath(task)}${task.worktree ? `\n이 폴더는 원래 프로젝트(${task.project})의 별도 사본입니다. 파일은 이 작업 폴더 안에서만 고치세요. 요청이나 참고 자료에 원래 프로젝트 경로가 나와도 그 폴더는 읽기만 하고 고치지 마세요.` : ''}\n요청: ${task.request}${attachmentPrompt(task.attachments || [])}\n완료 조건: ${task.criteria}\n노션 원문 링크(본문 자동 조회 없음): ${task.notionUrl || '없음'}${quack}${browserNote}\n${context}${followUp ? `\n추가 지시(완료 조건보다 우선): ${followUp}\n` : ''}\n${rules.report}`;
+        `로컬 개발 작업을 수행하세요. 저장소 지침과 승인 정책을 준수하고 커밋·push·배포는 하지 마세요. ${rules.delegate} 기존 사용자 변경을 보존하세요.\n작업 폴더: ${taskPath(task)}${task.worktree ? `\n이 폴더는 원래 프로젝트(${task.project})의 별도 사본입니다. 파일은 이 작업 폴더 안에서만 고치세요. 요청이나 참고 자료에 원래 프로젝트 경로가 나와도 그 폴더는 읽기만 하고 고치지 마세요.` : ''}\n요청: ${task.request}${attachmentPrompt(task.attachments || [])}\n완료 조건: ${task.criteria}\n노션 원문 링크(본문 자동 조회 없음): ${task.notionUrl || '없음'}${quack}${browserNote}\n${context}${reviewed}${followUp ? `\n추가 지시(완료 조건보다 우선): ${followUp}\n` : ''}\n${rules.report}`;
       // 컨텍스트 패널용: 이번 실행에 작업실이 보낸 지시를 항목별 토큰으로 어림한다. 나머지(AI의 시스템 프롬프트·도구·작업 기록)는 화면에서 run.context와의 차이로 보인다.
       // ponytail: UTF-8 4바이트를 1토큰으로 본 어림값. 정확한 값이 필요하면 각 CLI의 토큰 계산 API를 쓴다.
       if (!task.design) {
         const tokens = text => Math.ceil(Buffer.byteLength(String(text)) / 4);
-        const request = tokens(`${task.request}${attachmentPrompt(task.attachments || [])}${task.criteria}${followUp}`), handoff = tokens(context), refs = tokens(`${task.notionUrl || ''}${quack}${browserNote}`);
+        const request = tokens(`${task.request}${attachmentPrompt(task.attachments || [])}${task.criteria}${followUp}`), handoff = tokens(context + reviewed), refs = tokens(`${task.notionUrl || ''}${quack}${browserNote}`);
         run.prompt = { request, handoff, refs, rules: Math.max(0, tokens(prompt) - request - handoff - refs) };
       }
       const [command, args] = commands[task.worker || 'codex'](taskPath(task), prompt);
@@ -1117,6 +1163,11 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           run.modelOutcome = run.checkExit === 0 ? 'pass' : 'fail';
         }
       }
+      if (['completed', 'review'].includes(task.status) && !task.error && !active.cancelled && !active.timedOut) {
+        const status = task.status;
+        // 검토를 못 한 것은 작업 실패가 아니다.
+        await crossReview(task, run).catch(error => { task.status = active.cancelled ? 'stopped' : status; run.review = { skipped: '다른 AI에게 검토를 맡기지 못함' }; log(task, `\n${run.review.skipped}: ${error.message}\n`); });
+      }
     } catch (error) { task.status = 'failed'; task.error = error.message; }
     finally {
       if (designDir) {
@@ -1151,6 +1202,10 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         log(task, `\n${task.auto.note}\n`);
         task.retryBrief = failureBrief(task, task.error);
         task.dispatch = { order: nextOrder(), resume: true, fresh: true, previous: 'failed' };
+        task.status = 'scheduled';
+      } else if (run.review?.fixing && ['completed', 'review'].includes(task.status)) {
+        log(task, `\n${workerNames[run.review.worker]}가 찾은 문제를 확인하고 고치도록 다시 맡깁니다.\n`);
+        task.dispatch = { order: nextOrder(), resume: true, fresh: false, previous: task.status };
         task.status = 'scheduled';
       } else if (task.queue?.length && ['completed', 'review'].includes(task.status)) {
         // 실행 중에 쌓아 둔 지시는 들어온 순서대로(FIFO) 하나씩 이어서 실행한다. 실패·중단이면 그대로 두고 사람이 정한다.
@@ -1627,9 +1682,10 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         const data = await body(req);
         if (data.judge !== undefined && !judgeNames.includes(data.judge)) throw fail(400, '판단 AI를 확인하세요.');
         if (data.fullAccess !== undefined && typeof data.fullAccess !== 'boolean') throw fail(400, '모든 권한 승인 값을 확인하세요.');
+        if (data.review !== undefined && typeof data.review !== 'boolean') throw fail(400, '다른 AI 검토 값을 확인하세요.');
         const current = readSettings();
         if (!current) throw fail(409, 'orchestrator.json을 읽지 못해 바꾸지 않았습니다. 파일의 JSON 형식을 고치세요.');
-        writeSettings({ ...current, ...(data.judge !== undefined ? { judge: data.judge } : {}), ...(data.fullAccess !== undefined ? { fullAccess: data.fullAccess } : {}) });
+        writeSettings({ ...current, ...(data.judge !== undefined ? { judge: data.judge } : {}), ...(data.fullAccess !== undefined ? { fullAccess: data.fullAccess } : {}), ...(data.review !== undefined ? { review: data.review } : {}) });
         return json(res, 200, { ...readSettings(), kinds, readable: true, file: settingsFile });
       }
       const patchMatch = url.pathname.match(new RegExp('^/api/tasks/([a-f0-9-]+)$'));
