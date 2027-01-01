@@ -715,6 +715,16 @@ label small {margin-left:5px;font-weight:400}
 .meter-row small:empty {display:none}
 .system-panel .label-row {margin:0}
 .system-hold {color:var(--warn);font-weight:600}
+.container-head {display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.container-head h3 {margin:0 auto 0 0;font-size:13.5px}
+.container-head label {margin:0;font-size:12.5px}
+.container-head select {width:auto}
+.container-row {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:2px 12px;padding:6px 0;border-top:1px solid var(--line);font-size:12.5px}
+.container-row b {display:block;font-weight:600;overflow-wrap:anywhere}
+.container-row small {font-variant-numeric:tabular-nums}
+.container-row label {display:flex;align-items:center;gap:6px;min-height:40px;margin:0;font-size:12.5px;font-weight:400}
+.container-row label input {width:auto}
+.container-row button {min-height:40px;min-width:52px}
 
 #guideDialog {width:min(640px,calc(100% - 24px))}
 .guide {overflow:auto;max-height:calc(100dvh - 190px);font-size:14.5px;line-height:1.62;text-wrap:pretty}
@@ -740,6 +750,10 @@ label small {margin-left:5px;font-weight:400}
 .note {margin-top:10px;line-height:1.55}
 .error {padding:10px 12px;color:var(--bad);border:1px solid color-mix(in srgb,var(--bad) 35%,var(--line));background:var(--bad-bg);border-radius:6px;margin:10px 14px;font-size:13px;white-space:pre-wrap}
 .notion-page .error {margin:8px 0 0}
+.cross-review {margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;font-size:13.5px;line-height:1.55}
+.cross-review ul {margin:6px 0 0;padding-left:18px}
+.cross-review li {margin-top:6px;overflow-wrap:anywhere}
+.cross-review li small {display:block;color:var(--muted);font-size:12.5px}
 #toast {position:fixed;bottom:44px;left:50%;transform:translateX(-50%);max-width:90vw;background:var(--text);color:var(--bg);padding:8px 14px;border-radius:6px;font-size:12.5px;font-weight:500;box-shadow:var(--shadow-modal);z-index:40}
 
 /* 반응형: 태블릿 및 모바일 드로어 */
@@ -1092,7 +1106,8 @@ label small {margin-left:5px;font-weight:400}
     <label for="notionUrl">노션 작업 링크 <small>선택 · 요구사항과 결과를 기록할 페이지</small></label><input id="notionUrl" name="notionUrl" type="url" maxlength="2000" placeholder="https://www.notion.so/…">
     <details class="fold" id="createTech" style="margin-top:12px;border-top:1px solid var(--line);padding-top:6px"><summary>자세히 <small>모델·추론 강도·Fast·권한 설정</small></summary>
       <label for="taskModel">모델 · 추론 강도</label><select id="taskModel"><option value="">AI 기본값</option></select>
-      <div id="autoOptions"><div class="label-row"><label for="judge">판단 AI <small>모든 자동 작업에 적용</small></label><details class="hint"><summary aria-label="설명 보기">?</summary><p>판단 AI는 요청을 읽고 유형과 난이도를 정합니다. 실패하면 단계를 올리거나 다른 AI가 이어받습니다. 강점표는 <span id="strengthsFile" class="mono" style="overflow-wrap:anywhere"></span>에서 고칩니다.<span id="routingSavings"></span></p></details></div><select id="judge"><option value="claude">Claude Haiku</option><option value="codex">Codex · Low</option><option value="antigravity">Antigravity</option><option value="rules">AI 없이 키워드 규칙</option></select></div>
+      <div id="autoOptions"><div class="label-row"><label for="judge">판단 AI <small>모든 자동 작업에 적용</small></label><details class="hint"><summary aria-label="설명 보기">?</summary><p>판단 AI는 요청을 읽고 유형과 난이도를 정합니다. 실패하면 단계를 올리거나 다른 AI가 이어받습니다. 강점표는 <span id="strengthsFile" class="mono" style="overflow-wrap:anywhere"></span>에서 고칩니다.<span id="routingSavings"></span></p></details></div><select id="judge"><option value="claude">Claude Haiku</option><option value="codex">Codex · Low</option><option value="antigravity">Antigravity</option><option value="rules">AI 없이 키워드 규칙</option></select>
+        <div class="label-row"><label class="fast-option" for="crossReview"><input id="crossReview" type="checkbox">다른 AI가 결과 검토 <small>모든 자동 작업에 적용</small></label><details class="hint"><summary aria-label="설명 보기">?</summary><p>자동으로 배정한 보통·어려움 작업이 끝나면, 만들지 않은 AI가 요청과 바뀐 코드만 보고 틀린 곳을 찾습니다. 찾으면 한 번 고치게 하고, 그래도 남으면 확인 필요로 표시합니다. 작업마다 토큰을 더 쓰고, 바뀐 코드가 다른 회사 AI로 전달됩니다. AI를 직접 고른 작업은 검토하지 않습니다.</p></details></div></div>
       <details id="codexCriteria" class="fold" hidden>
         <summary>Codex 모델 선택 기준</summary>
         <p class="note">가벼움은 오타·간단 수정, 보통은 기능 추가·원인이 분명한 버그, 어려움은 설계·여러 모듈 수정·원인 조사입니다.</p>
@@ -1101,7 +1116,7 @@ label small {margin-left:5px;font-weight:400}
       <div id="fastOption" class="label-row"><label class="fast-option" for="taskFast"><input id="taskFast" type="checkbox">Fast 모드 요청</label><details class="hint"><summary aria-label="설명 보기">?</summary><p>지원 모델과 계정에서 적용됩니다. 플랜에 따라 사용량이 더 빨리 소진될 수 있습니다.</p></details></div>
       <div class="label-row"><label class="fast-option" for="fullAccess"><input id="fullAccess" type="checkbox">AI가 모든 권한 승인 <small>모든 작업에 적용</small></label><details class="hint"><summary aria-label="설명 보기">?</summary><p>켜면 AI가 명령 실행·인터넷·파일 수정을 묻지 않고 진행하며, 작업 폴더 밖도 고칠 수 있습니다. 별도 사본(워크트리)에서 도는 작업만 그 사본 안으로 가둡니다. 디자인 시안 작업에는 적용되지 않습니다.</p></details></div>
       <details class="fold" id="projectVerification"><summary>폴더별 기본 확인 방식 설정</summary>
-        <label for="profileCheck">기본 확인</label><select id="profileCheck" disabled><option value="diff">바뀐 파일 형식 확인</option><option value="node">Node 테스트</option><option value="spring">Spring 테스트</option><option value="">자동 확인 안 함</option></select>
+        <label for="profileCheck">기본 확인</label><select id="profileCheck" disabled><option value="tests">자동 · 바뀐 폴더의 테스트를 찾아 실행</option><option value="container">컨테이너 · 이 PC와 분리해 Node·Spring 테스트 실행</option><option value="diff">바뀐 파일 형식 확인</option><option value="node">Node 테스트</option><option value="spring">Spring 테스트</option><option value="">자동 확인 안 함</option></select>
         <div id="profileHealthBox" hidden><label for="profileHealth">기동 후 헬스 경로 <small>선택</small></label><input id="profileHealth" placeholder="/actuator/health" autocomplete="off" maxlength="100"></div>
         <button id="saveProfile" type="button" disabled>설정 저장</button><p id="profileStatus" class="note" role="status"></p>
       </details>
@@ -1135,7 +1150,7 @@ label small {margin-left:5px;font-weight:400}
 <li><strong>이어서 진행</strong>: 실패했거나 고칠 게 남았으면 아래 입력창에 이어서 지시하거나 <b>이어서 실행</b>으로 같은 흐름을 잇습니다. 새 흐름으로 시작하려면 <b>처음부터 다시 시작</b>을 눌러 진행 요약만 넘깁니다.</li>
 </ol>
 <h3>AI와 모델 자동 배정</h3>
-<p>새 작업의 AI와 모델은 기본이 <b>자동</b>입니다. 판단 AI가 작업 유형과 난이도를 정하면, 강점표와 같은 유형의 자동 확인 통과 기록으로 Codex CLI·Claude Code·Antigravity CLI 중 하나를 고릅니다. Node 테스트를 쓰면 같은 폴더·유형·난이도의 첫 실행 결과도 모델 선택에 반영합니다. 실패하면 한 단계 강한 설정으로 다시 실행하고, 그래도 실패하면 다른 AI가 이어받습니다. 자동 재실행은 작업당 2회까지입니다.</p>
+<p>새 작업의 AI와 모델은 기본이 <b>자동</b>입니다. 판단 AI가 작업 유형과 난이도를 정하면, 강점표와 같은 유형의 자동 확인 통과 기록으로 Codex CLI·Claude Code·Antigravity CLI 중 하나를 고릅니다. 확인 방식을 따로 정하지 않은 폴더는 작업이 끝난 뒤 바뀐 폴더의 테스트를 찾아 실행합니다. 실패하면 한 번 더 확인하고, 통과한 적 없는 테스트의 실패는 <b>확인 필요</b>로 남깁니다. 테스트로 확인하면 같은 폴더·유형·난이도의 첫 실행 결과도 모델 선택에 반영합니다. 실패하면 한 단계 강한 설정으로 다시 실행하고, 그래도 실패하면 다른 AI가 이어받습니다. 자동 재실행은 작업당 2회까지입니다.</p>
 <h3>상태 읽기</h3>
 <dl>
 <dt>완료</dt><dd>자동 확인까지 통과했습니다.</dd>
@@ -1155,7 +1170,7 @@ label small {margin-left:5px;font-weight:400}
 <p>상단 <b>연결 상태</b>으로 AI 설치와 로그인 상태를 확인합니다. 로그인이 풀렸다면 터미널에서 해당 AI에 다시 로그인하세요. 작업실은 자격 증명을 저장하지 않습니다.</p>
 </div>
 <form method="dialog" class="dialog-footer"><button>닫기</button></form></dialog>
-<dialog id="diagnosticDialog" aria-labelledby="diagnosticTitle"><h2 id="diagnosticTitle">연결 상태</h2><p class="muted" style="font-size:12.5px;margin-bottom:10px">PC 자원 상태와 AI 설치·로그인 상태를 확인합니다.</p><section class="system-panel" id="systemPanel" aria-label="자원"></section><pre id="diagnosticOutput" tabindex="0" style="max-height:48vh"></pre><div class="dialog-footer"><button id="closeDiagnostic" type="button">닫기</button><button id="copyDiagnostic" class="primary" type="button" disabled>점검 결과 복사</button></div></dialog>
+<dialog id="diagnosticDialog" aria-labelledby="diagnosticTitle"><h2 id="diagnosticTitle">연결 상태</h2><p class="muted" style="font-size:12.5px;margin-bottom:10px">PC 자원과 컨테이너, AI 설치·로그인 상태를 확인합니다.</p><section class="system-panel" id="systemPanel" aria-label="자원"></section><section class="system-panel" aria-labelledby="containerTitle"><div class="container-head"><h3 id="containerTitle">컨테이너</h3><label for="containerIdle">안 쓰면 자동으로 끄기</label><select id="containerIdle"><option value="15">15분 뒤</option><option value="30">30분 뒤</option><option value="60">1시간 뒤</option><option value="0">끄지 않음</option></select></div><div id="containerRows"><p class="muted">불러오는 중…</p></div><p id="containerStatus" class="note" role="status"></p></section><pre id="diagnosticOutput" tabindex="0" style="max-height:48vh"></pre><div class="dialog-footer"><button id="closeDiagnostic" type="button">닫기</button><button id="copyDiagnostic" class="primary" type="button" disabled>점검 결과 복사</button></div></dialog>
 <script src="/xterm.js"></script>
 <script src="/xterm-fit.js"></script>
 <script src="/terminal-ui.js"></script>
@@ -1421,9 +1436,10 @@ function fillCodexCriteria(){
   }
   if(!list.children.length) list.textContent='Codex CLI에서 모델 목록을 가져오는 중입니다.';
 }
-async function loadOrchestrator(){try{const o=await api('orchestrator');kindNames=o.kinds||{};$('judge').value=o.judge;$('fullAccess').checked=!!o.fullAccess;$('strengthsFile').textContent=o.file;const v=o.savings;$('routingSavings').textContent=!v?.tasks?'':` 자동 배정 ${numberFormat.format(v.tasks)}건은 처음부터 가장 비싼 단계로 맡겼을 때보다 비용을 약 ${new Intl.NumberFormat('ko-KR',{style:'percent',maximumFractionDigits:0}).format(Math.abs(v.saved))} ${v.saved<0?'더':'덜'} 썼습니다(실패한 시도 포함 추정).`;render()}catch{}}
+async function loadOrchestrator(){try{const o=await api('orchestrator');kindNames=o.kinds||{};$('judge').value=o.judge;$('fullAccess').checked=!!o.fullAccess;$('crossReview').checked=!!o.review;$('strengthsFile').textContent=o.file;const v=o.savings;$('routingSavings').textContent=!v?.tasks?'':` 자동 배정 ${numberFormat.format(v.tasks)}건은 처음부터 가장 비싼 단계로 맡겼을 때보다 비용을 약 ${new Intl.NumberFormat('ko-KR',{style:'percent',maximumFractionDigits:0}).format(Math.abs(v.saved))} ${v.saved<0?'더':'덜'} 썼습니다(실패한 시도 포함 추정).`;render()}catch{}}
 $('taskModel').onchange=syncAutoOptions;
 $('fullAccess').onchange=async()=>{try{await api('orchestrator',{fullAccess:$('fullAccess').checked},'PATCH');toast($('fullAccess').checked?'모든 권한 승인 켜짐':'모든 권한 승인 꺼짐')}catch(error){toast(error.message);loadOrchestrator()}};
+$('crossReview').onchange=async()=>{try{await api('orchestrator',{review:$('crossReview').checked},'PATCH');toast($('crossReview').checked?'다른 AI 검토 켜짐':'다른 AI 검토 꺼짐')}catch(error){toast(error.message);loadOrchestrator()}};
 $('judge').onchange=async()=>{try{await api('orchestrator',{judge:$('judge').value},'PATCH');toast('판단 AI 저장됨')}catch(error){toast(error.message);loadOrchestrator()}};
 function fillModelOptions(){
   modelOptions('worker','taskModel',true);
@@ -1704,6 +1720,26 @@ function renderSystem(){
 }
 const hint=text=>`<details class="hint"><summary aria-label="설명 보기">?</summary><p>${text}</p></details>`;
 $('systemMark').onclick=()=>$('diagnoseButton').click();
+// 컨테이너는 창을 연 동안에만 5초마다 잰다. 다시 그려도 누르던 버튼의 초점을 잃지 않게 한다.
+let containerTimer=0;
+async function loadContainers(){
+  clearTimeout(containerTimer);if(!$('diagnosticDialog').open)return;
+  try{
+    const view=await api('containers'),total=view.groups.reduce((sum,g)=>sum+g.memory,0),states={start:'켜는 중…',stop:'끄는 중…',asleep:'꺼짐'};
+    const html=!view.engine&&!view.groups.length?'<p class="muted">Docker가 꺼져 있어 떠 있는 컨테이너가 없습니다. 도구를 열면 함께 켜집니다.</p>':!view.groups.length?'<p class="muted">떠 있는 컨테이너가 없습니다.</p>':
+      `<p class="muted">컨테이너가 메모리 ${mem(total)}를 쓰고 있습니다.${view.tight?` 메모리가 모자라 ${view.tight}분만 쉬어도 끕니다.`:''}</p>`+view.groups.map(g=>{
+        const detail=g.state==='running'?`${mem(g.memory)}, CPU ${g.cpu}%, ${g.count}개${g.test?', 끝나면 지움':g.auto&&view.minutes?`, ${g.idle?`${g.idle}분째 안 씀`:'쓰는 중'}`:''}`:states[g.state]+(g.state==='asleep'?`, ${g.why}`:'');
+        return `<div class="container-row"><span><b>${esc(g.name)}</b><small class="muted">${esc(detail)}</small></span>${g.test?'<span></span><span></span>':`<label><input type="checkbox" data-auto="${esc(g.group)}" ${g.auto?'checked':''} ${view.minutes?'':'disabled'}>자동으로 끄기</label><button type="button" data-power="${esc(g.group)}" data-action="${g.state==='asleep'?'start':'stop'}" aria-label="${esc(g.name)} ${g.state==='asleep'?'켜기':'끄기'}" ${['start','stop'].includes(g.state)?'disabled':''}>${g.state==='asleep'?'켜기':'끄기'}</button>`}</div>`}).join('');
+    const box=$('containerRows');
+    if(box.dataset.html!==html){const at=document.activeElement,key=box.contains(at)&&(at.dataset.auto?['auto',at.dataset.auto]:['power',at.dataset.power]);box.innerHTML=html;box.dataset.html=html;if(key)[...box.querySelectorAll(`[data-${key[0]}]`)].find(item=>item.dataset[key[0]]===key[1])?.focus()}
+    if(document.activeElement!==$('containerIdle'))$('containerIdle').value=String(view.minutes);
+  }catch(error){$('containerStatus').textContent=error.message}
+  containerTimer=setTimeout(loadContainers,5000);
+}
+async function changeContainers(data,method,done){try{const work=api('containers',data,method);setTimeout(loadContainers,300);await work;$('containerStatus').textContent=done}catch(error){$('containerStatus').textContent=error.message}void loadContainers()}
+$('containerIdle').onchange=()=>void changeContainers({minutes:Number($('containerIdle').value)},'PATCH','자동으로 끄는 시간을 저장했습니다.');
+$('containerRows').onchange=event=>{const group=event.target.dataset.auto;if(group)void changeContainers({group,auto:event.target.checked},'PATCH',event.target.checked?'안 쓰면 자동으로 끕니다.':'자동으로 끄지 않습니다.')};
+$('containerRows').onclick=event=>{const button=event.target.closest('[data-power]');if(!button)return;const {power:group,action}=button.dataset,name=button.closest('.container-row').querySelector('b').textContent;button.disabled=true;$('containerStatus').textContent=`${name} ${action==='start'?'켜는':'끄는'} 중…`;void changeContainers({group,action},'POST',`${name} 컨테이너를 ${action==='start'?'켰습니다.':'껐습니다. 데이터는 그대로 있습니다.'}`)};
 async function refreshSystem(){try{system=await api('system');systemFetchedAt=Date.now();renderSystem();paintContext()}catch{}}
 
 const pageDocIcon='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h4"/></svg>';
@@ -1757,7 +1793,7 @@ function render(){
   const pickingWorker=t.auto?.pick==='worker'&&!t.auto.tier;
   const workerAvatar=!t.pipeline&&!pickingWorker&&workerNames[t.worker]?`<img src="/worker-${esc(t.worker)}.png" alt="" width="16" height="16">`:'';
   const checkTone=t.checkResult==='passed'?'ok':t.checkResult==='failed'?'bad':'';
-  const checkCmd=t.check==='spring'?`Spring 테스트${t.health?` · ${t.health}`:''}`:t.check==='diff'?'git diff --check':t.check==='node'?'node --test':t.check==='first_run'?'FIRST_RUN.md 확인':'자동 확인 안 함';
+  const checkCmd=t.check==='spring'?`Spring 테스트${t.health?` · ${t.health}`:''}`:t.check==='diff'?'git diff --check':t.check==='node'?'node --test':t.check==='tests'?(t.runs.at(-1)?.testNote||'바뀐 폴더의 테스트'):t.check==='first_run'?'FIRST_RUN.md 확인':'자동 확인 안 함';
   $('detail').innerHTML=`<div class="detail-body"><div class="notion-page">
     <header class="detail-head">
       <div class="detail-status-row">${badge(t)}${t.archived?'<span class="badge">보관됨</span>':''}${t.worktree?'<span class="badge">별도 복사본</span>':''}${t.parent?`<button type="button" class="link-btn" data-open="${esc(t.parent)}" title="${esc(tasks.find(x=>x.id===t.parent)?.title||'')}">파이프라인으로 돌아가기</button>`:''}</div>
@@ -1922,10 +1958,10 @@ async function loadProfile(){
   try{
     const profile=await api(`verification?project=${encodeURIComponent(project)}`);
     if($('project').value.trim()!==project)return;
-    profileProject=project;$('profileCheck').value=profile.check;$('profileHealth').value=profile.health||'';
+    profileProject=project;$('profileCheck').value=profile.container?'container':profile.check;$('profileHealth').value=profile.health||'';
     $('profileHealthBox').hidden=profile.check!=='spring';
     $('profileCheck').disabled=false;$('saveProfile').disabled=false;
-    $('profileStatus').textContent='이 프로젝트의 새 작업에 적용됩니다.';
+    $('profileStatus').textContent=profile.found?(!profile.allowed?'‘AI가 모든 권한 승인’이 꺼져 있어 테스트는 돌리지 않고 형식만 확인합니다. ‘컨테이너’로 저장하면 이 PC와 분리해 실행하고, ‘자동’으로 저장하면 이 PC에서 바로 실행합니다.':profile.container&&!profile.tests.length?'작업이 끝나면 바뀐 폴더의 테스트를 일회용 컨테이너에서 실행합니다. 원본 폴더와 인터넷에는 닿지 못합니다.':profile.tests.length?`통과한 적 있는 테스트 ${profile.tests.length}개를 기준으로 확인합니다.`:'작업이 끝나면 바뀐 폴더의 테스트를 찾아 실행합니다.'):'이 프로젝트의 새 작업에 적용됩니다.';
   }catch(error){if($('project').value.trim()===project)$('profileStatus').textContent=error.message;}
 }
 $('projectVerification').ontoggle=()=>{if($('projectVerification').open)void loadProfile()};
@@ -1947,7 +1983,7 @@ $('sidebarNewBtn').onclick=()=>{if(location.hash&&location.hash!=='#agents')loca
 $('quickSettings').onclick=()=>{openCreate();$('createMore').open=true};
 let diagnosticText='';
 $('guideButton').onclick=()=>{$('guideArchive').textContent=(archiveDays>0?`완료한 작업은 하루, 그 밖의 작업은 ${archiveDays}일 동안 변경이 없으면 보관 필터로 옮겨집니다.`:'자동 보관은 꺼져 있습니다. 보관 필터에서 보관된 작업을 봅니다.')+(purgeDays>0?` 보관한 지 ${purgeText()}이 지나면 기록·첨부·되돌리기 기록까지 영구 삭제합니다.`:'');$('guideDialog').showModal();$('guideDialog').querySelector('.guide').scrollTop=0};
-$('diagnoseButton').onclick=async()=>{const button=$('diagnoseButton');button.disabled=true;diagnosticText='';$('copyDiagnostic').disabled=true;$('diagnosticOutput').textContent='CLI 설치와 Codex 로그인 확인 중…';$('diagnosticDialog').showModal();renderSystem();try{const data=await api('diagnostics',{});diagnosticText=data.markdown;$('diagnosticOutput').textContent=diagnosticText;$('copyDiagnostic').disabled=false}catch(e){$('diagnosticOutput').textContent=e.message+'\n서버에 접속할 수 없다면 agent-desk/check.bat을 실행하세요.'}finally{button.disabled=false}};
+$('diagnoseButton').onclick=async()=>{const button=$('diagnoseButton');button.disabled=true;diagnosticText='';$('copyDiagnostic').disabled=true;$('diagnosticOutput').textContent='CLI 설치와 Codex 로그인 확인 중…';$('diagnosticDialog').showModal();renderSystem();void loadContainers();try{const data=await api('diagnostics',{});diagnosticText=data.markdown;$('diagnosticOutput').textContent=diagnosticText;$('copyDiagnostic').disabled=false}catch(e){$('diagnosticOutput').textContent=e.message+'\n서버에 접속할 수 없다면 agent-desk/check.bat을 실행하세요.'}finally{button.disabled=false}};
 $('closeDiagnostic').onclick=()=>$('diagnosticDialog').close();
 $('copyDiagnostic').onclick=async()=>{try{await navigator.clipboard.writeText(diagnosticText);toast('점검 결과 복사 완료')}catch{toast('자동 복사 실패. 점검 결과를 선택해 복사하세요.')}};
 function dirty(){return ['title','request','criteria','notionUrl'].some(id=>$(id).value.trim())}
@@ -2174,17 +2210,32 @@ function refreshDesignFileSelection() {
 }
 async function loadDesignFiles(){try{designFiles=await api('designs');renderDesignFiles()}catch(e){$('designFileStatus').textContent=e.message}}
 // 꽥·리쥬메·BeanStack은 각자 로컬 서버를 그대로 iframe으로 띄운다. 한 번 연 화면은 다른 화면에 다녀와도 유지한다.
-const toolRoutes={'#quack':{name:'꽥',url:'http://localhost:8765/',icon:'/icon-quack.svg?v=6',link:'quackLink'},'#resume':{name:'리쥬메',url:'http://127.0.0.1:4343/',icon:'/icon-resume.svg?v=6',link:'resumeLink'},'#beanstack':{name:'BeanStack',url:'http://localhost:8082/',icon:'/icon-beanstack.svg?v=1',link:'beanstackLink'}};
+const toolRoutes={'#quack':{name:'꽥',url:'http://localhost:8765/',icon:'/icon-quack.svg?v=6',link:'quackLink',group:'quack'},'#resume':{name:'리쥬메',url:'http://127.0.0.1:4343/',icon:'/icon-resume.svg?v=6',link:'resumeLink'},'#beanstack':{name:'BeanStack',url:'http://localhost:8082/',icon:'/icon-beanstack.svg?v=1',link:'beanstackLink',group:'beanstack'}};
 const toolFrames={};let toolOpening='';
+const waking=new Set();
+function wakeTool(route){
+  const {group,name}=toolRoutes[route];if(!group||waking.has(group))return;
+  waking.add(group);api('containers',{group,action:'start'}).then(({url})=>{
+    // 작업실을 연 뒤에 도구가 다른 포트로 옮겨 갔다. 이 화면은 처음 받은 주소만 열 수 있어 새로 고쳐야 한다.
+    if(url&&url!==new URL(toolRoutes[route].url).origin)toolRoutes[route].moved=url;
+  }).catch(error=>{if(location.hash===route&&!toolFrames[route])toast(`${name} 컨테이너를 켜지 못했습니다. ${error.message}`)}).finally(()=>setTimeout(()=>waking.delete(group),10_000));
+}
 async function openTool(route){
   const {name,url}=toolRoutes[route];
   $('toolTitle').textContent=name;$('toolExternal').href=url;
   for(const [r,frame] of Object.entries(toolFrames))frame.hidden=r!==route;
   $('toolRetry').hidden=true;$('toolStatus').textContent='';
-  if(toolFrames[route]||toolOpening===route)return;
+  if(toolOpening===route)return;
+  if(toolFrames[route]){
+    const alive=await fetch(url,{mode:'no-cors',cache:'no-store'}).then(()=>true,()=>false);
+    if(alive||location.hash!==route)return;
+    toolFrames[route].remove();delete toolFrames[route];
+  }
+  const {moved}=toolRoutes[route];$('toolRetry').textContent=moved?'새로 고침':'다시 연결';
+  if(moved){$('toolExternal').href=moved;$('toolStatus').textContent=`${name} 주소가 ${new URL(moved).host}로 바뀌었습니다. 새로 고치면 연결됩니다.`;$('toolRetry').hidden=false;return}
   toolOpening=route;$('toolStatus').textContent=`${name} 불러오는 중…`;
   try{await fetch(url,{mode:'no-cors',cache:'no-store'})}
-  catch{toolOpening='';if(location.hash===route){$('toolStatus').textContent=`${name} 서버(${new URL(url).host})가 아직 응답하지 않습니다. 켜지는 중이면 곧 자동으로 연결됩니다.`;$('toolRetry').hidden=false;setTimeout(()=>{if(location.hash===route&&!toolFrames[route])void openTool(route)},3000)}return}
+  catch{toolOpening='';if(location.hash===route){$('toolStatus').textContent=`${name} 서버(${new URL(url).host})가 아직 응답하지 않습니다. 켜지면 자동으로 연결됩니다.`;wakeTool(route);$('toolRetry').hidden=false;setTimeout(()=>{if(location.hash===route&&!toolFrames[route])void openTool(route)},3000)}return}
   toolOpening='';
   const frame=Object.assign(document.createElement('iframe'),{src:url,title:name,className:'tool-frame'});
   frame.hidden=location.hash!==route;toolFrames[route]=frame;$('toolStudio').append(frame);
@@ -2498,7 +2549,7 @@ renderDesignStudio();
 try{if(!location.hash&&localStorage.getItem('agent-desk.last-route')==='#terminal')history.replaceState(null,'','#terminal');}catch{}
 routeStudio();
 window.addEventListener('hashchange',routeStudio);
-$('toolRetry').addEventListener('click',()=>{if(toolRoutes[location.hash])void openTool(location.hash)});
+$('toolRetry').addEventListener('click',()=>{if(toolRoutes[location.hash]?.moved)location.reload();else if(toolRoutes[location.hash])void openTool(location.hash)});
 document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&e.key==='\\'){e.preventDefault();toggleSidebar();return}
   if(e.key==='Escape'&&shell.dataset.mobileNav==='open'){closeMobileNav();return}
@@ -2561,6 +2612,14 @@ const topBarEl=document.querySelector('.top');
 const syncBarHeight=()=>{if(topBarEl)document.documentElement.style.setProperty('--bar-height',Math.ceil(topBarEl.getBoundingClientRect().height)+'px')};
 if(typeof ResizeObserver==='function'&&topBarEl)new ResizeObserver(syncBarHeight).observe(topBarEl);
 addEventListener('resize',syncBarHeight);syncBarHeight();
+// 다른 AI의 검토 결과. 지적은 의견이라 실패(빨간색)로 보이지 않게 한다.
+function crossReviewHtml(r,settled){
+  const v=r.review;if(!v)return '';
+  if(v.skipped)return `<p class="msg-meta">${esc(v.skipped)}</p>`;
+  const name=workerNames[v.worker]||esc(v.worker);
+  if(!v.findings.length)return `<div class="cross-review">${name} 검토: 고칠 곳을 찾지 못했습니다.</div>`;
+  return `<div class="cross-review"><strong>${name} 검토: 고칠 곳 ${v.findings.length}개</strong><span class="muted">${v.fixing?' 다시 맡겨 확인하게 했습니다.':settled?' 한 번 고친 뒤에도 남은 지적입니다. 맞는지 확인하세요.':''}</span><ul>${v.findings.map(f=>`<li><span class="mono">${esc(f.file)}</span> ${esc(f.problem)}<small>${esc(f.when)}</small></li>`).join('')}</ul></div>`;
+}
 function runResultSummary(r){
   if(r.workerExit===null)return {text:'중단됨',tone:'warn'};
   if(r.workerExit!==0)return {text:'실패',tone:'bad'};
@@ -2594,7 +2653,7 @@ function chatHtml(t){
     const runNum=r.number||i+1;
     const err=isPast?r.error:(t.error||r.error);
     const look=t.design&&report?designSuggestion(report):null;
-    const bodyHtml=`${look?designPreviewHtml(look):report?reportHtml(report,`${t.id}:r${runNum}`):`<p class="muted">${r.workerExit===null?'실행이 중간에 멈췄어요.':'결과 보고 없이 끝났어요. 아래 실행 기록에서 이유를 확인하세요.'}</p>`}${err?`<div class="error">${esc(err)}</div>`:''}${skillsHtml(r.skills)}<p class="msg-meta">${esc(meta)}</p>`;
+    const bodyHtml=`${look?designPreviewHtml(look):report?reportHtml(report,`${t.id}:r${runNum}`):`<p class="muted">${r.workerExit===null?'실행이 중간에 멈췄어요.':'결과 보고 없이 끝났어요. 아래 실행 기록에서 이유를 확인하세요.'}</p>`}${err?`<div class="error">${esc(err)}</div>`:''}${crossReviewHtml(r,!isPast)}${skillsHtml(r.skills)}<p class="msg-meta">${esc(meta)}</p>`;
     if(isPast){
       const res=runResultSummary(r),runKey=`${t.id}:run:${runNum}`;
       parts.push(`<details class="past-run" data-past-run="${esc(runKey)}"${openPastRuns.has(runKey)?' open':''}><summary><span class="past-run-dot" data-tone="${res.tone}" aria-hidden="true"></span><span class="past-run-label">실행 ${runNum}</span><span class="past-run-meta">${esc(workerAndModel)}</span><span class="past-run-result" data-tone="${res.tone}">${esc(res.text)}</span></summary><div class="past-run-body">${bodyHtml}</div></details>`);

@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { applyUpdate, findUpdate } from './update.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = existsSync(join(here,'server.mjs')) ? here : dirname(here);
@@ -14,11 +15,12 @@ if (smoke) app.setPath('userData',join(app.getPath('temp'),`workbench-smoke-${pr
 app.setName('작업실');
 app.enableSandbox();
 app.setAppUserModelId('local.workbench.desktop');
-if(process.platform==='darwin')process.env.PATH=[loginPath(),process.env.PATH,'/opt/homebrew/bin','/usr/local/bin'].filter(Boolean).join(delimiter);
+if(process.platform==='darwin')process.env.PATH=[loginPath(),process.env.PATH,'/opt/homebrew/bin','/usr/local/bin',join(homedir(),'.orbstack','bin')].filter(Boolean).join(delimiter);
 
 let backend, window, address, terminalKey;
 const windows = new Map();
-const localTools=new Map([[8765,'꽥'],[4343,'리쥬메'],[8082,'BeanStack']]);
+const localTools=new Map([[8765,'꽥'],[4343,'리쥬메']]);
+const toolGroups=new Map([['꽥','quack'],['BeanStack','beanstack']]);
 const toolIcons=new Map([['꽥','icon-quack.png'],['리쥬메','icon-resume.png'],['BeanStack','icon-beanstack.png']]);
 
 function openWindow(url, label, options = {}) {
@@ -28,12 +30,16 @@ function openWindow(url, label, options = {}) {
     autoHideMenuBar:process.platform==='win32',backgroundColor:'#f7f7f5',icon:join(here,toolIcons.get(label)||'app-icon.png'),webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,webviewTag:label==='작업실'}});
   windows.set(label,view);
   view.on('closed',()=>windows.delete(label));
-  function openLink(target) {
+  async function openLink(target) {
     const next = URL.parse(target);
     if (!next || next.username || next.password) return;
-    const localLabel=next.protocol==='http:' && ['localhost','127.0.0.1'].includes(next.hostname) && localTools.get(Number(next.port));
+    const local=next.protocol==='http:' && ['localhost','127.0.0.1'].includes(next.hostname);
     if(address && next.origin===new URL(address).origin && window && !window.isDestroyed()){window.show();window.focus();}
-    else if(localLabel)openWindow(next.href,localLabel);
+    else if(local){
+      const localLabel=localTools.get(Number(next.port)) || await toolAt(next.origin);
+      // 안 써서 꺼 둔 도구면 켜질 때까지 기다렸다 연다.
+      if(localLabel)void (toolGroups.has(localLabel)?callContainers({action:'start',group:toolGroups.get(localLabel)}):Promise.resolve()).catch(()=>{}).then(()=>openWindow(next.href,localLabel));
+    }
     else if(next.protocol==='https:')void shell.openExternal(next.href).catch(()=>{});
   }
   view.webContents.on('will-navigate',(event,target)=>{
@@ -88,16 +94,37 @@ async function startBackend() {
   if(!existsSync(keyFile))writeFileSync(keyFile,randomBytes(24).toString('hex'),{mode:0o600,flag:'wx'});
   terminalKey=readFileSync(keyFile,'utf8').trim();
   if(!/^[a-f0-9]{48}$/.test(terminalKey))throw Error('작업실 터미널 접근 설정을 확인하세요.');
-  const env={...process.env,PATH:path,AGENT_DESK_PORT:'8769',AGENT_DESK_DATA_DIR:dataDir,AGENT_DESK_DESKTOP:'1',AGENT_DESK_TERMINAL:'1'};
+  const env={...process.env,PATH:path,AGENT_DESK_PORT:'8769',AGENT_DESK_DATA_DIR:dataDir,AGENT_DESK_DESKTOP:'1',AGENT_DESK_TERMINAL:'1',...(smoke?{}:{AGENT_DESK_TOOLS_DIR:app.getPath('desktop')})};
   if(smoke)return startSmokeBackend(env);
   const url='http://127.0.0.1:8769/';
-  const { buildId } = await import(new URL('./build-id.mjs', pathToFileURL(join(root, 'server.mjs'))));
   const probe=async()=>{
     let response;
     try{response=await fetch(url+'api/health',{signal:AbortSignal.timeout(600),redirect:'error'});}
     catch{return null;}
     try{return await response.json();}catch{return {};}
   };
+  // 진행 중인 작업이나 터미널이 있으면 서버가 거절한다. 그때는 false.
+  const stopServer=async next=>{
+    const stopped=await fetch(url+'api/desktop/restart',{
+      method:'POST', headers:{'x-workbench-terminal':terminalKey,'content-type':'application/json'},
+      body:JSON.stringify({buildId:next}),signal:AbortSignal.timeout(2000),redirect:'error',
+    });
+    if(!stopped.ok)return false;
+    for(let attempt=0;attempt<20 && await probe();attempt++)await delay(150);
+    if(await probe())throw Error('이전 작업실 서버 종료를 확인할 수 없습니다.');
+    return true;
+  };
+  // 저장소의 origin/master에 새로 합쳐진 것이 있으면 앱을 바꾸고 다시 연다. 바꾸지 못해도 지금 버전으로 연다.
+  const update=app.isPackaged?findUpdate(here):'';
+  if(update)try{
+    const old=await probe();
+    if(!old || old.service==='agent-desk' && old.buildId && await stopServer(update.slice(0,16))){
+      await applyUpdate(here,update);
+      app.relaunch(); app.exit(0);
+      return new Promise(()=>{});
+    }
+  }catch(error){console.error('작업실을 갱신하지 못했습니다.',error.message);}
+  const { buildId } = await import(new URL('./build-id.mjs', pathToFileURL(join(root, 'server.mjs'))));
   const existing=await probe();
   if(existing?.buildId===buildId){
     const terminal=await fetch(url+'api/terminals',{headers:{'x-workbench-terminal':terminalKey},signal:AbortSignal.timeout(1000),redirect:'error'});
@@ -105,13 +132,7 @@ async function startBackend() {
     throw Error('기존 서버의 작업실 데이터 폴더가 다릅니다. 기존 서버를 종료한 뒤 다시 여세요.');
   }
   if(existing?.service==='agent-desk' && existing.buildId){
-    const stopped=await fetch(url+'api/desktop/restart',{
-      method:'POST', headers:{'x-workbench-terminal':terminalKey,'content-type':'application/json'},
-      body:JSON.stringify({buildId}),signal:AbortSignal.timeout(2000),redirect:'error',
-    });
-    if(!stopped.ok)throw Error('기존 작업실의 실행·대기 작업과 터미널을 정리한 뒤 다시 여세요.');
-    for(let attempt=0;attempt<20 && await probe();attempt++)await delay(150);
-    if(await probe())throw Error('이전 작업실 서버 종료를 확인할 수 없습니다.');
+    if(!await stopServer(buildId))throw Error('기존 작업실의 실행·대기 작업과 터미널을 정리한 뒤 다시 여세요.');
   }else if(existing)throw Error('8769 포트를 쓰는 이전 작업실 또는 다른 서버를 종료한 뒤 다시 여세요.');
   let startupError;
   const log=openSync(join(dataDir,'server.log'),'a');  // 서버가 죽으면 이유가 여기에 남는다
@@ -128,12 +149,11 @@ async function startBackend() {
 }
 
 // 꽥·리쥬메를 작업실과 함께 켠다. Resume.exe·Quack.exe 실행기와 같은 방식: 이미 켜져 있으면 두고, 끌 때도 같이 끄지 않는다.
-// ponytail: 경로는 이 PC 배치(다운로드\이력서 & 포트폴리오, 바탕화면\Queck)에 고정. 다른 PC면 이 두 줄만 고친다.
+// ponytail: 경로는 이 PC 배치(다운로드\이력서 & 포트폴리오)에 고정. 다른 PC면 이 줄만 고친다.
 const answers=url=>fetch(url,{signal:AbortSignal.timeout(1500),redirect:'manual'}).then(()=>true,()=>false);
-const exitCode=(command,args,cwd,env)=>new Promise(resolve=>{
-  const child=spawn(command,args,{cwd,windowsHide:true,stdio:'ignore',...(env?{env:{...process.env,...env}}:{})});
-  child.once('error',()=>resolve(-1)); child.once('exit',code=>resolve(code));
-});
+// BeanStack의 포트는 바뀔 수 있어 서버에 묻는다. 서버는 localhost로 답한다.
+const toolAt=origin=>fetch(new URL('api/containers/urls',address),{signal:AbortSignal.timeout(10_000),redirect:'error'}).then(res=>res.json()).then(urls=>[...toolGroups].find(([,group])=>urls[group]===origin.replace('127.0.0.1','localhost'))?.[0],()=>undefined);
+const callContainers=data=>fetch(new URL('api/containers',address),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),redirect:'error'});
 async function startTools(){
   const resume=join(app.getPath('downloads'),'이력서 & 포트폴리오');
   if(existsSync(join(resume,'scripts','career-workspace.mjs')) && !await answers('http://127.0.0.1:4343/')){
@@ -141,20 +161,6 @@ async function startTools(){
     const log=openSync(join(logDir,'server.log'),'a');
     spawn('node',['scripts/career-workspace.mjs'],{cwd:resume,windowsHide:true,detached:true,stdio:['ignore',log,log]}).on('error',()=>{}).unref();
   }
-  // 꽥과 BeanStack은 Docker로 돈다. BeanStack은 8080을 이 PC의 다른 Java 앱이 써서 APP_PORT=8082로 띄운다(BeanStack.exe와 같음).
-  const desk=app.getPath('desktop');
-  const stacks=[{dir:join(desk,'Queck'),url:'http://localhost:8765/api/stages'},{dir:join(desk,'BeanStack'),url:'http://localhost:8082/',env:{APP_PORT:'8082'}}];
-  const down=[];
-  for(const s of stacks)if(existsSync(join(s.dir,'docker-compose.yml')) && !await answers(s.url))down.push(s);
-  if(!down.length)return;
-  if(await exitCode('docker',['info'],down[0].dir)!==0){
-    const docker=join(process.env.ProgramFiles||'C:\\Program Files','Docker','Docker','Docker Desktop.exe');
-    if(process.platform==='darwin')spawn('open',['-a','Docker'],{detached:true,stdio:'ignore'}).on('error',()=>{}).unref();
-    else if(process.platform==='win32' && existsSync(docker))spawn(docker,[],{detached:true,stdio:'ignore'}).on('error',()=>{}).unref();
-    else return;
-    for(let i=0;i<120 && await exitCode('docker',['info'],down[0].dir)!==0;i++)await delay(2000);
-  }
-  for(const s of down)await exitCode('docker',['compose','up','-d'],s.dir,s.env);
 }
 
 if (!smoke && !app.requestSingleInstanceLock()) app.quit();
@@ -171,6 +177,8 @@ else {
     browserSession.setPermissionCheckHandler(()=>false);
     if(!smoke)void startTools().catch(()=>{});
     address=await startBackend();
+    // 꽥과 BeanStack은 Docker로 돈다. 켜고 끄는 일은 서버(services.mjs)가 맡으므로 주소를 안 뒤에 부탁한다.
+    if(!smoke)void callContainers({action:'launch'}).catch(()=>{});
     session.defaultSession.webRequest.onBeforeSendHeaders({urls:[address+'api/terminals*']},(details,callback)=>{
       if(details.webContentsId===window?.webContents.id)details.requestHeaders['X-Workbench-Terminal']=terminalKey;
       callback({requestHeaders:details.requestHeaders});

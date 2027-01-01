@@ -6,7 +6,8 @@
     "start": "node server.mjs",
     "doctor": "node doctor.mjs",
     "test": "node --test",
-    "benchmark:models": "node benchmark-models.mjs"
+    "benchmark:models": "node benchmark-models.mjs",
+    "benchmark:review": "node benchmark-review.mjs"
   },
   "engines": {
     "node": ">=20"

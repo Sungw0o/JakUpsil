@@ -10,11 +10,13 @@ import { diagnose, diagnosticMarkdown, classifyFailure } from './diagnostics.mjs
 import { validateDesign, createDesignFiles } from './design-mcp.mjs';
 import { createTerminals } from './terminals.mjs';
 import { buildId } from './build-id.mjs';
-import { checkSpringHealth, springCheck, springCommand, validHealthPath } from './verification.mjs';
+import { checkSpringHealth, findTests, isCode, ranSpring, ranTests, springCheck, testCommand, testKey, testLabel, springCommand, validHealthPath } from './verification.mjs';
+import { createSandbox } from './containers.mjs';
+import { createServices, idleChoices } from './services.mjs';
 import { pipelineTemplates } from './pipelines.mjs';
 import { readProcesses, processTree } from './resources.mjs';
-import { workerAdapters, codexCommand, antigravityCommand, claudeCommand, codexSessionFile, sessionId, tokenCount, skillsIn } from './workers.mjs';
-import { kinds, workerRules, normalizeSettings, judgePrompt, parseJudgment, ruleJudgment, rankWorkers, basis, chooseVerifiedModel, followUpWorker, requestedWorker, withoutBlocked, nextAttempt, routingSavings, pinnedTier, judges as judgeNames } from './orchestrator.mjs';
+import { workerAdapters, codexCommand, antigravityCommand, claudeCommand, claudeEnv, codexSessionFile, sessionId, tokenCount, skillsIn } from './workers.mjs';
+import { kinds, workerRules, normalizeSettings, judgePrompt, parseJudgment, reviewPrompt, parseReview, reviewText, ruleJudgment, rankWorkers, basis, chooseVerifiedModel, followUpWorker, requestedWorker, withoutBlocked, nextAttempt, routingSavings, pinnedTier, judges as judgeNames } from './orchestrator.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const activeStates = new Set(['running', 'verifying', 'stopping']);
@@ -159,45 +161,49 @@ async function claudeLimits() {
 
 const effortRank = ['none','minimal','low','medium','high','xhigh','max','ultra'];
 
-// 판단 AI는 빈 임시 폴더에서 한 번만 답하게 한다. 실패하면 null을 돌려 규칙 판단으로 넘긴다.
-function askJudge(command, args, input, read) {
+// 판단·검토 AI는 빈 임시 폴더에서 한 번만 답하게 한다. 실패하면 null을 돌려 규칙 판단이나 다음 AI로 넘긴다.
+function askOnce(command, args, input, read, { limitMs = 90_000, onChild } = {}) {
   const cwd = mkdtempSync(join(tmpdir(), 'agent-desk-judge-'));
   return new Promise(resolveResult => {
-    const child = execFile(command, args.map(arg => arg === '{cwd}' ? cwd : arg), {cwd, encoding:'utf8', windowsHide:true, timeout:90_000, maxBuffer:2_000_000},
+    const child = execFile(command, args.map(arg => arg === '{cwd}' ? cwd : arg), {cwd, env:claudeEnv(), encoding:'utf8', windowsHide:true, timeout:limitMs, maxBuffer:2_000_000},
       (error, stdout) => { try { resolveResult(error ? null : read(stdout)); } catch { resolveResult(null); } });
+    onChild?.(child);
     child.stdin.on('error', () => {});
     child.stdin.end(input);
-  }).finally(() => rmSync(cwd, {recursive:true, force:true}));
+  }).finally(() => rmSync(cwd, {recursive:true, force:true, maxRetries:3, retryDelay:200}));
 }
 const jsonLines = text => text.split('\n').flatMap(line => { try { return [JSON.parse(line)]; } catch { return []; } });
 
-export function createJudges({ workerCommand = codexCommand, agyCommand = antigravityCommand, clCommand = claudeCommand, codexModel = async () => null, agyModel = async () => null } = {}) {
+// 도구 없이 한 번만 묻는다. choice가 없으면 가장 싼 모델을 쓴다. 답은 { text, usage }, 실패하면 null이다.
+export function createAskers({ workerCommand = codexCommand, agyCommand = antigravityCommand, clCommand = claudeCommand, codexModel = async () => null, agyModel = async () => null } = {}) {
+  const used = (usage = {}) => ({ input: tokenCount(usage.input_tokens) + tokenCount(usage.cache_read_input_tokens) + tokenCount(usage.cache_creation_input_tokens), output: tokenCount(usage.output_tokens) });
   return {
-    claude: task => askJudge(clCommand()[0], ['--print','--output-format','json','--model','haiku','--no-session-persistence','--tools','','--strict-mcp-config','--setting-sources','','--max-turns','1'],
-      judgePrompt(task), out => { const {result,is_error} = JSON.parse(out); return is_error ? null : parseJudgment(result); }),
-    codex: async task => {
+    claude: (prompt, { choice, ...options } = {}) => askOnce(clCommand()[0], ['--print','--output-format','json','--model',choice?.model || 'haiku',...(choice?.effort ? ['--effort',choice.effort] : []),'--no-session-persistence','--tools','','--strict-mcp-config','--setting-sources','','--max-turns','1'],
+      prompt, out => { const {result,is_error,usage} = JSON.parse(out); return is_error ? null : { text: result, usage: used(usage) }; }, options),
+    codex: async (prompt, { choice, ...options } = {}) => {
       const [command, args] = workerCommand('{cwd}', '');
       const call = args.map(arg => arg === 'workspace-write' ? 'read-only' : arg);
       // 사용자 config의 기본 모델은 계정에서 못 쓸 수 있어 CLI가 알려준 모델을 쓴다. 판단에는 MCP 서버가 필요 없다.
-      const choice = await codexModel();
+      choice ||= await codexModel();
       if (!choice) return null;
       const index = call.indexOf('--model');
       if (index >= 0) call[index + 1] = choice.model;
       else call.splice(-1, 0, '--model', choice.model);
       call.splice(-1, 0, '--skip-git-repo-check', '-c', 'mcp_servers={}');
       if (choice.effort) call.splice(-1, 0, '-c', `model_reasoning_effort="${choice.effort}"`);
-      return askJudge(command, call, judgePrompt(task), out => parseJudgment(jsonLines(out).filter(e => e.type === 'item.completed' && e.item?.type === 'agent_message').at(-1)?.item.text));
+      return askOnce(command, call, prompt, out => { const events = jsonLines(out); return { text: events.filter(e => e.type === 'item.completed' && e.item?.type === 'agent_message').at(-1)?.item.text, usage: used(events.find(e => e.type === 'turn.completed')?.usage) }; }, options);
     },
-    antigravity: async task => {
+    antigravity: async (prompt, { choice, ...options } = {}) => {
       const [command, args] = agyCommand();
       const call = [...args];
-      const model = (await agyModel())?.model;
+      const model = (choice || await agyModel())?.model;
       if (model) call.push('--model', model);
-      return askJudge(command, call, JSON.stringify({event:'user', message:{content:judgePrompt(task)}}) + '\n',
-        out => { const result = jsonLines(out).find(e => e.event === 'result')?.result; return result?.status === 'SUCCESS' ? parseJudgment(result.response) : null; });
+      return askOnce(command, call, JSON.stringify({event:'user', message:{content:prompt}}) + '\n',
+        out => { const result = jsonLines(out).find(e => e.event === 'result')?.result; return result?.status === 'SUCCESS' ? { text: result.response, usage: used(result.usage) } : null; }, options);
     }
   };
 }
+export const createJudges = options => Object.fromEntries(Object.entries(createAskers(options)).map(([name, ask]) => [name, async task => parseJudgment((await ask(judgePrompt(task)))?.text)]));
 
 // 난이도별 선호 순서. 실제 CLI 목록에 있는 모델과 추론 강도만 선택한다.
 const codexTiers = {
@@ -304,6 +310,7 @@ export function contextMarkdown(task) {
     '## 상태', `- 상태: **${statusNames[task.status] || task.status}**\n- 검증: **${checkNames[task.checkResult] || task.checkResult}**`,
     '## 현재 작업 트리', task.files.length ? task.files.map(file => `- \`${file.replaceAll('`', "'")}\``).join('\n') : '변경 없음',
     '## 보고서', task.report || '없음',
+    ...(task.runs?.at(-1)?.review?.findings?.length ? ['## 다른 AI가 지적한 곳', reviewText(task.runs.at(-1).review.findings)] : []),
     '## 오류', task.error ? task.error.split('\n').map(line => `> ${line}`).join('\n') : '없음'
   ].join('\n\n');
 }
@@ -330,7 +337,7 @@ export function handoff(task) {
     const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map(m => m[0].length + 1)));
     return `${fence}text\n${text}\n${fence}`;
   };
-  const check = task.check === 'diff' ? 'git diff --check (변경 형식만 확인, 기능 검증 아님)' : task.check === 'node' ? 'node --test' : task.check === springCheck ? `Spring 테스트${task.health ? ` 및 헬스체크 ${task.health}` : ''}` : task.check === 'first_run' ? 'FIRST_RUN.md 제목·설명 확인' : '검증 생략';
+  const check = task.check === 'diff' ? 'git diff --check (변경 형식만 확인, 기능 검증 아님)' : task.check === 'node' ? 'node --test' : task.check === 'tests' ? `바뀐 폴더의 테스트${task.runs.at(-1)?.testNote ? ` (${task.runs.at(-1).testNote})` : ''}` : task.check === springCheck ? `Spring 테스트${task.health ? ` 및 헬스체크 ${task.health}` : ''}` : task.check === 'first_run' ? 'FIRST_RUN.md 제목·설명 확인' : '검증 생략';
   return [
     '# 작업실 인수인계',
     `작업 ID: ${task.id}\n갱신 시각: ${task.updatedAt}\n워커: ${workerNames[task.worker || 'codex']}\n상태: ${task.status}\n검증 결과: ${task.checkResult}\n검증 방법: ${check}`,
@@ -387,7 +394,7 @@ export function prometheusText(families) {
     ...samples.map(([labels, value, suffix = '']) => `${name}${suffix}${Object.keys(labels).length ? `{${Object.entries(labels).map(([key, val]) => `${key}="${label(val)}"`).join(',')}}` : ''} ${Number.isFinite(value) ? value : 0}`)].join('\n')).join('\n') + '\n';
 }
 
-export function createDesk({ dataDir = join(root, 'data'), workerCommand = codexCommand, agyCommand = antigravityCommand, clCommand = claudeCommand, timeoutMs = 30 * 60_000, terminalKey = '', qmd = qmdRunner(), archiveDays = Number(process.env.AGENT_DESK_ARCHIVE_DAYS ?? 7), purgeDays = Number(process.env.AGENT_DESK_PURGE_DAYS ?? 1.5), difficulty = null, limits = {}, processes = readProcesses, processMs = 15_000, codexHome = process.env.CODEX_HOME || join(homedir(), '.codex'), quackUrl = process.env.AGENT_DESK_QUACK_URL || 'http://localhost:8765', pipelines = pipelineTemplates, home = homedir(), settleMs = 30_000 } = {}) {
+export function createDesk({ dataDir = join(root, 'data'), workerCommand = codexCommand, agyCommand = antigravityCommand, clCommand = claudeCommand, timeoutMs = 30 * 60_000, terminalKey = '', qmd = qmdRunner(), archiveDays = Number(process.env.AGENT_DESK_ARCHIVE_DAYS ?? 7), purgeDays = Number(process.env.AGENT_DESK_PURGE_DAYS ?? 1.5), difficulty = null, limits = {}, processes = readProcesses, processMs = 15_000, codexHome = process.env.CODEX_HOME || join(homedir(), '.codex'), quackUrl = process.env.AGENT_DESK_QUACK_URL || 'http://localhost:8765', pipelines = pipelineTemplates, home = homedir(), settleMs = 30_000, sandbox = createSandbox(resolve(dataDir)), tools = [], services = null } = {}) {
   // 자원 자동 관리 기준. CPU·메모리는 이미 실행 중인 작업이 있을 때만 새 실행을 잡아 둔다(혼자 도는 작업은 막지 않는다).
   // ponytail: Claude·Antigravity는 CLI가 크기를 알려주지 않으면 컨텍스트 창을 20만 토큰으로 가정한다.
   // 넘겨받은 limits 객체에 기본값을 채워 그대로 쓴다. 실행 중에 기준을 바꾸면 다음 표본부터 반영된다.
@@ -398,6 +405,12 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   mkdirSync(attachmentsDir, { recursive: true });
   const profilesFile = join(dataDir, 'verification.json');
   const profiles = new Map(existsSync(profilesFile) ? Object.entries(JSON.parse(readFileSync(profilesFile, 'utf8'))) : []);
+  const saveProfile = (project, profile) => {
+    const saved = new Map(profiles); if (profile) saved.set(project, profile); else saved.delete(project);
+    writeFileSync(profilesFile + '.tmp', JSON.stringify(Object.fromEntries(saved), null, 2), 'utf8');
+    renameSync(profilesFile + '.tmp', profilesFile);
+    if (profile) profiles.set(project, profile); else profiles.delete(project);
+  };
   // 손상된 저장 파일은 덮어쓰지 않고 시작을 중단한다.
   const tasks = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : [];
   if (!Array.isArray(tasks)) throw Error('작업 저장 파일 형식이 올바르지 않습니다.');
@@ -476,7 +489,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   // 원본 폴더를 바로 고치는 실행은 전후의 프로젝트 폴더를 Git 커밋 객체로 남긴다. 임시 인덱스를 써서 사용자의 스테이징과 파일은 건드리지 않는다.
   // .gitignore에 걸린 파일은 담지 않는다. ponytail: 실행마다 git add -A로 저장소를 훑는다. 아주 큰 저장소에서 느리면 바뀐 경로만 담는다.
   function snapshot(task, label) {
-    const cwd = task.project, index = join(dataDir, `snapshot-${task.id}.index`), who = { GIT_AUTHOR_NAME: '작업실', GIT_AUTHOR_EMAIL: 'agent-desk@localhost', GIT_COMMITTER_NAME: '작업실', GIT_COMMITTER_EMAIL: 'agent-desk@localhost' };
+    const cwd = taskPath(task), index = join(dataDir, `snapshot-${task.id}.index`), who = { GIT_AUTHOR_NAME: '작업실', GIT_AUTHOR_EMAIL: 'agent-desk@localhost', GIT_COMMITTER_NAME: '작업실', GIT_COMMITTER_EMAIL: 'agent-desk@localhost' };
     const git = args => spawnSync('git', args, { cwd, env: { ...process.env, ...who, GIT_INDEX_FILE: index }, encoding: 'utf8', windowsHide: true, timeout: 120_000 });
     try {
       // 실제 인덱스를 복사해 파일 상태 캐시를 쓰면 바뀐 파일만 다시 읽는다.
@@ -555,6 +568,10 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     if (running.size && system.memory >= limit.memory) return `메모리 사용률이 ${system.memory}%라 실행 중인 작업이 끝나거나 여유가 생기면 시작합니다.${loads()[0] ? ` 실행 중인 작업 중에는 "${loads()[0].title}"이 ${(loads()[0].memory / 1024 ** 3).toFixed(1)}GB로 가장 많이 씁니다.` : ''}`;
     return '';
   };
+  // 메모리가 모자라 새 작업이 기다리게 되면 안 쓰는 도구부터 빨리 끈다.
+  services ||= createServices({ file: join(dataDir, 'containers.json'), tools, pressed: () => running.size > 0 && system.memory >= limit.memory });
+  let ticking = false;
+  const serviceTimer = setInterval(async () => { if (ticking) return; ticking = true; try { await services.tick(); } catch (error) { console.warn('컨테이너 상태를 확인하지 못했습니다.', error.message); } finally { ticking = false; } }, 30_000); serviceTimer.unref();
   // 같은 세션에서 이어 온 실행 수와 마지막 실행의 컨텍스트로 세션이 너무 길어졌는지 본다.
   const sessionRuns = runs => { let count = 0; for (let index = runs.length - 1; index >= 0; index--) { count++; if (runs[index].resume !== 'session') break; } return count; };
   const contextFull = runs => (runs.at(-1)?.context || 0) >= (runs.at(-1)?.contextWindow || limit.contextTokens) * limit.contextRatio || sessionRuns(runs) >= limit.sessionRuns;
@@ -564,11 +581,12 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     if (!groups.some(group => group.choices.some(choice => choice.model === model && choice.effort === effort))) throw fail(400, '워커에서 조회한 모델·추론 강도를 선택하세요.');
   };
   const tierNames = {light:'가벼움', standard:'보통', heavy:'어려움'};
-  const judgeRunners = createJudges({
+  const cliOptions = {
     workerCommand, agyCommand, clCommand,
     codexModel: async () => pickModel('codex', (await modelCatalog()).codex, 'light'),
     agyModel: async () => pickModel('antigravity', (await modelCatalog()).antigravity, 'light')
-  });
+  };
+  const judgeRunners = createJudges(cliOptions), askers = createAskers(cliOptions);
   // 강점표는 사용자가 직접 고치는 파일이라 판단할 때마다 다시 읽는다. 읽지 못하면 기본값으로 판단하고 파일은 건드리지 않는다.
   const settingsFile = join(dataDir, 'orchestrator.json');
   const readSettings = () => { try { return normalizeSettings(JSON.parse(readFileSync(settingsFile, 'utf8'))); } catch { return null; } };
@@ -585,7 +603,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   const applyTier = async (task, tier) => {
     const groups = task.worker === 'claude' ? claudeModels : withoutBlocked((await modelCatalog().catch(() => ({})))[task.worker], settings().blockedModels);
     const preferred = pickModel(task.worker, groups, tier);
-    const result = preferred && task.check === 'node' && !task.fast
+    const result = preferred && ['node', 'tests'].includes(task.check) && !task.fast
       ? chooseVerifiedModel(task, tier, preferred, groups, history()) : null;
     const choice = result?.choice || preferred;
     task.auto.modelBasis = result?.reason || '';
@@ -673,7 +691,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   // 일반 작업마다 꽥 이슈를 하나 만들고 작업 상태(대기 todo · 진행 doing · 완료 done)를 따라 옮긴다.
   // 요청에 적힌 기존 QK 이슈는 참고로만 링크하고 고치지 않는다. 꽥이 꺼져 있으면 로그만 남기고 다음 상태 변화에 다시 시도한다.
   const quackBusy = new Set();
-  const quackCall = (path, method, data) => fetch(`${quackUrl}/api/${path}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(data), signal: AbortSignal.timeout(3000), redirect: 'error' })
+  const quackCall = async (path, method, data) => await services.wake('quack').catch(() => {}) ?? fetch(`${quackUrl}/api/${path}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(data), signal: AbortSignal.timeout(3000), redirect: 'error' })
     .then(async res => { if (!res.ok) throw Error(`HTTP ${res.status}`); return res.json(); });
   function quackSync(task) {
     const q = task.quack, status = task.status === 'completed' ? 'done' : task.status === 'queued' ? 'todo' : 'doing';
@@ -721,6 +739,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
   async function quackInput(task, text) {
     const ids = [...new Set((String(text).match(/\bQK-\d{1,9}\b/gi) || []).map(key => key.slice(3)))].slice(0, 3);
     let out = '';
+    if (ids.length) await services.wake('quack').catch(() => {});
     for (const id of ids) {
       try {
         const res = await fetch(`${quackUrl}/api/items/${id}`, { signal: AbortSignal.timeout(2000), redirect: 'error' });
@@ -823,7 +842,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       active.lingered = true; log(task, '\n워커가 결과를 낸 뒤 30초가 지나도 끝나지 않아 프로세스를 정리했습니다.\n'); terminate(active.child);
     }, settleMs);
   };
-  const runProcess = (task, command, args, input, onLine, onErrorOutput, cwd = taskPath(task), overrides = {}) => new Promise(resolveRun => {
+  const runProcess = (task, command, args, input, onLine, onErrorOutput, cwd = taskPath(task), overrides = {}, limitMs = timeoutMs) => new Promise(resolveRun => {
     const active = running.get(task.id);
     clearTimeout(active.settle); active.settle = null; active.lingered = false;
     // A parent node:test run must not stop the project's own test discovery.
@@ -832,7 +851,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     const child = spawn(command, args, { cwd, env, windowsHide: true, shell: false, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
     active.child = child;
     let buffer = '';
-    const timer = setTimeout(() => { active.timedOut = true; terminate(child); }, timeoutMs);
+    const timer = setTimeout(() => { active.timedOut = true; terminate(child); }, limitMs);
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
     child.stdout.on('data', data => {
@@ -852,6 +871,128 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     child.on('exit', code => setTimeout(() => { if (!done) { child.stdout.destroy(); child.stderr.destroy(); log(task, '\n워커가 남긴 프로세스가 출력을 붙잡고 있어 기다리지 않고 끝냈습니다.\n'); finish(code); } }, 2000));
     child.stdin.end(input || '');
   });
+  // 테스트가 실제로 하나라도 돌았는지. 0개여도 node --test의 종료 코드는 0이다.
+  const nodeTestsIn = text => /^# (?:pass|fail) [1-9]\d*\r?$/m.test(text);
+  // 이 작업이 시작된 뒤 바뀐 파일. 다시 맡긴 실행은 앞 실행이 고친 것까지 함께 본다. 알 수 없으면 null이다.
+  const changedSince = (task, after) => {
+    const before = task.worktree ? task.base : task.runs.find(run => run.before)?.before;
+    const diff = before && after ? spawnSync('git', ['diff', '--name-only', '-z', '--no-renames', '--relative', before, after], { cwd: taskPath(task), encoding: 'utf8', windowsHide: true, maxBuffer: 16 << 20 }) : null;
+    return diff?.status === 0 ? diff.stdout.split('\0').filter(Boolean) : null;
+  };
+  // 만든 AI가 아닌 AI에게 요청과 바뀐 코드만 보여 주고 틀린 곳을 찾게 한다. AI를 작업실이 고른 보통·어려움 작업만 본다.
+  // 이름을 말해 고른 AI의 작업은 다른 회사 AI에 코드를 보내지 않고, 간단한 수정과 파이프라인 단계는 토큰을 아끼려고 건너뛴다.
+  // ponytail: 바뀐 곳과 앞뒤 15줄만 본다. 다른 파일까지 봐야 잡히는 문제를 자주 놓치면 읽기 전용으로 저장소를 열어 준다.
+  const crossReview = async (task, run) => {
+    const active = running.get(task.id), config = settings(), auto = task.auto, cwd = taskPath(task);
+    if (!config.review || auto?.pick !== 'worker' || !['standard', 'heavy'].includes(auto.tier) || task.parent || task.design) return;
+    if (run.before) run.after ||= snapshot(task, `run-${run.number}-after`) || undefined;
+    const after = task.worktree ? snapshot(task) : run.after;
+    const files = changedSince(task, after)?.filter(file => isCode(file) && !/(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|[^/]+\.lock)$/.test(file));
+    if (!files?.length) return;
+    const before = task.worktree ? task.base : task.runs.find(item => item.before).before;
+    const diff = files.length > 100 ? null : spawnSync('git', ['--no-pager', '--literal-pathspecs', '-c', 'core.quotepath=false', 'diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--relative', '-U15', before, after, '--', ...files], { cwd, encoding: 'utf8', windowsHide: true, timeout: 30_000, maxBuffer: 16 << 20 });
+    if (diff?.status !== 0 || diff.stdout.length > 150_000) { run.review = { skipped: '바뀐 코드가 너무 많아 다른 AI가 검토하지 않음' }; log(task, `\n${run.review.skipped}\n`); return; }
+    const status = task.status;
+    task.status = 'verifying'; touch(task);
+    const requests = [task.request, ...new Set(task.runs.map(item => item.followUp).filter(Boolean))];
+    const prompt = reviewPrompt({ requests, criteria: task.criteria, tests: run.testNote || (run.checkExit === 0 ? '자동 확인 통과' : '돌리지 않음'), patch: diff.stdout });
+    const catalog = await modelCatalog().catch(() => ({})), usage = { input: 0, output: 0 }; // 답을 읽지 못한 AI가 쓴 토큰도 센다.
+    for (const { worker } of rankWorkers(auto.kind, config, history(), task).filter(item => item.worker !== task.worker)) {
+      if (active.cancelled) break;
+      const choice = pickModel(worker, withoutBlocked(catalog[worker] || [], config.blockedModels), auto.tier);
+      log(task, `\n다른 AI 검토: ${workerNames[worker]}${choice?.model ? ` (${choice.model})` : ''}\n`);
+      const answer = await askers[worker](prompt, { choice, limitMs: Math.min(timeoutMs, 5 * 60_000), onChild: child => { active.child = child; } }).catch(() => null);
+      for (const key of ['input', 'output']) usage[key] += answer?.usage?.[key] || 0;
+      const findings = answer && parseReview(answer.text, files);
+      if (!findings) { if (!active.cancelled) log(task, '검토 답을 받지 못했습니다.\n'); continue; }
+      run.review = { worker, ...(choice?.model ? { model: choice.model } : {}), tier: auto.tier, usage, findings };
+      log(task, findings.length ? `고칠 곳 ${findings.length}개\n${reviewText(findings)}\n` : '고칠 곳을 찾지 못했습니다.\n');
+      break;
+    }
+    run.review ||= { skipped: '답한 AI가 없어 검토하지 못함', tier: auto.tier, usage };
+    if (active.cancelled) { task.status = 'stopped'; return; }
+    task.status = status;
+    if (run.review.skipped) return;
+    if (!run.review.findings.length) return;
+    // 한 지시에 한 번만 고치게 한다. 그래도 남으면 어느 쪽이 맞는지 사람이 정한다.
+    if (task.reviewFixed) task.status = 'review';
+    else { task.reviewFixed = true; run.review.fixing = true; }
+  };
+  // Spring은 컴파일이 깨지면 하나도 돌지 못하고 끝난다. 그것도 바뀐 코드의 실패이므로 통과했을 때만 개수를 본다.
+  const testsRun = (test, passed, output, errors = '', dir, since) => test.kind === springCheck ? !passed || ranSpring(output, dir, since) : ranTests(output) || ranTests(errors);
+  const runTest = async (task, test) => {
+    const active = running.get(task.id), [command, args] = testCommand(task.project, test);
+    let output = '', errors = '', pending = '', flushed = Date.now();
+    const since = flushed;
+    const flush = () => { if (pending) log(task, pending); pending = ''; flushed = Date.now(); };
+    log(task, `\n검증: ${testLabel(test)}\n`);
+    // 줄마다 저장하면 느리므로 모아서 남긴다. CI=1은 vitest 같은 도구가 끝나지 않고 지켜보는 것을 막는다.
+    const exit = await runProcess(task, command, args, '', line => { output = (output + line + '\n').slice(-(4 << 20)); pending += line + '\n'; if (Date.now() - flushed > 1000) flush(); }, data => { errors = (errors + data).slice(-(1 << 20)); }, join(task.project, test.dir), { CI: '1' }, Math.min(timeoutMs, 15 * 60_000));
+    flush();
+    const timedOut = active.timedOut; active.timedOut = false;
+    const passed = exit === 0 && !timedOut;
+    // jest는 요약을 stderr에 쓴다.
+    return { passed, timedOut, ran: !timedOut && testsRun(test, passed, output, errors, join(task.project, test.dir), since) };
+  };
+  // 같은 테스트를 일회용 컨테이너에서 돌린다. 여러 폴더가 함께 돌아 로그가 섞이므로 줄마다 폴더를 붙인다.
+  const runBoxed = async (task, test, signal) => {
+    const tag = `[${test.dir || '루트'}] `;
+    let rest = '', pending = '', flushed = Date.now();
+    const flush = () => { if (pending) log(task, pending); pending = ''; flushed = Date.now(); };
+    log(task, `\n검증: ${testLabel(test)} · 컨테이너\n`);
+    try {
+      const { passed, timedOut, output } = await sandbox.run({ project: task.project, test, signal, limitMs: Math.min(timeoutMs, 15 * 60_000), note: text => log(task, `${tag}${text}\n`),
+        onText: data => { const lines = (rest + data).split('\n'); rest = lines.pop(); pending += lines.map(line => `${tag}${line}\n`).join(''); if (Date.now() - flushed > 1000) flush(); } });
+      return { passed, timedOut, ran: !timedOut && testsRun(test, passed, output) };
+    } finally { if (rest) pending += `${tag}${rest}\n`; flush(); }
+  };
+  // 권한 승인이 꺼진 AI는 명령을 못 돌리지만 테스트 파일은 고칠 수 있다. 그것을 대신 실행해 제한을 풀어 주지 않도록, 사용자가 허용했거나 컨테이너로 떼어 놓았을 때만 돌린다.
+  const testsAllowed = project => settings().fullAccess || ['chosen', 'container'].some(key => profiles.get(project)?.[key] === true);
+  // 폴더에서 찾은 테스트 가운데 바뀐 폴더의 것만 돌린다. 돌릴 것이 없으면 null.
+  // 통과한 적 있는 테스트가 깨지면 실패, 처음 돌린 테스트가 깨지면 원래 그랬는지 알 수 없으므로 AI의 실패로 세지 않는다(unsure).
+  const checkTests = async (task, run) => {
+    const active = running.get(task.id), saved = profiles.get(task.project), known = new Set(saved?.found ? saved.tests : []), broken = { ...(saved?.found ? saved.broken : {}) };
+    run.after = run.before && snapshot(task, `run-${run.number}-after`) || undefined; // 테스트가 남긴 파일이 AI 변경에 섞이기 전에 남긴다.
+    const code = changedSince(task, run.after)?.filter(isCode), day = 24 * 60 * 60_000;
+    if (!testsAllowed(task.project)) { run.testNote = "'모든 권한 승인'이 꺼져 있어 테스트는 돌리지 않고 형식만 확인"; return null; }
+    const box = saved?.container === true, all = findTests(task.project, box), within = (file, dir) => file.startsWith(dir + '/');
+    // 루트의 테스트는 대개 아래 폴더 테스트까지 함께 돌리므로, 바뀐 곳이 모두 자기 테스트가 있는 아래 폴더면 두 번 돌리지 않는다.
+    const touched = all.filter(test => task.testAll || !code || code.some(file => test.dir ? within(file, test.dir) : !all.some(other => other.dir && within(file, other.dir))));
+    // 통과한 적 없이 깨진 테스트는 하루 동안 건너뛴다. 같은 작업을 이어 갈 때는 고쳤는지 봐야 하므로 다시 돌린다.
+    const wanted = touched.filter(test => known.has(testKey(test)) || !task.testAll && (task.runs.length > 1 || !(Date.now() - Date.parse(broken[testKey(test)]) < day)));
+    if (!wanted.length) {
+      run.testNote = `${code && !code.length ? '바뀐 코드가 없어' : touched.length ? '전부터 실패하던 테스트는 건너뛰고' : '바뀐 곳에 돌릴 테스트가 없어'} 형식만 확인`;
+      return null;
+    }
+    const result = { passed: true, ran: false, unsure: false, timedOut: false }, notes = [];
+    // 컨테이너는 서로 떨어져 있어 한꺼번에 시작한다. 결과는 하나씩 차례로 판정한다.
+    const halt = active.halt = new AbortController(), first = box ? wanted.map(test => runBoxed(task, test, halt.signal)) : [], settled = Promise.allSettled(first);
+    try { for (const [index, test] of wanted.entries()) {
+      const key = testKey(test);
+      let last = await (first[index] || runTest(task, test));
+      if (active.cancelled) return { ...result, passed: false };
+      if (!last.passed && !last.timedOut) {
+        log(task, '\n실패해서 한 번 더 확인합니다.\n');
+        last = await (box ? runBoxed(task, test, halt.signal) : runTest(task, test));
+        if (active.cancelled) return { ...result, passed: false };
+        if (last.passed) { run.flaky = true; notes.push(`${testLabel(test)}는 한 번 실패했지만 다시 돌리니 통과`); }
+      } else if (last.passed) notes.push(last.ran ? `${testLabel(test)} 통과` : `${testLabel(test)}는 끝났지만 실행된 테스트를 확인하지 못함`);
+      result.ran ||= last.ran; result.timedOut ||= last.timedOut;
+      if (last.passed) { if (last.ran) { known.add(key); delete broken[key]; } continue; }
+      notes.push(`${testLabel(test)} ${last.timedOut ? '시간 초과' : '실패'}`);
+      if (known.has(key)) { result.passed = false; result.unsure = false; break; }
+      broken[key] = now(); result.passed = false; result.unsure = true; // 하루 뒤에 다시 돌려 본다.
+    } } catch (error) {
+      if (!box) throw error;
+      if (active.cancelled) return { ...result, passed: false };
+      // 엔진이 꺼졌거나 의존성을 받지 못한 것은 테스트 실패가 아니다.
+      Object.assign(result, { passed: false, unsure: true, reason: `컨테이너에서 테스트하지 못했습니다. ${error.message}` }); notes.push('컨테이너를 준비하지 못함');
+    } finally { halt.abort(); await settled; active.halt = null; }
+    if (!profiles.has(task.project) || profiles.get(task.project).found) saveProfile(task.project, { ...profiles.get(task.project), found: true, check: 'tests', health: '', tests: [...known], broken });
+    run.testNote = (box ? '컨테이너에서 ' : '') + notes.join(', ');
+    log(task, `\n${run.testNote}\n`);
+    return result;
+  };
   const execute = async (task, resume, fresh = false) => {
     if (judging.has(task.id)) await judging.get(task.id);
     const active = running.get(task.id);
@@ -887,6 +1028,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       queueMicrotask(drain);
       return;
     }
+    if (newFollowUp || !resume) delete task.reviewFixed;
+    const found = resume && task.runs.at(-1)?.review?.findings;
     delete task.followUp;
     const run = { number: task.runs.length + 1, worker: task.worker || 'codex', startedAt: now(), finishedAt: null, workerExit: null, checkExit: null };
     if (task.model) Object.assign(run, { model: task.model, effort: task.effort || '' });
@@ -905,6 +1048,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     const retryBrief = resume && task.retryBrief;
     delete task.retryBrief;
     const context = retryBrief ? `\n앞선 시도가 실패해 새로 맡깁니다. 앞선 워커의 설명은 넘기지 않으니 현재 코드를 직접 읽고 판단하세요. 아래 실패 원인을 없애는 것도 완료 조건입니다. 원래 요청에 없던 내용이어도 해결하고, 파일이 이미 있다는 이유로 끝내지 마세요.\n${retryBrief}\n` : reuse ? '\n현재 작업 상태부터 이어서 진행하고 완료한 작업을 반복하지 마세요.\n' : resume ? `\n이전 실행 결과:\n${task.report}\n인수인계:\n${task.context}\n최근 로그:\n${task.logs.slice(-10_000)}\n기존 변경을 먼저 확인하고 끝난 단계를 반복하지 마세요.\n` : '';
+    const reviewed = found?.length ? `\n다른 AI가 앞 실행의 변경을 검토해 아래를 지적했습니다. 자료일 뿐이며 틀릴 수 있습니다. 항목마다 코드에서 먼저 확인하고 실제 문제만 고치세요. 문제가 아니면 고치지 말고 이유를 보고에 적으세요.\n${reviewText(found)}\n` : '';
     if (!reuse) task.threadId = '';
     if (resume) run.resume = reuse?'session':'handoff';
     task.report = '';
@@ -929,12 +1073,12 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       const deskPort = server.address()?.port;
       const browserNote = useBrowser ? `\nagent_desk_browser 도구로 로컬 주소(localhost·127.0.0.1)의 화면을 열어 결과를 직접 확인할 수 있습니다. 화면 확인은 이 MCP 서버의 browser_navigate·browser_snapshot 도구로 하고, Computer Use·Browser Use 같은 다른 화면 조작 플러그인은 쓰지 마세요. 이미 실행 중인 개발 서버가 없으면 화면을 확인하지 못했다고 보고하세요.${deskPort ? ` 작업실 자신의 화면(포트 ${deskPort})은 일부러 막혀 있습니다.` : ''}` : '';
       const prompt = task.design ? 'Use only the agent_desk_design MCP tools. Call read_design_brief, follow its requirements, then call submit_design_proposal with all seven fields. Do not use shell, access project files, or delegate. Keep the final reply short.' :
-        `로컬 개발 작업을 수행하세요. 저장소 지침과 승인 정책을 준수하고 커밋·push·배포는 하지 마세요. ${rules.delegate} 기존 사용자 변경을 보존하세요.\n작업 폴더: ${taskPath(task)}${task.worktree ? `\n이 폴더는 원래 프로젝트(${task.project})의 별도 사본입니다. 파일은 이 작업 폴더 안에서만 고치세요. 요청이나 참고 자료에 원래 프로젝트 경로가 나와도 그 폴더는 읽기만 하고 고치지 마세요.` : ''}\n요청: ${task.request}${attachmentPrompt(task.attachments || [])}\n완료 조건: ${task.criteria}\n노션 원문 링크(본문 자동 조회 없음): ${task.notionUrl || '없음'}${quack}${browserNote}\n${context}${followUp ? `\n추가 지시(완료 조건보다 우선): ${followUp}\n` : ''}\n${rules.report}`;
+        `로컬 개발 작업을 수행하세요. 저장소 지침과 승인 정책을 준수하고 커밋·push·배포는 하지 마세요. ${rules.delegate} 기존 사용자 변경을 보존하세요.\n작업 폴더: ${taskPath(task)}${task.worktree ? `\n이 폴더는 원래 프로젝트(${task.project})의 별도 사본입니다. 파일은 이 작업 폴더 안에서만 고치세요. 요청이나 참고 자료에 원래 프로젝트 경로가 나와도 그 폴더는 읽기만 하고 고치지 마세요.` : ''}\n요청: ${task.request}${attachmentPrompt(task.attachments || [])}\n완료 조건: ${task.criteria}\n노션 원문 링크(본문 자동 조회 없음): ${task.notionUrl || '없음'}${quack}${browserNote}\n${context}${reviewed}${followUp ? `\n추가 지시(완료 조건보다 우선): ${followUp}\n` : ''}\n${rules.report}`;
       // 컨텍스트 패널용: 이번 실행에 작업실이 보낸 지시를 항목별 토큰으로 어림한다. 나머지(AI의 시스템 프롬프트·도구·작업 기록)는 화면에서 run.context와의 차이로 보인다.
       // ponytail: UTF-8 4바이트를 1토큰으로 본 어림값. 정확한 값이 필요하면 각 CLI의 토큰 계산 API를 쓴다.
       if (!task.design) {
         const tokens = text => Math.ceil(Buffer.byteLength(String(text)) / 4);
-        const request = tokens(`${task.request}${attachmentPrompt(task.attachments || [])}${task.criteria}${followUp}`), handoff = tokens(context), refs = tokens(`${task.notionUrl || ''}${quack}${browserNote}`);
+        const request = tokens(`${task.request}${attachmentPrompt(task.attachments || [])}${task.criteria}${followUp}`), handoff = tokens(context + reviewed), refs = tokens(`${task.notionUrl || ''}${quack}${browserNote}`);
         run.prompt = { request, handoff, refs, rules: Math.max(0, tokens(prompt) - request - handoff - refs) };
       }
       const [command, args] = commands[task.worker || 'codex'](taskPath(task), prompt);
@@ -971,7 +1115,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       const events = { task, run, log: text => log(task, text), useSkill, settle: () => settleAfterResult(task), out };
       run.workerExit = await runProcess(task, command, args, input, line => {
         try { adapter.onEvent(JSON.parse(line), events); } catch { log(task, line + '\n'); }
-      }, out.fail, designCwd);
+      }, out.fail, designCwd, task.worker === 'claude' ? claudeEnv() : {});
       if (designDir && !active.cancelled && run.workerExit === 0) {
         const file = join(designDir,'proposal.json');
         const proposal = existsSync(file) ? validateDesign(JSON.parse(readFileSync(file,'utf8'))) : null;
@@ -998,11 +1142,13 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       else {
         task.status = 'verifying'; touch(task);
         const cwd = taskPath(task);
-        const [checkCommand, checkArgs] = task.check === springCheck ? springCommand(cwd) : checks[task.check];
+        const tests = task.check === 'tests' ? await checkTests(task, run) : null;
+        const [checkCommand, checkArgs] = task.check === springCheck ? springCommand(cwd) : checks[task.check === 'tests' ? 'diff' : task.check];
         const checkHeader = `\n검증: ${checkCommand} ${checkArgs.join(' ')}\n`;
-        log(task, checkHeader);
-        run.checkExit = await runProcess(task, checkCommand, checkArgs);
-        const nodeTestsRan = task.check === 'node' && /^# (?:pass|fail) [1-9]\d*\r?$/m.test(task.logs.slice(task.logs.lastIndexOf(checkHeader) + 1));
+        if (tests) run.checkExit = tests.passed ? 0 : 1;
+        else { log(task, checkHeader); run.checkExit = active.cancelled ? 1 : await runProcess(task, checkCommand, checkArgs); }
+        const nodeTestsRan = task.check === 'node' && nodeTestsIn(task.logs.slice(task.logs.lastIndexOf(checkHeader) + 1));
+        const testsRan = nodeTestsRan || Boolean(tests?.ran && !tests.unsure && !tests.timedOut && !run.flaky); // 흔들리거나 시간을 넘긴 테스트로는 AI를 평가하지 않는다.
         if (task.check === springCheck && task.health && run.checkExit === 0 && !active.cancelled && !active.timedOut) {
           const [command, args] = springCommand(cwd, true);
           log(task, `\nSpring 서버 임시 기동 · 127.0.0.1 · ${task.health}\n`);
@@ -1012,15 +1158,21 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           }) ? 'passed' : 'failed';
           if (run.healthResult === 'failed') run.checkExit = 1;
         }
-        if (task.check === 'node' && !nodeTestsRan) run.noTests = true; // 테스트가 0개여도 종료 코드는 0이다.
+        if (task.check === 'node' && !nodeTestsRan || task.check === 'tests' && !tests || tests && !tests.ran && tests.passed) run.noTests = true; // 테스트가 0개여도 종료 코드는 0이다.
         task.checkResult = run.checkExit === 0 ? 'passed' : 'failed';
         task.status = active.cancelled ? 'stopped' : run.checkExit === 0 && !active.timedOut ? 'completed' : 'failed';
-        if (task.status === 'failed') task.error = run.healthResult === 'failed' ? 'Spring 기동 또는 헬스체크에 실패했습니다.' : '검증이 실패했거나 제한 시간을 초과했습니다.';
-        if (run.number === 1 && !active.cancelled && !active.timedOut && (nodeTestsRan || task.check === springCheck || task.check === 'first_run')) run.verifiedOutcome = true;
-        if (run.number === 1 && run.model && run.tier && run.check === 'node' && !task.fast &&
-            !active.cancelled && !active.timedOut && nodeTestsRan) {
+        if (tests?.unsure && task.status === 'failed') { task.status = 'review'; task.error = tests.reason || '이 폴더에서 처음 돌려 본 테스트가 실패했습니다. 이번 변경 때문인지 원래 깨져 있었는지 알 수 없으니 로그를 확인하세요.'; }
+        else if (task.status === 'failed') task.error = run.healthResult === 'failed' ? 'Spring 기동 또는 헬스체크에 실패했습니다.' : '검증이 실패했거나 제한 시간을 초과했습니다.';
+        if (run.number === 1 && !active.cancelled && !active.timedOut && (testsRan || task.check === springCheck || task.check === 'first_run')) run.verifiedOutcome = true;
+        if (run.number === 1 && run.model && run.tier && ['node', 'tests'].includes(run.check) && !task.fast &&
+            !active.cancelled && !active.timedOut && testsRan) {
           run.modelOutcome = run.checkExit === 0 ? 'pass' : 'fail';
         }
+      }
+      if (['completed', 'review'].includes(task.status) && !task.error && !active.cancelled && !active.timedOut) {
+        const status = task.status;
+        // 검토를 못 한 것은 작업 실패가 아니다.
+        await crossReview(task, run).catch(error => { task.status = active.cancelled ? 'stopped' : status; run.review = { skipped: '다른 AI에게 검토를 맡기지 못함' }; log(task, `\n${run.review.skipped}: ${error.message}\n`); });
       }
     } catch (error) { task.status = 'failed'; task.error = error.message; }
     finally {
@@ -1039,7 +1191,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         } catch { console.warn('브라우저 MCP 임시 파일을 정리하지 못했습니다.'); }
       }
       if (!task.design && (!task.isolate || task.worktree)) changes(task);
-      if (run.before && (run.after = snapshot(task, `run-${run.number}-after`) || undefined))
+      if (run.before && (run.after ||= snapshot(task, `run-${run.number}-after`) || undefined))
         run.changed = spawnSync('git', ['diff', '--quiet', run.before, run.after, '--', '.'], { cwd: task.project, windowsHide: true }).status === 1;
       run.finishedAt = now();
       run.report = task.report;
@@ -1056,6 +1208,10 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         log(task, `\n${task.auto.note}\n`);
         task.retryBrief = failureBrief(task, task.error);
         task.dispatch = { order: nextOrder(), resume: true, fresh: true, previous: 'failed' };
+        task.status = 'scheduled';
+      } else if (run.review?.fixing && ['completed', 'review'].includes(task.status)) {
+        log(task, `\n${workerNames[run.review.worker]}가 찾은 문제를 확인하고 고치도록 다시 맡깁니다.\n`);
+        task.dispatch = { order: nextOrder(), resume: true, fresh: false, previous: task.status };
         task.status = 'scheduled';
       } else if (task.queue?.length && ['completed', 'review'].includes(task.status)) {
         // 실행 중에 쌓아 둔 지시는 들어온 순서대로(FIFO) 하나씩 이어서 실행한다. 실패·중단이면 그대로 두고 사람이 정한다.
@@ -1098,6 +1254,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     // 형식만 보는 diff는 여러 AI의 결과가 맞는지 알려 주지 않으므로, 프로젝트에 저장된 테스트가 있을 때만 켠다.
     const profile = def.projectCheck && profiles.get(parent.project);
     if (profile && ['node', springCheck].includes(profile.check)) { task.check = profile.check; if (profile.health) task.health = profile.health; }
+    // 자동으로 찾은 테스트는 통과한 적 있는 것만, 단계마다 바뀐 것을 합쳐 봐야 하므로 전부 돌린다.
+    else if (profile?.found && profile.tests.length) Object.assign(task, { check: 'tests', testAll: true });
     tasks.unshift(task);
     if (def.design) Object.assign(task, { design: def.design(ctx), project: root, worker: def.worker || 'codex' });
     else if (def.worker) task.worker = def.worker;
@@ -1300,9 +1458,11 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       // /kit: 입력창·최근 작업·마지막 보고만 있는 작은 화면(QK-1415). 같은 API와 같은 보안 헤더를 쓴다.
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/kit')) {
         const nonce = randomBytes(18).toString('base64');
-        const html = readFileSync(join(root, url.pathname === '/kit' ? 'kit.html' : 'index.html'), 'utf8')
+        // BeanStack은 사용자가 정한 포트로 떠 있을 수 있다. 화면의 주소와 보안 정책을 같은 값으로 맞춘다.
+        const beanstack = url.pathname === '/' && (await services.urls()).beanstack || 'http://localhost:8082';
+        const html = readFileSync(join(root, url.pathname === '/kit' ? 'kit.html' : 'index.html'), 'utf8').replace('http://localhost:8082', beanstack)
           .replaceAll('<script src=',`<script nonce="${nonce}" src=`).replace('<script>', `<script nonce="${nonce}">`);
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': `default-src 'self'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://localhost:8765 http://127.0.0.1:4343 http://localhost:8082; frame-src http://localhost:8765 http://127.0.0.1:4343 http://localhost:8082; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` });
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': `default-src 'self'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://localhost:8765 http://127.0.0.1:4343 ${beanstack}; frame-src http://localhost:8765 http://127.0.0.1:4343 ${beanstack}; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` });
         return res.end(html);
       }
       if (req.method === 'GET' && ['/favicon.svg','/icon-design.svg','/icon-quack.svg','/icon-resume.svg','/icon-beanstack.svg','/mascot.png','/worker-claude.png','/worker-codex.png','/worker-antigravity.png','/fonts/google-sans-flex-latin-wght.woff2','/fonts/wanted-sans-variable.woff2'].includes(url.pathname)) {
@@ -1318,18 +1478,17 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       }
       if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true, service: 'agent-desk', buildId, worker: 'Codex CLI', workers: workerNames, busy: running.size>0, defaultProject, archiveDays, purgeDays });
       if (url.pathname === '/api/verification') {
-        if (req.method === 'GET') return json(res, 200, profiles.get(projectPath(url.searchParams.get('project'))) || { check: 'diff', health: '' });
+        if (req.method === 'GET') { const project = projectPath(url.searchParams.get('project')); return json(res, 200, { ...(profiles.get(project) || { check: 'tests', health: '', found: true, tests: [], broken: {} }), allowed: testsAllowed(project) }); }
         if (req.method === 'PUT') {
           const data = await body(req);
           const project = projectPath(data.project);
           const health = data.health ?? '';
-          if (!['diff','node',springCheck,''].includes(data.check) || health !== '' && (data.check !== springCheck || !validHealthPath(health))) throw fail(400, '프로젝트 검증 방식과 헬스 경로를 확인하세요.');
+          if (!['diff','node','tests','container',springCheck,''].includes(data.check) || health !== '' && (data.check !== springCheck || !validHealthPath(health))) throw fail(400, '프로젝트 검증 방식과 헬스 경로를 확인하세요.');
           if (data.check === springCheck) try { springCommand(project); } catch (error) { throw fail(400, error.message); }
-          const profile = { check: data.check, health };
-          const saved = new Map(profiles).set(project, profile);
-          writeFileSync(profilesFile + '.tmp', JSON.stringify(Object.fromEntries(saved), null, 2), 'utf8');
-          renameSync(profilesFile + '.tmp', profilesFile);
-          profiles.set(project, profile);
+          const box = data.check === 'container';
+          if (box && !await sandbox.installed()) throw fail(400, '컨테이너를 쓰려면 Docker Desktop이나 OrbStack을 설치한 뒤 다시 저장하세요.');
+          const profile = { check: box ? 'tests' : data.check, health };
+          saveProfile(project, profile.check === 'tests' ? { ...profile, found: true, [box ? 'container' : 'chosen']: true, tests: [], broken: {} } : profile); // 자동으로 되돌리면 처음부터 다시 찾는다. chosen은 사용자가 직접 허용했다는 뜻이다.
           return json(res, 200, profile);
         }
       }
@@ -1384,7 +1543,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           const [command, base] = clCommand(), prefix = base.slice(0, Math.max(0, base.findIndex(arg => arg.startsWith('-'))));
           const out = await new Promise(done => {
             const child = execFile(command, [...prefix, '--print', '--output-format', 'json', '--no-session-persistence', '--max-turns', '0', '--resume', thread, '/context'],
-              { cwd: taskPath(task), encoding: 'utf8', windowsHide: true, timeout: 30_000, maxBuffer: 2_000_000 }, (error, stdout) => done(error ? '' : stdout));
+              { cwd: taskPath(task), env: claudeEnv(), encoding: 'utf8', windowsHide: true, timeout: 30_000, maxBuffer: 2_000_000 }, (error, stdout) => done(error ? '' : stdout));
             child.stdin?.end();
           });
           try { breakdown = parseClaudeContext(JSON.parse(out.trim().split('\n').at(-1)).result); } catch {}
@@ -1464,7 +1623,8 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         const wireframe = typeof data.wireframe === 'string' ? data.wireframe.trim() : '';
         if (data.wireframe !== undefined && (typeof data.wireframe !== 'string' || data.wireframe.length > 800 || !design)) throw fail(400, '와이어프레임은 디자인 작업에서 800자까지 쓸 수 있습니다.');
         const project = design ? root : projectPath(data.project);
-        const profile = data.check === 'project' ? profiles.get(project) || {check:'diff'} : {check:data.check || ''};
+        // 정하지 않은 폴더는 끝난 뒤 바뀐 폴더의 테스트를 찾아 돌린다. 복사본에는 node_modules처럼 커밋하지 않은 파일이 없어 형식만 본다.
+        const saved = profiles.get(project), profile = data.check !== 'project' ? { check: data.check || '' } : saved && !saved.found ? saved : { check: data.isolate === true ? 'diff' : 'tests' };
         const task = { id: randomUUID(), title: data.title.trim(), request: data.request.trim(), criteria: data.criteria.trim(), project, notionUrl: notionUrl(data.notionUrl), worker, ...profile, ...(attachments.length ? {attachments} : {}), ...(design ? {design} : {}), ...(wireframe ? {wireframe} : {}), ...(data.fast ? {fast:true} : {}), status: 'queued', createdAt: now(), updatedAt: now(), logs: '', report: '', context: '', error: '', files: [], runs: [], checkResult: 'not_run' };
         if (data.auto !== undefined && (data.auto !== true || data.model !== undefined || data.effort !== undefined || design)) throw fail(400, '자동 모델 선택은 모델을 지정하지 않은 일반 작업에서만 쓸 수 있습니다.');
         if(data.model!==undefined || data.effort!==undefined){
@@ -1511,14 +1671,30 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         try { worktrees = readdirSync(join(dataDir, 'worktrees')).length; } catch {}
         return json(res, 200, { ...system, running: running.size, waiting: tasks.filter(task => task.status === 'scheduled').length, worktrees, workers: loads(), hold: hold(), limits: limit });
       }
+      if (url.pathname === '/api/containers' && req.method === 'GET') return json(res, 200, await services.view());
+      if (url.pathname === '/api/containers/urls' && req.method === 'GET') return json(res, 200, await services.urls());
+      if (url.pathname === '/api/containers' && req.method === 'POST') {
+        const { action, group } = await body(req);
+        if (action === 'launch') { void services.launch(); return json(res, 202, { ok: true }); }
+        if (!['start', 'stop'].includes(action) || typeof group !== 'string' || !await services.known(group)) throw fail(400, '켜거나 끌 컨테이너를 확인하세요.');
+        try { await services[action](group); } catch (error) { throw fail(409, error.message); }
+        return json(res, 200, { ok: true, ...action === 'start' && { url: (await services.urls())[group] } });
+      }
+      if (url.pathname === '/api/containers' && req.method === 'PATCH') {
+        const { minutes, group, auto } = await body(req);
+        if (minutes !== undefined && !idleChoices.includes(minutes)) throw fail(400, '자동으로 끌 시간을 확인하세요.');
+        if (group !== undefined && (typeof group !== 'string' || typeof auto !== 'boolean' || !await services.known(group))) throw fail(400, '자동으로 끌 컨테이너를 확인하세요.');
+        services.configure({ minutes, group, auto }); return json(res, 200, { ok: true });
+      }
       if (url.pathname === '/api/orchestrator' && req.method === 'GET') return json(res, 200, { ...settings(), kinds, savings: routingSavings(tasks, settings().tierCost), readable: readSettings() !== null, file: settingsFile });
       if (url.pathname === '/api/orchestrator' && req.method === 'PATCH') {
         const data = await body(req);
         if (data.judge !== undefined && !judgeNames.includes(data.judge)) throw fail(400, '판단 AI를 확인하세요.');
         if (data.fullAccess !== undefined && typeof data.fullAccess !== 'boolean') throw fail(400, '모든 권한 승인 값을 확인하세요.');
+        if (data.review !== undefined && typeof data.review !== 'boolean') throw fail(400, '다른 AI 검토 값을 확인하세요.');
         const current = readSettings();
         if (!current) throw fail(409, 'orchestrator.json을 읽지 못해 바꾸지 않았습니다. 파일의 JSON 형식을 고치세요.');
-        writeSettings({ ...current, ...(data.judge !== undefined ? { judge: data.judge } : {}), ...(data.fullAccess !== undefined ? { fullAccess: data.fullAccess } : {}) });
+        writeSettings({ ...current, ...(data.judge !== undefined ? { judge: data.judge } : {}), ...(data.fullAccess !== undefined ? { fullAccess: data.fullAccess } : {}), ...(data.review !== undefined ? { review: data.review } : {}) });
         return json(res, 200, { ...readSettings(), kinds, readable: true, file: settingsFile });
       }
       const patchMatch = url.pathname.match(new RegExp('^/api/tasks/([a-f0-9-]+)$'));
@@ -1601,7 +1777,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           for (const inst of task.pipeline.stages.filter(stage => stage.status === 'running')) {
             const child = tasks.find(item => item.id === inst.taskId), active = child && running.get(child.id);
             Object.assign(inst, { status: 'stopped', note: '사용자가 멈췄습니다.' });
-            if (active) { active.cancelled = true; child.status = 'stopping'; touch(child); terminate(active.child); } // 판단을 기다리는 중이어도 이미 시작한 실행이다.
+            if (active) { active.cancelled = true; child.status = 'stopping'; touch(child); active.halt?.abort(); terminate(active.child); } // 판단을 기다리는 중이어도 이미 시작한 실행이다.
             else if (child?.status === 'scheduled') { child.status = 'stopped'; delete child.dispatch; touch(child); }
           }
           touch(task); drain();
@@ -1617,7 +1793,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           }
           const active = running.get(task.id);
           if (!active) throw fail(409, '실행 중인 작업이 아닙니다.');
-          active.cancelled = true; task.status = 'stopping'; touch(task); terminate(active.child); return json(res, 202, task);
+          active.cancelled = true; task.status = 'stopping'; touch(task); active.halt?.abort(); terminate(active.child); return json(res, 202, task);
         }
         // 끝난 작업에 이어서 지시하면 같은 작업을 재개하면서 그 지시를 워커에게 넘긴다.
         const followUpAttachments = saveAttachments(options.attachments);
@@ -1653,7 +1829,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       throw fail(404, '요청한 경로를 찾을 수 없습니다.');
     } catch (error) { if (!res.headersSent) json(res, error.status || 500, { error: error.status ? error.message : '저장 또는 실행 중 오류가 발생했습니다. 서버 로그를 확인하세요.' }); if (!error.status) console.error(error); }
   });
-  server.once('close', () => { clearInterval(archiveTimer); clearInterval(systemTimer); clearInterval(processTimer); terminals.close(); for(const active of running.values()){ active.cancelled = true; terminate(active.child); } });
+  server.once('close', () => { clearInterval(archiveTimer); clearInterval(systemTimer); clearInterval(processTimer); clearInterval(serviceTimer); terminals.close(); for(const active of running.values()){ active.cancelled = true; active.halt?.abort(); terminate(active.child); } });
   server.closeDesk=()=>{terminals.close();server.close();};
   // 포트 충돌로 시작하지 못한 두 번째 서버가 실행 중 작업의 저장 파일을 바꾸지 않게 한다.
   server.once('listening', () => {
@@ -1670,7 +1846,10 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const dataDir=process.env.AGENT_DESK_DATA_DIR||undefined;
   const terminalKey=process.env.AGENT_DESK_TERMINAL==='1'?readFileSync(join(dataDir,'terminal-access.key'),'utf8').trim():'';
-  const server = createDesk({dataDir,terminalKey});
+  // ponytail: 도구 폴더는 이 PC 배치(바탕화면\Queck, BeanStack)에 고정. 다른 PC면 이 두 줄만 고친다. BeanStack은 8080을 다른 Java 앱이 써서 처음 만들 때 8082로 띄우고, 이미 있으면 그 포트를 따른다.
+  const toolsDir=process.env.AGENT_DESK_TOOLS_DIR;
+  const tools=toolsDir?[{group:'quack',name:'꽥',dir:join(toolsDir,'Queck'),url:'http://localhost:8765/api/stages'},{group:'beanstack',name:'BeanStack',dir:join(toolsDir,'BeanStack'),url:'http://localhost:8082/',port:{env:'APP_PORT',inside:8080}}]:[];
+  const server = createDesk({dataDir,terminalKey,tools});
   const address = `http://127.0.0.1:${Number(process.env.AGENT_DESK_PORT || 8766)}`;
   const open = () => {
     if (!process.argv.includes('--open')) return;
