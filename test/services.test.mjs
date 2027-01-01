@@ -76,6 +76,9 @@ test('끄는 중에 깨우면 다 꺼진 뒤 다시 켜고, 물려받은 속성 
   let free; const held = new Promise(done => { free = done; }), f = fake(t, { slow: args => args[0] === 'stop' ? held : undefined }), { services } = f;
   const stopping = services.stop('quack'); while (!f.calls.length) await new Promise(setImmediate);
   const woken = services.wake('quack'); free(); await Promise.all([stopping, woken]); assert.deepEqual(f.calls, ['stop app', 'stop db', 'start db', 'start app']);
+  // 끄기가 기록을 남기기 전에 켜기까지 예약돼 있어도 다 켜진 뒤에 돌아온다.
+  const queued = fake(t), all = [queued.services.stop('quack'), queued.services.start('quack')]; await queued.services.wake('quack');
+  assert.deepEqual(['app', 'db'].map(id => queued.up.has(id)), [true, true]); assert.deepEqual(queued.calls, ['stop app', 'stop db', 'start db', 'start app']); await Promise.all(all);
   const odd = fake(t); odd.rows.other = odd.rows.other.replace('\t\t\t', '\tconstructor\t\t'); await odd.services.tick(); await odd.after(odd.services, 31); assert.equal(odd.up.has('other'), true); await assert.rejects(odd.services.start('constructor'), /작업실이 멈춘/);
 });
 

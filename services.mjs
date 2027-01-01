@@ -98,15 +98,15 @@ export function createServices({ file, tools = [], pressed = () => false, docker
     const now = busy.get(group);
     if (now?.action === action) return now.done;
     const done = (now ? now.done.catch(() => {}) : Promise.resolve()).then(work).finally(() => { if (busy.get(group)?.done === done) busy.delete(group); });
-    busy.set(group, { action, done }); return done;
+    busy.set(group, { action, done, stop: action === 'stop' ? done : now?.stop }); return done; // stop은 대기열에 있는 마지막 끄기다.
   };
 
   const services = {
     start: group => inTurn(group, 'start', () => start(group)),
     stop: (group, why = '직접 끔') => inTurn(group, 'stop', () => stop(group, why)),
     // 자동으로 꺼 둔 것만 깨운다. 꽥에 기록할 일이 생겼을 때처럼 화면을 열지 않고 쓸 때 부른다.
-    // 끄는 중이면 다 꺼진 뒤에 본다.
-    wake: async group => { const now = busy.get(group); if (now?.action === 'stop') await now.done.catch(() => {}); if (state.asleep[group]) await services.start(group); },
+    // 대기열에 끄기가 있으면 뒤에 켜기가 예약돼 있어도 다 꺼진 뒤에 본다. 처음 켜는 것은 이미지를 만드느라 오래 걸릴 수 있어 기다리지 않는다.
+    wake: async group => { await busy.get(group)?.stop?.catch(() => {}); if (state.asleep[group]) await services.start(group); },
     // 앱을 열 때 도구를 켠다. 안 써서 꺼 둔 것은 열 때까지 그대로 둔다.
     launch: () => Promise.all(tools.filter(item => existsSync(join(item.dir, 'docker-compose.yml')) && !state.asleep[item.group]).map(item => services.start(item.group).catch(error => console.warn(error.message)))),
     configure({ minutes, group, auto }) { if (minutes !== undefined) state.minutes = minutes; if (group !== undefined) state.auto[group] = auto; save(); },
