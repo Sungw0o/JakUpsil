@@ -18,6 +18,7 @@ function fake(t, options = {}) {
   const rows = { app: 'quack-app\tquack-app:latest\t127.0.0.1:8765->8080/tcp\tquack\t\t', db: 'quack-db\tpostgres:16\t127.0.0.1:15432->5432/tcp\tquack\t\t', other: 'other\tshop:1\t0.0.0.0:80->80/tcp\t\t\t', box: 'agent-desk-1\tnode:22\t\t\tagent-desk-1\tx' };
   const docker = async (args, { env } = {}) => {
     const ok = output => ({ code: 0, output });
+    if (args[0] === 'ps' && args[1] === '-a') await options.list?.();
     if (args[0] === 'ps' && args[1] === '-a') return ok(Object.keys(rows).filter(id => !gone.has(id)).join('\n'));
     if (args[0] === 'ps' && args[1] === '-aq') return ok('app\ndb\n');
     if (args[0] === 'inspect' && args.at(-1).includes('PortBindings')) return ok(options.bindings || '{}\n{}\n');
@@ -74,6 +75,21 @@ test('일부만 꺼지거나 켜져도 처음 끈 앱과 DB를 모두 다시 켤
   await services.stop('quack'); f.up.add('db'); f.gone.add('app'); await services.tick(); await assert.rejects(services.start('quack'), /작업실이 멈춘/);
 });
 
+test('밖에서 앱만 켠 도구를 열면 함께 꺼 둔 DB까지 켜고, 켜지 못하면 기록을 남긴다', async t => {
+  const f = fake(t), { services } = f; await services.stop('quack'); f.up.add('app'); f.calls.length = 0;
+  f.fail.set('start db', 1); await assert.rejects(services.start('quack')); assert.equal(f.up.has('db'), false);
+  await services.start('quack'); assert.equal(f.up.has('db'), true); assert.deepEqual(f.calls, ['start db', 'start db', 'start app']);
+  f.calls.length = 0; await services.start('quack'); assert.deepEqual(f.calls, [], '다 켠 뒤에는 기록이 없다');
+});
+
+test('상태를 살피는 사이에 다시 끄면 새 기록을 지우지 않는다', async t => {
+  let asked, free; const seen = new Promise(done => { asked = done; }), held = new Promise(done => { free = done; });
+  const f = fake(t, { tools: [], list: () => asked && (asked(), asked = null, held) }), { services } = f; services.configure({ group: 'quack', auto: true });
+  await services.stop('quack'); f.up.add('db'); f.gone.add('app');
+  const ticking = services.tick(); await seen; await services.stop('quack'); free(); await ticking;
+  assert.equal(f.up.has('db'), false); f.gone.clear(); await services.start('quack'); assert.equal(f.up.has('db'), true);
+});
+
 test('끄는 중에 깨우면 다 꺼진 뒤 다시 켜고, 물려받은 속성 이름의 묶음은 끄지 않는다', async t => {
   let free; const held = new Promise(done => { free = done; }), f = fake(t, { slow: args => args[0] === 'stop' ? held : undefined }), { services } = f;
   const stopping = services.stop('quack'); while (!f.calls.length) await new Promise(setImmediate);
@@ -95,6 +111,7 @@ test('다른 포트로 띄워 둔 도구는 그 주소로 확인하고, 다시 �
   await services.start('quack'); assert.deepEqual(f.calls, [], '떠 있으면 다시 만들지 않는다'); assert.deepEqual(await services.urls(), { quack: 'http://localhost:8081' });
   await services.stop('quack'); await services.wake('quack'); assert.deepEqual(f.calls.splice(0), ['stop app', 'stop db', 'start db', 'start app']);
   f.up.delete('app'); await assert.rejects(services.start('quack')); assert.equal(f.calls[0], 'compose up -d {"APP_PORT":"8081"}');
+  const web = fake(t, { tools, bindings: '{"8080/tcp":[{"HostPort":"80"}]}' }); web.up.delete('app'); await assert.rejects(web.services.start('quack')); assert.equal(web.calls[0], 'compose up -d {"APP_PORT":"80"}', '80은 주소에서 생략된다');
   assert.deepEqual(await fake(t, { tools }).services.urls(), { quack: 'http://localhost:8082' }, '아직 없으면 기본 주소');
   for (const odd of ['{"8080/tcp":[{"HostPort":""}]}', '{"8080/tcp":[{"HostPort":"8081; x"}]}', 'null\n깨짐']) assert.deepEqual(await fake(t, { tools, bindings: odd }).services.urls(), { quack: 'http://localhost:8082' }, odd);
 });

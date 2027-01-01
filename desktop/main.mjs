@@ -151,8 +151,8 @@ async function startBackend() {
 // 꽥·리쥬메를 작업실과 함께 켠다. Resume.exe·Quack.exe 실행기와 같은 방식: 이미 켜져 있으면 두고, 끌 때도 같이 끄지 않는다.
 // ponytail: 경로는 이 PC 배치(다운로드\이력서 & 포트폴리오)에 고정. 다른 PC면 이 줄만 고친다.
 const answers=url=>fetch(url,{signal:AbortSignal.timeout(1500),redirect:'manual'}).then(()=>true,()=>false);
-// BeanStack의 포트는 바뀔 수 있어 서버에 묻는다.
-const toolAt=origin=>fetch(new URL('api/containers/urls',address),{signal:AbortSignal.timeout(10_000),redirect:'error'}).then(res=>res.json()).then(urls=>[...toolGroups].find(([,group])=>urls[group]===origin)?.[0],()=>undefined);
+// BeanStack의 포트는 바뀔 수 있어 서버에 묻는다. 서버는 localhost로 답한다.
+const toolAt=origin=>fetch(new URL('api/containers/urls',address),{signal:AbortSignal.timeout(10_000),redirect:'error'}).then(res=>res.json()).then(urls=>[...toolGroups].find(([,group])=>urls[group]===origin.replace('127.0.0.1','localhost'))?.[0],()=>undefined);
 const callContainers=data=>fetch(new URL('api/containers',address),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),redirect:'error'});
 async function startTools(){
   const resume=join(app.getPath('downloads'),'이력서 & 포트폴리오');

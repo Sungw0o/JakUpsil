@@ -78,10 +78,15 @@ export function createServices({ file, tools = [], pressed = () => false, docker
     const ports = found?.code === 0 ? found.output.split('\n').map(line => { try { return JSON.parse(line)?.[`${item.port.inside}/tcp`]?.[0]?.HostPort; } catch { return ''; } }) : [];
     return Object.assign(new URL(item.url), { port: ports.find(port => /^[1-9]\d*$/.test(port)) || new URL(item.url).port }).href;
   };
-  const composeUp = (item, url) => must(`${item.name} 컨테이너를 켜지 못했습니다`, ['compose', 'up', '-d'], { cwd: item.dir, env: item.port && { [item.port.env]: new URL(url).port }, limitMs: 10 * 60_000 });
+  const composeUp = (item, url) => must(`${item.name} 컨테이너를 켜지 못했습니다`, ['compose', 'up', '-d'], { cwd: item.dir, env: item.port && { [item.port.env]: new URL(url).port || '80' }, limitMs: 10 * 60_000 });
   const start = async group => {
     const item = tool(group), rest = state.asleep[group]; let url = item && await address(item);
-    if (item && await alive(url)) { if (rest) { delete state.asleep[group]; save(); } return; }
+    if (item && await alive(url)) {
+      if (!rest) return;
+      // 밖에서 앱만 켰을 수 있다. 함께 꺼 둔 나머지도 켠 뒤에 기록을 지운다. 이미 켜진 것은 그대로다.
+      for (const ids of [await existing(rest.databases), await existing(rest.apps)]) if (ids.length) await must('함께 꺼 둔 컨테이너를 켜지 못했습니다', ['start', ...ids]);
+      delete state.asleep[group]; save(); return;
+    }
     if (!rest && !item) throw Error('작업실이 멈춘 컨테이너만 다시 켤 수 있습니다.');
     if (!await engine(240_000)) throw Error('컨테이너 엔진을 켜지 못했습니다. Docker Desktop이나 OrbStack을 켠 뒤 다시 시도하세요.');
     if (item) url = await address(item); // 엔진이 꺼져 있었으면 이제 읽을 수 있다.
@@ -128,7 +133,7 @@ export function createServices({ file, tools = [], pressed = () => false, docker
       // 다른 곳에서 켰으면 기록을 지운다. 일부만 켜졌으면 나머지를 다시 켤 수 있게 남긴다.
       for (const [group, rest] of Object.entries(state.asleep)) if (groups.has(group) && !busy.has(group)) {
         const up = new Set(groups.get(group).items.map(item => item.id)), down = [...rest.databases, ...rest.apps].filter(id => !up.has(id));
-        if ((!down.length || !(await existing(down)).length) && !busy.has(group)) { delete state.asleep[group]; save(); }
+        if ((!down.length || !(await existing(down)).length) && !busy.has(group) && state.asleep[group] === rest) { delete state.asleep[group]; save(); } // 기다리는 사이에 다시 껐으면 새 기록이다.
       }
       for (const { group, test, items } of groups.values()) {
         if (test || !isAuto(group) || busy.has(group)) continue;
