@@ -26,11 +26,12 @@ test('앱은 합쳐진 커밋으로만 갱신하고, 합치지 않은 브랜치�
   installed(second); merged(commit('package-lock.json', '{}')); assert.equal(findUpdate(app), '', '의존성이 바뀌면 다시 패키징해야 한다');
   assert.equal(existsSync(join(app, 'node_modules')), false);
   // 복사하다 막히면(여기서는 파일 자리에 폴더가 있다) 이미 바꾼 파일까지 되돌린다.
-  commit('desktop/app-files.mjs', "import { cpSync } from 'node:fs';\nexport const copyAppFiles = (root, dest) => { for (const file of ['server.mjs', 'z.txt']) cpSync(root + '/' + file, dest + '/' + file); };\n");
-  commit('z.txt', '새 파일'); const broken = commit('server.mjs', '3');
-  installed(second); mkdirSync(join(app, 'z.txt'));
+  commit('desktop/app-files.mjs', "import { cpSync } from 'node:fs';\nexport const copyAppFiles = (root, dest) => { for (const file of ['a-new.mjs', 'lib', 'server.mjs', 'z.txt']) cpSync(root + '/' + file, dest + '/' + file, { recursive: true }); };\n");
+  mkdirSync(join(repo, 'lib')); commit('lib/new.mjs', '새 파일'); commit('a-new.mjs', '새 파일'); commit('z.txt', '새 파일'); const broken = commit('server.mjs', '3');
+  installed(second); mkdirSync(join(app, 'z.txt')); mkdirSync(join(app, 'lib')); writeFileSync(join(app, 'lib', 'old.mjs'), '옛 파일');
   await assert.rejects(applyUpdate(app, broken));
   assert.equal(readFileSync(join(app, 'server.mjs'), 'utf8'), '2', '옛 파일과 새 파일이 섞이지 않는다');
+  assert.deepEqual(['a-new.mjs', 'lib/new.mjs', 'lib/old.mjs'].map(file => existsSync(join(app, file))), [false, false, true], '새로 넣은 파일만 지운다');
   assert.equal(JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).commit, second, '다음에 다시 갱신한다');
 
   // 받아 둔 것이 없어도 앱을 열 때 원격에서 직접 받아 온다.

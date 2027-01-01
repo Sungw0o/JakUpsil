@@ -14,19 +14,22 @@ const minute = 60_000, snmp = opens => `Tcp: RtoAlgorithm ActiveOpens PassiveOpe
 function temp(t) { const root = mkdtempSync(join(tmpdir(), 'agent-desk-services-')); t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })); return root; }
 // 꽥(앱·DB), 다른 프로젝트, 테스트 컨테이너가 떠 있는 PC를 흉내 낸다.
 function fake(t, options = {}) {
-  const calls = [], up = new Set(['app', 'db', 'other', 'box']), opens = { app: 1, other: 1 }, time = { now: 0 }, root = temp(t);
+  const calls = [], up = new Set(['app', 'db', 'other', 'box']), opens = { app: 1, other: 1 }, time = { now: 0 }, root = temp(t), gone = new Set(), fail = new Map();
   const rows = { app: 'quack-app\tquack-app:latest\t127.0.0.1:8765->8080/tcp\tquack\t\t', db: 'quack-db\tpostgres:16\t127.0.0.1:15432->5432/tcp\tquack\t\t', other: 'other\tshop:1\t0.0.0.0:80->80/tcp\t\t\t', box: 'agent-desk-1\tnode:22\t\t\tagent-desk-1\tx' };
   const docker = async args => {
     const ok = output => ({ code: 0, output });
+    if (args[0] === 'ps' && args[1] === '-a') return ok(Object.keys(rows).filter(id => !gone.has(id)).join('\n'));
     if (args[0] === 'ps') return options.off ? { code: 1, output: '' } : ok([...up].map(id => `${id}\t${rows[id]}\n`).join(''));
     if (args[0] === 'exec') return ok(snmp(opens[args[1]] ?? 5) + (options.attached?.() && args[1] === 'db' ? '  1: 00000000:1538 0100A8C0:9000 01' : ''));
     if (args[0] === 'inspect') return ok(args.join(' ').includes('Health') ? 'healthy\n' : '192.168.0.1 \n');
     if (args[0] === 'stats') return ok('app\t240.00%\t200MiB / 15GiB\ndb\t0.00%\t56MiB / 15GiB\nother\t0%\t1.5GiB / 15GiB\n');
-    calls.push(args.join(' ')); if (args[0] === 'stop') args.slice(1).forEach(id => up.delete(id)); if (args[0] === 'start') args.slice(1).forEach(id => up.add(id));
+    calls.push(args.join(' ')); await options.slow?.(args);
+    if (fail.get(args.join(' ')) > 0) { fail.set(args.join(' '), fail.get(args.join(' ')) - 1); return { code: 1, output: '실패' }; }
+    if (args[0] === 'stop') args.slice(1).forEach(id => up.delete(id)); if (args[0] === 'start') args.slice(1).forEach(id => up.add(id));
     return ok('');
   };
-  const make = () => createServices({ file: join(root, 'containers.json'), tools: [{ group: 'quack', name: '꽥', dir: root, url: 'x' }], docker, engine: async () => true, clock: () => time.now, alive: async () => up.has('app'), pause: async ms => { time.now += ms; }, pressed: options.pressed });
-  return { calls, up, opens, make, services: make(), after: async (services, minutes) => { time.now += minutes * minute; await services.tick(); } };
+  const make = () => createServices({ file: join(root, 'containers.json'), tools: options.tools || [{ group: 'quack', name: '꽥', dir: root, url: 'x' }], docker, engine: async () => true, clock: () => time.now, alive: async () => up.has('app'), pause: async ms => { time.now += ms; }, pressed: options.pressed });
+  return { calls, up, opens, rows, gone, fail, make, services: make(), after: async (services, minutes) => { time.now += minutes * minute; await services.tick(); } };
 }
 
 test('받은 연결 수와 이 PC에서 붙은 연결을 읽는다', () => {
@@ -57,6 +60,23 @@ test('고른 묶음만 자동으로 끄고, 메모리가 모자라면 더 빨리
   services.configure({ minutes: 60, group: 'other', auto: true }); services.configure({ group: 'quack', auto: false }); await services.tick(); tight = true; await f.after(services, 5); assert.deepEqual(f.calls, ['stop other']);
   const view = await f.make().view(); assert.deepEqual([view.minutes, view.tight, view.groups.find(item => item.group === 'quack').memory, view.groups.find(item => item.group === 'quack').auto], [60, 5, 256 * 1024 ** 2, false]);
   const off = fake(t, { off: true }); await off.services.tick(); assert.equal((await off.services.view()).engine, false);
+});
+
+test('일부만 꺼지거나 켜져도 처음 끈 앱과 DB를 모두 다시 켤 수 있다', async t => {
+  const f = fake(t, { tools: [] }), { services } = f; // 작업실에 등록하지 않은 묶음은 기록으로만 다시 켠다.
+  f.fail.set('stop db', 1); await assert.rejects(services.stop('quack')); assert.deepEqual([...f.up], ['db', 'other', 'box']);
+  services.configure({ group: 'other', auto: false }); services.configure({ group: 'quack', auto: true }); await services.tick();
+  await services.stop('quack'); f.fail.set('start app', 1); await assert.rejects(services.start('quack')); assert.equal(f.up.has('db'), true); assert.equal(f.up.has('app'), false);
+  await services.tick(); await services.start('quack'); assert.deepEqual(['app', 'db'].map(id => f.up.has(id)), [true, true]);
+  // 다른 곳에서 지운 앱은 더 기다리지 않는다.
+  await services.stop('quack'); f.up.add('db'); f.gone.add('app'); await services.tick(); await assert.rejects(services.start('quack'), /작업실이 멈춘/);
+});
+
+test('끄는 중에 깨우면 다 꺼진 뒤 다시 켜고, 물려받은 속성 이름의 묶음은 끄지 않는다', async t => {
+  let free; const held = new Promise(done => { free = done; }), f = fake(t, { slow: args => args[0] === 'stop' ? held : undefined }), { services } = f;
+  const stopping = services.stop('quack'); while (!f.calls.length) await new Promise(setImmediate);
+  const woken = services.wake('quack'); free(); await Promise.all([stopping, woken]); assert.deepEqual(f.calls, ['stop app', 'stop db', 'start db', 'start app']);
+  const odd = fake(t); odd.rows.other = odd.rows.other.replace('\t\t\t', '\tconstructor\t\t'); await odd.services.tick(); await odd.after(odd.services, 31); assert.equal(odd.up.has('other'), true); await assert.rejects(odd.services.start('constructor'), /작업실이 멈춘/);
 });
 
 test('컨테이너 API는 있는 묶음만 켜고 끄며 잘못된 값은 거절한다', async t => {

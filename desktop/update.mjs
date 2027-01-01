@@ -42,9 +42,11 @@ export async function applyUpdate(app, commit, repo = repoOf(app)) {
     writeFileSync(join(staged, 'package.json'), JSON.stringify({ ...manifest(app), commit }));
     const copy = (from, to, name) => cpSync(join(from, name), join(to, name), { recursive: true });
     for (const name of names) if (existsSync(join(app, name))) copy(app, old, name);
+    const added = readdirSync(staged, { recursive: true }).filter(name => !existsSync(join(app, name)));
     // ponytail: 복사 중에 전원이 꺼지면 되돌리지 못한다. 다음에 열 때 다시 갱신하고, 그것도 안 되면 다시 패키징한다.
     try { for (const name of names) copy(staged, app, name); }
     catch (error) {
+      for (const name of added) try { rmSync(join(app, name), { recursive: true, force: true }); } catch { /* 지우지 못한 새 파일은 옛 코드가 읽지 않는다. */ }
       for (const name of readdirSync(old)) try { copy(old, app, name); } catch { /* 막힌 파일은 바뀌지 않았다. */ }
       throw error;
     }

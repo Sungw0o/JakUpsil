@@ -156,8 +156,6 @@ async function startTools(){
     const log=openSync(join(logDir,'server.log'),'a');
     spawn('node',['scripts/career-workspace.mjs'],{cwd:resume,windowsHide:true,detached:true,stdio:['ignore',log,log]}).on('error',()=>{}).unref();
   }
-  // 꽥과 BeanStack은 Docker로 돈다. 켜고 끄는 일은 서버(services.mjs)가 맡는다.
-  await callContainers({action:'launch'});
 }
 
 if (!smoke && !app.requestSingleInstanceLock()) app.quit();
@@ -174,6 +172,8 @@ else {
     browserSession.setPermissionCheckHandler(()=>false);
     if(!smoke)void startTools().catch(()=>{});
     address=await startBackend();
+    // 꽥과 BeanStack은 Docker로 돈다. 켜고 끄는 일은 서버(services.mjs)가 맡으므로 주소를 안 뒤에 부탁한다.
+    if(!smoke)void callContainers({action:'launch'}).catch(()=>{});
     session.defaultSession.webRequest.onBeforeSendHeaders({urls:[address+'api/terminals*']},(details,callback)=>{
       if(details.webContentsId===window?.webContents.id)details.requestHeaders['X-Workbench-Terminal']=terminalKey;
       callback({requestHeaders:details.requestHeaders});

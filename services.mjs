@@ -10,6 +10,7 @@ export const idleChoices = [0, 15, 30, 60]; // 분. 0은 자동으로 끄지 않
 const tightMinutes = 5; // 메모리가 모자랄 때
 const isDatabase = image => /(?:^|\/)(?:postgres|mysql|mariadb|mongo|redis|rabbitmq|pgvector|postgis|elasticsearch|qdrant|chroma)(?:[:@]|$)/.test(image);
 const bytes = text => { const [, value, unit] = /^([\d.]+)\s*([KMGT]?)i?B/i.exec(text) || [, 0, '']; return Math.round(value * 1024 ** ' KMGT'.indexOf(unit.toUpperCase() || ' ')); };
+const own = value => Object.assign(Object.create(null), value); // 묶음 이름이 constructor여도 물려받은 값을 읽지 않는다.
 const answers = url => fetch(url, { signal: AbortSignal.timeout(1500), redirect: 'manual' }).then(res => { void res.body?.cancel(); return res.status < 500; }, () => false);
 
 // 컨테이너가 받은 연결 수와, 이 PC에서 와서 지금 붙어 있는 연결. 짧은 요청은 연결 목록에 남지 않아 누적 수로 본다.
@@ -24,7 +25,7 @@ export function readUse(text, ports, gateways) {
 // tools: [{ group, name, dir, url, env }]. group은 compose 프로젝트 이름이다.
 export function createServices({ file, tools = [], pressed = () => false, docker = runDocker, engine = ensureEngine, clock = Date.now, alive = answers, pause = delay }) {
   let saved = {}; try { saved = JSON.parse(readFileSync(file, 'utf8')); } catch { /* 처음이거나 읽을 수 없으면 기본값을 쓴다. */ }
-  const state = { minutes: idleChoices.includes(saved.minutes) ? saved.minutes : 30, auto: saved.auto || {}, asleep: saved.asleep || {} };
+  const state = { minutes: idleChoices.includes(saved.minutes) ? saved.minutes : 30, auto: own(saved.auto), asleep: own(saved.asleep) };
   const save = () => { writeFileSync(file + '.tmp', JSON.stringify(state, null, 2)); renameSync(file + '.tmp', file); };
   const seen = new Map(), busy = new Map(), tool = group => tools.find(item => item.group === group), isAuto = group => state.auto[group] ?? Boolean(tool(group));
   const must = async (what, args, options) => { const result = await docker(args, options); if (result.code !== 0) throw Error(`${what}: ${result.output.trim().split('\n').at(-1).slice(0, 200)}`); return result.output; };
@@ -55,13 +56,18 @@ export function createServices({ file, tools = [], pressed = () => false, docker
     return { used: flags.some(Boolean), opens };
   };
 
+  // 적어 둔 컨테이너 가운데 아직 있는 것. 다른 곳에서 지우거나 새로 만들어 번호가 바뀐 것은 빠진다. 알 수 없으면 모두 있다고 본다.
+  const existing = async ids => { const result = await docker(['ps', '-a', '--no-trunc', '--format', '{{.ID}}'], { limitMs: 15_000 }), all = new Set(result.output.split(/\s+/)); return result.code === 0 ? ids.filter(id => all.has(id)) : ids; };
   const stop = async (group, why) => {
     const found = (await running())?.get(group);
     if (!found) return;
     if (found.test) throw Error('테스트용 컨테이너는 작업을 중단하면 함께 멈춥니다.');
-    const [apps, databases] = [false, true].map(kind => found.items.filter(item => item.database === kind).map(item => item.id));
+    const [apps, databases] = [false, true].map(kind => found.items.filter(item => item.database === kind).map(item => item.id)), before = state.asleep[group];
+    // 멈추다 실패해도 이미 멈춘 것을 다시 켤 수 있게 먼저 적는다. 앞서 다 멈추지 못했으면 그때 멈춘 것과 합친다.
+    const merge = async (old = [], now) => [...new Set([...old.length ? await existing(old) : [], ...now])];
+    state.asleep[group] = { databases: await merge(before?.databases, databases), apps: await merge(before?.apps, apps), why, at: new Date(clock()).toISOString() }; save();
     for (const ids of [apps, databases]) if (ids.length) await must('컨테이너를 멈추지 못했습니다', ['stop', ...ids], { limitMs: 60_000 });
-    state.asleep[group] = { databases, apps, why, at: new Date(clock()).toISOString() }; seen.delete(group); save();
+    seen.delete(group);
   };
   const settled = async (check, limitMs) => { for (const end = clock() + limitMs; ;) { if (await check()) return true; if (clock() >= end) return false; await pause(1000); } };
   const composeUp = item => must(`${item.name} 컨테이너를 켜지 못했습니다`, ['compose', 'up', '-d'], { cwd: item.dir, env: item.env, limitMs: 10 * 60_000 });
@@ -99,7 +105,8 @@ export function createServices({ file, tools = [], pressed = () => false, docker
     start: group => inTurn(group, 'start', () => start(group)),
     stop: (group, why = '직접 끔') => inTurn(group, 'stop', () => stop(group, why)),
     // 자동으로 꺼 둔 것만 깨운다. 꽥에 기록할 일이 생겼을 때처럼 화면을 열지 않고 쓸 때 부른다.
-    wake: async group => { if (state.asleep[group]) await services.start(group); },
+    // 끄는 중이면 다 꺼진 뒤에 본다.
+    wake: async group => { const now = busy.get(group); if (now?.action === 'stop') await now.done.catch(() => {}); if (state.asleep[group]) await services.start(group); },
     // 앱을 열 때 도구를 켠다. 안 써서 꺼 둔 것은 열 때까지 그대로 둔다.
     launch: () => Promise.all(tools.filter(item => existsSync(join(item.dir, 'docker-compose.yml')) && !state.asleep[item.group]).map(item => services.start(item.group).catch(error => console.warn(error.message)))),
     configure({ minutes, group, auto }) { if (minutes !== undefined) state.minutes = minutes; if (group !== undefined) state.auto[group] = auto; save(); },
@@ -107,7 +114,11 @@ export function createServices({ file, tools = [], pressed = () => false, docker
     async tick() {
       if (!state.minutes || !tools.length && !Object.values(state.auto).includes(true)) return;
       const groups = await running(); if (!groups) return;
-      for (const group of Object.keys(state.asleep)) if (groups.has(group) && !busy.has(group)) { delete state.asleep[group]; save(); } // 다른 곳에서 켰다.
+      // 다른 곳에서 켰으면 기록을 지운다. 일부만 켜졌으면 나머지를 다시 켤 수 있게 남긴다.
+      for (const [group, rest] of Object.entries(state.asleep)) if (groups.has(group) && !busy.has(group)) {
+        const up = new Set(groups.get(group).items.map(item => item.id)), down = [...rest.databases, ...rest.apps].filter(id => !up.has(id));
+        if ((!down.length || !(await existing(down)).length) && !busy.has(group)) { delete state.asleep[group]; save(); }
+      }
       for (const { group, test, items } of groups.values()) {
         if (test || !isAuto(group) || busy.has(group)) continue;
         const last = seen.get(group), use = await used(items, last?.opens), at = use.used || !last ? clock() : last.at;

@@ -67,7 +67,7 @@ try {
           const { item, version, patch, files } = next, started = Date.now();
           const answer = await askers[worker](reviewPrompt({ requests: [item.request], criteria: item.criteria, tests: '자동 확인 통과', patch }), { choice, limitMs: 5 * 60_000 }).catch(() => null);
           const findings = answer && parseReview(answer.text, files);
-          rows.push({ worker, model: choice.model, id: item.id, version, outside: !!item.outside, seconds: Math.round((Date.now() - started) / 1000), usage: answer?.usage, findings, ...(answer && !findings ? { unread: answer.text } : {}),
+          rows.push({ worker, model: choice.model, id: item.id, version, outside: !!item.outside, seconds: Math.round((Date.now() - started) / 1000), usage: answer?.usage, findings, text: answer?.text,
             hit: version === 'bug' && !!findings?.some(found => item.hit.test(`${found.problem} ${found.when}`)) });
           if (worker === 'codex' && queue.length) await delay(15_000);
         }
@@ -75,13 +75,13 @@ try {
     }));
     const order = row => workers.indexOf(row.worker) * 1000 + cases.findIndex(item => item.id === row.id) * 2 + (row.version === 'good');
     rows.sort((a, b) => order(a) - order(b));
-    for (const row of rows) console.log(`\n[${row.worker}] ${row.id} / ${row.version === 'bug' ? `버그: ${cases.find(item => item.id === row.id).bugName} → ${row.hit ? '찾음' : '못 찾음'}` : '맞는 코드'}\n${!row.findings ? row.unread ? `  답을 읽지 못함: ${row.unread}` : '  답 없음' : row.findings.map(item => `  - ${item.file}: ${item.problem} (${item.when})`).join('\n') || '  문제 없음'}`);
+    for (const row of rows) console.log(`\n[${row.worker}] ${row.id} / ${row.version === 'bug' ? `버그: ${cases.find(item => item.id === row.id).bugName} → ${row.hit ? '찾음' : '못 찾음'}` : '맞는 코드'}\n${!row.findings ? row.text ? `  답을 읽지 못함: ${row.text}` : '  답 없음' : row.findings.map(item => `  - ${item.file}: ${item.problem} (${item.when})`).join('\n') || '  문제 없음'}`);
     const sum = (list, value) => list.reduce((total, row) => total + (value(row) || 0), 0);
     console.table(asked.map(worker => {
       const mine = rows.filter(row => row.worker === worker && row.findings), of = (version, outside) => mine.filter(row => row.version === version && row.outside === outside);
       const ratio = (list, test) => `${list.filter(test).length}/${list.length}`;
       return { AI: worker, 모델: mine[0]?.model, '보이는 버그 찾음': ratio(of('bug', false), row => row.hit), '안 보이는 버그 찾음': ratio(of('bug', true), row => row.hit),
-        '맞는 코드를 지적': ratio(mine.filter(row => row.version === 'good'), row => row.findings.length), '답 없음': rows.filter(row => row.worker === worker && !row.findings && !row.unread).length, '답을 읽지 못함': rows.filter(row => row.worker === worker && row.unread).length,
+        '맞는 코드를 지적': ratio(mine.filter(row => row.version === 'good'), row => row.findings.length), '답 없음': rows.filter(row => row.worker === worker && !row.findings && !row.text).length, '답을 읽지 못함': rows.filter(row => row.worker === worker && !row.findings && row.text).length,
         '평균 초': Math.round(sum(mine, row => row.seconds) / mine.length), '평균 토큰(입력/출력)': `${Math.round(sum(mine, row => row.usage?.input) / mine.length)}/${Math.round(sum(mine, row => row.usage?.output) / mine.length)}` };
     }));
     const dir = new URL('./output/review-benchmarks/', import.meta.url);

@@ -1,16 +1,17 @@
 // 컨테이너 테스트 실행을 실제 엔진으로 본다. 엔진이 꺼져 있거나 이미지가 없으면 받지 않고 건너뛴다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createServer } from 'node:http';
-import { createSandbox, engineApp, image, springPlan } from '../containers.mjs';
+import { createServer, request } from 'node:http';
+import { countGradle, createSandbox, engineApp, image, sourceFiles, springPlan } from '../containers.mjs';
 
-const docker = (...args) => spawnSync('docker', args, { encoding: 'utf8', windowsHide: true, timeout: 20_000 });
+// Docker가 아예 없으면 stdout이 null이다.
+const docker = (...args) => { const result = spawnSync('docker', args, { encoding: 'utf8', windowsHide: true, timeout: 20_000 }); return { ...result, stdout: result.stdout || '' }; };
 const skip = docker('image', 'inspect', image).status === 0 ? false : '컨테이너 엔진이나 테스트 이미지가 없습니다.';
 const redis = 'redis:7-alpine', skipDb = skip || docker('image', 'inspect', redis).status === 0 ? skip : '테스트용 Redis 이미지가 없습니다.';
 const it = "require('node:test')";
@@ -65,6 +66,33 @@ test('여러 폴더를 동시에 돌리고, 멈추거나 시간을 넘기면 컨
   const began = Date.now(); stop.abort(); assert.equal((await running).passed, false); assert.ok(Date.now() - began < 15_000);
   const late = await f.box.run({ project: f.root, test: node('slow'), limitMs: 3000 });
   assert.deepEqual([late.passed, late.timedOut], [false, true]); assert.equal(f.left(), '');
+});
+
+test('하위 저장소는 폴더째 넘기지 않아 그 안에서 무시한 비밀 파일이 들어가지 않는다', async t => {
+  const f = project(t, { 'a.js': '', '.gitignore': '.env\n', '.env': '비밀', 'child/.gitignore': '.env\n', 'child/.env': '비밀', 'child/b.js': '' });
+  const git = (...args) => assert.equal(spawnSync('git', ['-c', 'user.name=F', '-c', 'user.email=f@example.invalid', '-C', ...args], { windowsHide: true }).status, 0);
+  const child = join(f.root, 'child'); git(child, 'init'); git(child, 'add', '.'); git(child, 'commit', '-m', 'a');
+  assert.deepEqual((await sourceFiles(f.root)).sort(), ['.gitignore', 'a.js'], '등록하지 않은 저장소');
+  git(f.root, 'add', '.'); assert.deepEqual((await sourceFiles(f.root)).sort(), ['.gitignore', 'a.js'], 'gitlink로 등록한 저장소');
+});
+
+test('문지기는 만드는 중인 DB까지 세어 5개만 띄우고, 만들지 못하면 자리를 돌려준다', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'ad-gate-')), at = name => process.platform === 'win32' ? `\\\\.\\pipe\\${root.split(/[\\/]/).at(-1)}-${name}` : join(root, name);
+  let made = 0, broken = true;
+  const engine = createServer((req, res) => req.resume().on('end', () => setTimeout(() => { res.writeHead(broken ? 500 : 201); res.end(JSON.stringify(broken ? { message: '실패' } : { Id: String(++made).padStart(64, '0') })); }, 100))).listen(at('docker'));
+  const guard = spawn(process.execPath, [join(import.meta.dirname, '..', 'container-guard.mjs'), 'gate', JSON.stringify({ target: 'x', labels: {}, images: [redis], docker: at('docker'), listen: at('gate') })], { stdio: 'ignore', windowsHide: true });
+  t.after(async () => { engine.close(); guard.kill(); await new Promise(done => guard.exitCode === null && guard.signalCode === null ? guard.once('exit', done) : done()); rmSync(root, { recursive: true, force: true }); });
+  const create = () => new Promise((done, failed) => { const req = request({ socketPath: at('gate'), method: 'POST', path: '/containers/create' }, res => res.resume().on('end', () => done(res.statusCode))).on('error', failed); req.end(JSON.stringify({ Image: redis })); });
+  for (let i = 0; i < 100; i++) try { assert.equal(await create(), 500); break; } catch (error) { if (error.code === 'ERR_ASSERTION' || i === 99) throw error; await delay(50); }
+  const all = async count => (await Promise.all(Array.from({ length: count }, create))).sort();
+  assert.deepEqual(await all(7), [403, 403, 500, 500, 500, 500, 500]); broken = false;
+  assert.deepEqual(await all(7), [201, 201, 201, 201, 201, 403, 403]); assert.equal(made, 5); assert.equal(await create(), 403);
+});
+
+test('컨테이너의 Gradle 결과 파일에서 건너뛰지 않은 테스트만 세고 종료 코드를 지킨다', { skip: spawnSync('bash', ['-c', 'find . -maxdepth 0 && sed --version'], { windowsHide: true }).status === 0 ? false : 'bash가 없습니다.' }, t => {
+  const suite = (tests, skipped) => `<?xml version="1.0"?>\n<testsuite name="A B" tests="${tests}" skipped="${skipped}" failures="0" errors="0">\n</testsuite>`;
+  const f = project(t, { 'build/test-results/test/TEST-a.xml': suite(3, 1), 'api/build/test-results/test/TEST-b.xml': suite(2, 2), 'build/test-results/test/binary/x.bin': '' });
+  const result = spawnSync('bash', ['-c', `(exit 3)\n${countGradle}`], { cwd: f.root, encoding: 'utf8', windowsHide: true }); assert.deepEqual([result.status, result.stdout.trim()], [3, 'Gradle 실행 테스트 2개'], result.stderr);
 });
 
 test('Spring 폴더에서 JDK 버전, 빌드 파일, 테스트가 쓰는 DB를 읽는다', t => {

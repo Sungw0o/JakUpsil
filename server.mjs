@@ -10,7 +10,7 @@ import { diagnose, diagnosticMarkdown, classifyFailure } from './diagnostics.mjs
 import { validateDesign, createDesignFiles } from './design-mcp.mjs';
 import { createTerminals } from './terminals.mjs';
 import { buildId } from './build-id.mjs';
-import { checkSpringHealth, findTests, isCode, ranTests, springCheck, testCommand, testKey, testLabel, springCommand, validHealthPath } from './verification.mjs';
+import { checkSpringHealth, findTests, isCode, ranSpring, ranTests, springCheck, testCommand, testKey, testLabel, springCommand, validHealthPath } from './verification.mjs';
 import { createSandbox } from './containers.mjs';
 import { createServices, idleChoices } from './services.mjs';
 import { pipelineTemplates } from './pipelines.mjs';
@@ -896,26 +896,30 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     task.status = 'verifying'; touch(task);
     const requests = [task.request, ...new Set(task.runs.map(item => item.followUp).filter(Boolean))];
     const prompt = reviewPrompt({ requests, criteria: task.criteria, tests: run.testNote || (run.checkExit === 0 ? '자동 확인 통과' : '돌리지 않음'), patch: diff.stdout });
-    const catalog = await modelCatalog().catch(() => ({}));
+    const catalog = await modelCatalog().catch(() => ({})), usage = { input: 0, output: 0 }; // 답을 읽지 못한 AI가 쓴 토큰도 센다.
     for (const { worker } of rankWorkers(auto.kind, config, history(), task).filter(item => item.worker !== task.worker)) {
       if (active.cancelled) break;
       const choice = pickModel(worker, withoutBlocked(catalog[worker] || [], config.blockedModels), auto.tier);
       log(task, `\n다른 AI 검토: ${workerNames[worker]}${choice?.model ? ` (${choice.model})` : ''}\n`);
       const answer = await askers[worker](prompt, { choice, limitMs: Math.min(timeoutMs, 5 * 60_000), onChild: child => { active.child = child; } }).catch(() => null);
+      for (const key of ['input', 'output']) usage[key] += answer?.usage?.[key] || 0;
       const findings = answer && parseReview(answer.text, files);
       if (!findings) { if (!active.cancelled) log(task, '검토 답을 받지 못했습니다.\n'); continue; }
-      run.review = { worker, ...(choice?.model ? { model: choice.model } : {}), tier: auto.tier, usage: answer.usage, findings };
+      run.review = { worker, ...(choice?.model ? { model: choice.model } : {}), tier: auto.tier, usage, findings };
       log(task, findings.length ? `고칠 곳 ${findings.length}개\n${reviewText(findings)}\n` : '고칠 곳을 찾지 못했습니다.\n');
       break;
     }
+    run.review ||= { skipped: '답한 AI가 없어 검토하지 못함', tier: auto.tier, usage };
     if (active.cancelled) { task.status = 'stopped'; return; }
     task.status = status;
-    if (!run.review) { run.review = { skipped: '답한 AI가 없어 검토하지 못함' }; return; }
+    if (run.review.skipped) return;
     if (!run.review.findings.length) return;
     // 한 지시에 한 번만 고치게 한다. 그래도 남으면 어느 쪽이 맞는지 사람이 정한다.
     if (task.reviewFixed) task.status = 'review';
     else { task.reviewFixed = true; run.review.fixing = true; }
   };
+  // Spring은 컴파일이 깨지면 하나도 돌지 못하고 끝난다. 그것도 바뀐 코드의 실패이므로 통과했을 때만 개수를 본다.
+  const testsRun = (test, passed, output, errors = '', dir) => test.kind === springCheck ? !passed || ranSpring(output, dir) : ranTests(output) || ranTests(errors);
   const runTest = async (task, test) => {
     const active = running.get(task.id), [command, args] = testCommand(task.project, test);
     let output = '', errors = '', pending = '', flushed = Date.now();
@@ -925,8 +929,9 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     const exit = await runProcess(task, command, args, '', line => { output = (output + line + '\n').slice(-(4 << 20)); pending += line + '\n'; if (Date.now() - flushed > 1000) flush(); }, data => { errors = (errors + data).slice(-(1 << 20)); }, join(task.project, test.dir), { CI: '1' }, Math.min(timeoutMs, 15 * 60_000));
     flush();
     const timedOut = active.timedOut; active.timedOut = false;
-    // jest는 요약을 stderr에 쓴다. Gradle·Maven은 개수를 알려 주지 않지만 src/test가 있을 때만 고른다.
-    return { passed: exit === 0 && !timedOut, timedOut, ran: !timedOut && (test.kind === springCheck || ranTests(output) || ranTests(errors)) };
+    const passed = exit === 0 && !timedOut;
+    // jest는 요약을 stderr에 쓴다.
+    return { passed, timedOut, ran: !timedOut && testsRun(test, passed, output, errors, join(task.project, test.dir)) };
   };
   // 같은 테스트를 일회용 컨테이너에서 돌린다. 여러 폴더가 함께 돌아 로그가 섞이므로 줄마다 폴더를 붙인다.
   const runBoxed = async (task, test, signal) => {
@@ -937,7 +942,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     try {
       const { passed, timedOut, output } = await sandbox.run({ project: task.project, test, signal, limitMs: Math.min(timeoutMs, 15 * 60_000), note: text => log(task, `${tag}${text}\n`),
         onText: data => { const lines = (rest + data).split('\n'); rest = lines.pop(); pending += lines.map(line => `${tag}${line}\n`).join(''); if (Date.now() - flushed > 1000) flush(); } });
-      return { passed, timedOut, ran: !timedOut && (test.kind === springCheck || ranTests(output)) };
+      return { passed, timedOut, ran: !timedOut && testsRun(test, passed, output) };
     } finally { if (rest) pending += `${tag}${rest}\n`; flush(); }
   };
   // 권한 승인이 꺼진 AI는 명령을 못 돌리지만 테스트 파일은 고칠 수 있다. 그것을 대신 실행해 제한을 풀어 주지 않도록, 사용자가 허용했거나 컨테이너로 떼어 놓았을 때만 돌린다.

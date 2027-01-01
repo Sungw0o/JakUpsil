@@ -36,7 +36,8 @@ export function findTests(project, box = false) {
     if (scripts.test === 'echo "Error: no test specified" && exit 1') delete scripts.test; // npm init이 넣은 문구다.
     const named = Object.keys(scripts).filter(name => /^[\w:.-]+[:.-]test$/.test(name)), script = scripts.test ? 'test' : named.length === 1 ? named[0] : '';
     if (!script || typeof scripts[script] !== 'string') return null;
-    return scripts[script].trim() === 'node --test' ? { dir, kind: 'node' } : { dir, kind: 'npm', script };
+    // pretest·posttest가 있으면 npm으로 돌려야 함께 실행된다.
+    return scripts[script].trim() === 'node --test' && !scripts[`pre${script}`] && !scripts[`post${script}`] ? { dir, kind: 'node' } : { dir, kind: 'npm', script };
   };
   let dirs = []; try { dirs = readdirSync(project, { withFileTypes: true }).filter(item => item.isDirectory() && !skipDirs.test(item.name)).map(item => item.name).sort(); } catch { /* 읽을 수 없는 폴더 */ }
   const below = dirs.map(at).filter(Boolean), top = at('');
@@ -53,6 +54,15 @@ export function testCommand(project, test) {
 // 테스트가 실제로 하나라도 돌았는지. 0개여도 종료 코드가 0인 도구가 많아 요약 줄의 통과·실패 개수로 본다. Node, vitest, jest, mocha, playwright, ava, pytest의 요약을 안다.
 // ponytail: 모르는 도구의 결과는 작업 상태에만 쓰고 AI 평가에는 넣지 않는다. 그런 도구를 쓰게 되면 여기에 더한다.
 export const ranTests = text => { const plain = stripVTControlCharacters(text); return /^(?:#|ℹ) (?:pass|fail) [1-9]/m.test(plain) || /^[ \t=]*(?:Tests?:?[ \t]+)?(?:\d+ \w+[ \t]*[,|][ \t]*)*[1-9]\d* (?:tests? )?(?:pass(?:ed|ing)?|fail(?:ed|ing)?)\b/im.test(plain); };
+// Spring 테스트가 하나라도 돌았는지. Maven은 개수를 출력한다. Gradle은 출력하지 않아 이 PC에서는 결과 파일(dir)을, 컨테이너에서는 containers.mjs가 남긴 줄을 본다.
+export function ranSpring(output, dir) {
+  const plain = stripVTControlCharacters(output), some = (text, pattern) => [...text.matchAll(pattern)].some(([, all, skipped = 0]) => Number(all) > Number(skipped));
+  if (some(plain, /Tests run: (\d+), Failures: \d+, Errors: \d+, Skipped: (\d+)/g) || some(plain, /^Gradle 실행 테스트 (\d+)개/gm)) return true;
+  const list = at => { try { return readdirSync(at, { withFileTypes: true }); } catch { return []; } };
+  const found = (at, depth = 0) => list(join(at, 'build', 'test-results')).some(task => task.isDirectory() && list(join(at, 'build', 'test-results', task.name)).some(({ name }) => /^TEST-.*\.xml$/.test(name) && some(readFileSync(join(at, 'build', 'test-results', task.name, name), 'utf8'), /<testsuite [^>]*\btests="(\d+)" skipped="(\d+)"/g)))
+    || depth < 3 && list(at).some(item => item.isDirectory() && !skipDirs.test(item.name) && found(join(at, item.name), depth + 1));
+  return Boolean(dir) && found(dir);
+}
 // 문서와 그림만 바뀌었으면 테스트가 알려 줄 것이 없다.
 export const isCode = file => !/\.(?:md|png|jpe?g|gif|webp|ico|pdf)$/i.test(file);
 

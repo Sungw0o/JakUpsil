@@ -19,11 +19,13 @@ function proxy() {
 
 // 적어 둔 요청만 넘기고, 컨테이너를 만드는 요청은 필요한 값만 골라 새로 쓴다. 폴더 연결·권한·네트워크는 무엇을 적어도 전달되지 않는다.
 // ponytail: DB들이 한 네트워크를 함께 쓰므로 같은 포트를 쓰는 DB 두 개를 동시에 띄우지 못한다. 필요해지면 포트를 바꿔 중계한다.
-function gate({ target, labels, images }) {
+// docker와 listen은 시험할 때만 바꾼다.
+function gate({ target, labels, images, docker = '/var/run/docker.sock', listen = '/gate/docker.sock' }) {
   const allowed = new Set(images), ports = new Map(), execs = new Set();
+  let making = 0; // 만드는 중인 것도 한도에 넣는다.
   const call = (method, path, body, headers = {}) => new Promise((done, failed) => {
     const data = body === undefined || Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body));
-    const req = http.request({ socketPath: '/var/run/docker.sock', method, path, headers: { host: 'docker', ...(data ? { 'content-type': 'application/json', 'content-length': data.length } : {}), ...headers } }, done).on('error', failed);
+    const req = http.request({ socketPath: docker, method, path, headers: { host: 'docker', ...(data ? { 'content-type': 'application/json', 'content-length': data.length } : {}), ...headers } }, done).on('error', failed);
     req.end(data);
   });
   const read = async stream => { const parts = []; let size = 0; for await (const part of stream) { if ((size += part.length) > 64 << 20) throw Error('요청이 너무 큽니다.'); parts.push(part); } return Buffer.concat(parts); };
@@ -47,13 +49,16 @@ function gate({ target, labels, images }) {
     if (method === 'POST' && path === '/containers/create') {
       const want = await parse(req), exposed = Object.keys(want.ExposedPorts || {});
       if (!allowed.has(want.Image)) return send(res, 403, { message: `작업실이 허용하지 않은 이미지입니다: ${want.Image}` });
-      if (ports.size >= 5) return send(res, 403, { message: '테스트 하나에서 컨테이너는 5개까지 띄울 수 있습니다.' });
+      if (ports.size + making >= 5) return send(res, 403, { message: '테스트 하나에서 컨테이너는 5개까지 띄울 수 있습니다.' });
       const { Image, Env, Cmd, Entrypoint, User, WorkingDir } = want;
-      const made = await call('POST', `${version}/containers/create`, { Image, Env, Cmd, Entrypoint, User, WorkingDir, Labels: labels, HostConfig: {
-        NetworkMode: `container:${target}`, Memory: 1 << 30, MemorySwap: 1 << 30, NanoCpus: 1e9, PidsLimit: 512, ShmSize: 256 << 20, Tmpfs: want.HostConfig?.Tmpfs,
-        CapDrop: ['ALL'], CapAdd: ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETGID', 'SETUID'], SecurityOpt: ['no-new-privileges'] } });
-      const data = await parse(made); if (made.statusCode === 201) ports.set(data.Id, exposed);
-      return send(res, made.statusCode, data);
+      making++;
+      try {
+        const made = await call('POST', `${version}/containers/create`, { Image, Env, Cmd, Entrypoint, User, WorkingDir, Labels: labels, HostConfig: {
+          NetworkMode: `container:${target}`, Memory: 1 << 30, MemorySwap: 1 << 30, NanoCpus: 1e9, PidsLimit: 512, ShmSize: 256 << 20, Tmpfs: want.HostConfig?.Tmpfs,
+          CapDrop: ['ALL'], CapAdd: ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETGID', 'SETUID'], SecurityOpt: ['no-new-privileges'] } });
+        const data = await parse(made); if (made.statusCode === 201) ports.set(data.Id, exposed);
+        return send(res, made.statusCode, data);
+      } finally { making--; }
     }
     if (id && method === 'GET' && action === 'json') {
       const from = await call('GET', `${version}/containers/${id}/json`), data = await parse(from), bound = Object.fromEntries(ports.get(id).map(port => [port, [{ HostIp: '0.0.0.0', HostPort: port.split('/')[0] }]]));
@@ -78,7 +83,7 @@ function gate({ target, labels, images }) {
   http.createServer((req, res) => {
     route(req, res).then(done => { if (done === false) { console.log(`막음 ${req.method} ${req.url}`); send(res, 403, { message: `작업실이 허용하지 않은 Docker 요청입니다: ${req.method} ${req.url}` }); } })
       .catch(error => { if (res.headersSent) res.destroy(); else send(res, 500, { message: error.message }); });
-  }).listen('/gate/docker.sock', () => chmodSync('/gate/docker.sock', 0o666));
+  }).listen(listen, () => { if (process.platform !== 'win32') chmodSync(listen, 0o666); });
 }
 
 const [mode, options] = process.argv.slice(-2);

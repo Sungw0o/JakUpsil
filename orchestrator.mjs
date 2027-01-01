@@ -47,7 +47,7 @@ export function parseReview(text, files) {
   if (!Array.isArray(value?.findings)) return null;
   const line = item => typeof item === 'string' ? item.replace(/\s+/g, ' ').trim().slice(0, 400) : '';
   // 줄 번호나 diff의 a/·b/가 붙은 경로도 받는다.
-  const path = item => { const name = line(item).replaceAll('\\', '/').replace(/:\d+(?:-\d+)?$/, ''); return files.find(file => file === name || file === name.replace(/^(?:[ab]|\.)\//, '')); };
+  const path = item => { const name = line(item).replaceAll('\\', '/').replace(/:\d+(?:-\d+)?$/, ''), bare = name.replace(/^(?:[ab]|\.)\//, ''); return files.find(file => file === name) || files.find(file => file === bare); };
   return value.findings.map(item => ({ file: path(item?.file), problem: line(item?.problem), when: line(item?.when) })).filter(item => item.file && item.problem && item.when).slice(0, 5);
 }
 export const reviewText = findings => findings.map((item, index) => `${index + 1}. ${item.file}: ${item.problem} (${item.when})`).join('\n');

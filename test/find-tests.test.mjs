@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createDesk } from '../server.mjs';
-import { findTests, ranTests, testKey } from '../verification.mjs';
+import { findTests, ranSpring, ranTests, testKey } from '../verification.mjs';
 
 // 폴더마다 count-<폴더>.log에 돈 횟수를 남긴다. 테스트는 워커가 쓰는 파일을 보고 통과·실패를 정한다.
 const suite = (name, body = '') => `require('node:test')('${name}',()=>{const fs=require('node:fs'),path=require('node:path'),root=${JSON.stringify('ROOT')};fs.appendFileSync(path.join(root,'count-${name}.log'),'x');const runs=fs.readFileSync(path.join(root,'count-${name}.log'),'utf8').length;${body}});`;
@@ -129,6 +129,17 @@ test('몇 개 돌았는지 알 수 없는 npm 스크립트는 통과해도 확�
   assert.deepEqual((await f.profile()).tests, []);
 });
 
+test('Spring은 돌린 개수를 확인했을 때만 확인한 것으로 세고, 0개면 세지 않는다', async t => {
+  const f = await desk(t), xml = count => `<testsuite name="A" tests="${count}" skipped="0" failures="0">`;
+  mkdirSync(join(f.project, 'src', 'test', 'resources'), { recursive: true }); writeFileSync(join(f.project, 'build.gradle'), "id 'org.springframework.boot'");
+  writeFileSync(join(f.project, 'gradlew.bat'), '@echo ^> Task :test NO-SOURCE\r\n'); writeFileSync(join(f.project, 'gradlew'), 'echo "> Task :test NO-SOURCE"\n');
+  const none = await f.run('a.js'); assert.equal(none.status, 'completed', none.logs); assert.equal(none.runs[0].verifiedOutcome, undefined); assert.equal(none.runs[0].noTests, true); assert.deepEqual((await f.profile()).tests, []);
+  mkdirSync(join(f.project, 'build', 'test-results', 'test'), { recursive: true }); writeFileSync(join(f.project, 'build', 'test-results', 'test', 'TEST-A.xml'), xml(2));
+  const some = await f.run('b.js'); assert.equal(some.runs[0].verifiedOutcome, true, some.logs); assert.deepEqual((await f.profile()).tests, ['spring']);
+  for (const text of ['[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 1', 'Gradle 실행 테스트 3개']) assert.equal(ranSpring(text), true, text);
+  for (const text of ['', 'BUILD SUCCESSFUL', 'Tests run: 2, Failures: 0, Errors: 0, Skipped: 2', 'Gradle 실행 테스트 0개']) assert.equal(ranSpring(text), false, text);
+});
+
 test('테스트 도구마다 다른 요약에서 하나라도 돌았는지 읽는다', () => {
   for (const text of ['# pass 3', 'ℹ fail 1', '\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[32m3 passed\u001b[39m\u001b[22m\u001b[90m (3)\u001b[39m', ' Tests  1 failed | 2 passed (3)', 'Tests:       1 skipped, 3 passed, 4 total', '  3 passing (10ms)', '  12 passed (4.2s)', '1 test passed', '===== 3 passed in 0.12s ====='])
     assert.equal(ranTests('빌드\n' + text + '\n'), true, text);
@@ -182,6 +193,7 @@ test('루트와 바로 아래 폴더에서 돌릴 수 있는 테스트를 찾는
   scripts('', { 'a:test': 'x', 'b:test': 'x' }); assert.deepEqual(found(), [], '어느 것인지 모르면 고르지 않는다');
   scripts('', { test: 'npm --prefix web run test' }); scripts('web', { test: 'vitest run' }); scripts('node_modules/x', { test: 'node --test' });
   assert.deepEqual(found(), ['npm|test', 'web|npm|test']);
+  scripts('', { posttest: 'x', test: 'node --test' }); assert.deepEqual(found(), ['npm|test', 'web|npm|test'], '앞뒤 스크립트까지 돌린다');
   scripts('', { test: 'node --test' }); assert.deepEqual(found(), ['node', 'web|npm|test']);
   scripts('web', { test: 'echo "Error: no test specified" && exit 1' }); assert.deepEqual(found(), ['node'], 'npm init이 넣은 문구는 테스트가 아니다'); scripts('web', { test: 'vitest run' });
   mkdirSync(join(root, 'api')); for (const name of ['gradlew', 'gradlew.bat']) writeFileSync(join(root, 'api', name), '');

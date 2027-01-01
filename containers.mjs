@@ -74,6 +74,13 @@ mkdir /tmp/install && cp "/work/$1/package.json" /tmp/install/ && cd /tmp/instal
 if [ -f "/work/$1/package-lock.json" ]; then cp "/work/$1/package-lock.json" . && npm ci --ignore-scripts --no-audit --no-fund; else npm install --ignore-scripts --no-audit --no-fund; fi
 mkdir -p node_modules && cp -a node_modules/. /deps/ && mkdir -p /deps/.vite /deps/.vite-temp /deps/.cache && touch /deps/.agent-desk-ready`;
 
+// Git이 관리하거나 새로 만든 파일. 하위 저장소는 폴더째 나오는데, 그대로 복사하면 그 안에서 무시한 비밀 파일까지 들어가므로 뺀다.
+// ponytail: 서브모듈이 있어야 도는 테스트는 컨테이너에서 실패한다. 필요해지면 하위 저장소의 목록도 따로 읽는다.
+export async function sourceFiles(project) {
+  const listed = await new Promise((done, failed) => execFile('git', ['ls-files', '-z', '-co', '--exclude-standard'], { cwd: project, windowsHide: true, maxBuffer: 64 << 20 }, (error, out) => error ? failed(Error('Git 저장소의 파일 목록을 읽지 못했습니다.')) : done(out)));
+  return [...new Set(listed.split('\0'))].filter(file => { try { return file && !lstatSync(join(project, file)).isDirectory(); } catch { return false; } });
+}
+
 // 빌드 파일도 AI가 고칠 수 있는 코드인데 의존성을 받는 동안에는 실행된다. 그래서 그때는 소스 없이 빌드 파일만 넣고 공개 저장소로만 내보낸다.
 const buildFile = /(?:^|\/)(?:[^/]+\.gradle(?:\.kts)?|gradle\.properties|gradlew|mvnw|pom\.xml)$|(?:^|\/)(?:gradle|\.mvn|buildSrc)\//;
 // ponytail: 테스트 코드에 적힌 공식 DB 이미지만 띄운다. Kafka 등이나 jdbc:tc: 주소가 필요해지면 여기에 더한다.
@@ -97,9 +104,14 @@ const fetchSpring = gradle => `set -e
 until (exec 3<>/dev/tcp/proxy/3128) 2>/dev/null; do sleep 0.2; done
 ${gradle ? 'GRADLE_USER_HOME=/cache/gradle bash ./gradlew test --no-daemon --console=plain\nfind /cache/gradle/caches/modules-2 -name "*.lock" -delete' : `echo '${settings}' > /tmp/settings.xml; MAVEN_USER_HOME=/cache/maven sh ./mvnw -B -s /tmp/settings.xml -Dmaven.repo.local=/cache/m2 test`}
 echo "$1" > /cache/ready`;
+// Gradle은 몇 개를 돌렸는지 출력하지 않아 결과 파일에서 세어 한 줄로 남긴다(ranSpring이 읽는다). 종료 코드는 그대로 돌려준다.
+export const countGradle = `code=$?; n=0
+while read -r all skipped; do n=$((n + all - skipped)); done < <(find . -path '*/build/test-results/*' -name 'TEST-*.xml' -exec sed -n 's/.*<testsuite .* tests="\\([0-9]*\\)" skipped="\\([0-9]*\\)".*/\\1 \\2/p' {} +)
+echo "Gradle 실행 테스트 \${n}개"; exit $code`;
 // Gradle은 캐시를 읽기 전용으로 두고 쓰는 방법이 따로 있다. 래퍼는 잠금 파일을 쓰려 하므로 받아 둔 Gradle을 바로 부른다.
 const testSpring = gradle => gradle ? `v=$(sed -n 's/.*gradle-\\(.*\\)-\\(bin\\|all\\)[.]zip.*/\\1/p' gradle/wrapper/gradle-wrapper.properties | tr -d '\\r')
-GRADLE_USER_HOME=/work/.agent-desk-gradle GRADLE_RO_DEP_CACHE=/cache/gradle/caches exec /cache/gradle/wrapper/dists/gradle-$v-*/*/gradle-*/bin/gradle test --offline --no-daemon --console=plain`
+GRADLE_USER_HOME=/work/.agent-desk-gradle GRADLE_RO_DEP_CACHE=/cache/gradle/caches /cache/gradle/wrapper/dists/gradle-$v-*/*/gradle-*/bin/gradle test --offline --no-daemon --console=plain
+${countGradle}`
   : 'MAVEN_USER_HOME=/cache/maven exec sh ./mvnw -B -o -Dmaven.repo.local=/cache/m2 test';
 
 // owner는 작업실 데이터 폴더다. 같은 PC에서 도는 다른 작업실의 컨테이너를 지우지 않게 한다.
@@ -180,9 +192,8 @@ for at in "$@"; do mkdir -p "/work/$at/java/agentdesk"; case "$at" in *test) ech
       try {
         await orAbort(prepare(note), signal);
         if (signal?.aborted) return stopped;
-        // Git이 관리하거나 새로 만든 파일만 넘긴다. .gitignore에 적힌 .env나 데이터 폴더는 컨테이너에 보이지 않는다.
-        const listed = await new Promise((done, failed) => execFile('git', ['ls-files', '-z', '-co', '--exclude-standard'], { cwd: project, windowsHide: true, maxBuffer: 64 << 20 }, (error, out) => error ? failed(Error('Git 저장소의 파일 목록을 읽지 못했습니다.')) : done(out)));
-        const files = [...new Set(listed.split('\0'))].filter(file => { try { return file && lstatSync(join(project, file)); } catch { return false; } });
+        // .gitignore에 적힌 .env나 데이터 폴더는 컨테이너에 보이지 않는다.
+        const files = await sourceFiles(project);
         const plan = test.kind === springCheck ? springPlan(project, test.dir, files) : null;
         if (plan) for (const what of [jdk(plan.java), ...plan.databases || []]) await orAbort(need(what, note), signal);
         if (signal?.aborted) return stopped;
