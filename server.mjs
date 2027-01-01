@@ -919,10 +919,11 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     else { task.reviewFixed = true; run.review.fixing = true; }
   };
   // Spring은 컴파일이 깨지면 하나도 돌지 못하고 끝난다. 그것도 바뀐 코드의 실패이므로 통과했을 때만 개수를 본다.
-  const testsRun = (test, passed, output, errors = '', dir) => test.kind === springCheck ? !passed || ranSpring(output, dir) : ranTests(output) || ranTests(errors);
+  const testsRun = (test, passed, output, errors = '', dir, since) => test.kind === springCheck ? !passed || ranSpring(output, dir, since) : ranTests(output) || ranTests(errors);
   const runTest = async (task, test) => {
     const active = running.get(task.id), [command, args] = testCommand(task.project, test);
     let output = '', errors = '', pending = '', flushed = Date.now();
+    const since = flushed;
     const flush = () => { if (pending) log(task, pending); pending = ''; flushed = Date.now(); };
     log(task, `\n검증: ${testLabel(test)}\n`);
     // 줄마다 저장하면 느리므로 모아서 남긴다. CI=1은 vitest 같은 도구가 끝나지 않고 지켜보는 것을 막는다.
@@ -931,7 +932,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
     const timedOut = active.timedOut; active.timedOut = false;
     const passed = exit === 0 && !timedOut;
     // jest는 요약을 stderr에 쓴다.
-    return { passed, timedOut, ran: !timedOut && testsRun(test, passed, output, errors, join(task.project, test.dir)) };
+    return { passed, timedOut, ran: !timedOut && testsRun(test, passed, output, errors, join(task.project, test.dir), since) };
   };
   // 같은 테스트를 일회용 컨테이너에서 돌린다. 여러 폴더가 함께 돌아 로그가 섞이므로 줄마다 폴더를 붙인다.
   const runBoxed = async (task, test, signal) => {

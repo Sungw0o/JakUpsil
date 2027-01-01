@@ -112,7 +112,7 @@ test('Spring 테스트는 허용한 DB만 띄우고, 이 PC나 다른 컨테이�
   const server = createServer((req, res) => res.end('닿음')).listen(0, '127.0.0.1'); await new Promise(done => server.once('listening', done)); t.after(() => server.close());
   const f = project(t, {
     '비밀.txt': '소스', 'settings.gradle': '', 'build.gradle': "testImplementation 'org.testcontainers:testcontainers'", 'gradle/wrapper/gradle-wrapper.properties': 'distributionUrl=https\\://services.gradle.org/distributions/gradle-9.9-bin.zip\r\n',
-    'src/test/java/A.java': `new GenericContainer("${redis}")`,
+    'src/test/java/A.java': `new GenericContainer("${redis}")`, 'build/test-results/test/TEST-old.xml': '<testsuite name="A" tests="2" skipped="0">',
     gradlew: `#!/bin/sh\r\nset -e\r\nat=/cache/gradle/wrapper/dists/gradle-9.9-bin/x/gradle-9.9/bin; mkdir -p $at /cache/gradle/caches/modules-2\r\n
       reach() { if timeout 5 bash -c "exec 3<>/dev/tcp/$1/$2" 2>/dev/null; then echo "$1 닿음"; else echo "$1 막힘"; fi; }\r\n
       { ls -A; reach host.docker.internal ${server.address().port}; reach 1.1.1.1 443; reach proxy 3128; exec 4<>/dev/tcp/proxy/3128; printf 'CONNECT example.com:443 HTTP/1.1\\r\\nHost: x\\r\\n\\r\\n' >&4; head -1 <&4; } > /cache/gradle/fetch.txt\r\n
@@ -131,6 +131,7 @@ test('Spring 테스트는 허용한 DB만 띄우고, 이 PC나 다른 컨테이�
   });
   const result = await f.box.run({ project: f.root, test: { dir: '', kind: 'spring' }, limitMs });
   const said = Object.fromEntries([...result.output.matchAll(/^([^\s=]+(?: \S+)?)=(.+)$/gm)].filter(match => /^[["\dtf]/.test(match[2])).map(match => [match[1], JSON.parse(match[2])]));
+  assert.match(result.output, /Gradle 실행 테스트 0개/, '저장소에 있던 예전 결과는 세지 않는다');
   assert.equal(result.passed, true, result.output); assert.equal(result.output.includes('비밀.txt'), false, '의존성을 받을 때는 소스가 없다');
   for (const line of ['host.docker.internal 막힘', '1.1.1.1 막힘', 'proxy 닿음', 'HTTP/1.1 403']) assert.ok(result.output.includes(line), `${line}\n${result.output}`);
   assert.deepEqual([said['인터페이스'], said['소켓']], [['lo'], false]); assert.deepEqual([said['목록'], said['거절']], [[], Array(7).fill(403)]);

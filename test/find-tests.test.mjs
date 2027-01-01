@@ -134,7 +134,10 @@ test('Spring은 돌린 개수를 확인했을 때만 확인한 것으로 세고,
   mkdirSync(join(f.project, 'src', 'test', 'resources'), { recursive: true }); writeFileSync(join(f.project, 'build.gradle'), "id 'org.springframework.boot'");
   writeFileSync(join(f.project, 'gradlew.bat'), '@echo ^> Task :test NO-SOURCE\r\n'); writeFileSync(join(f.project, 'gradlew'), 'echo "> Task :test NO-SOURCE"\n');
   const none = await f.run('a.js'); assert.equal(none.status, 'completed', none.logs); assert.equal(none.runs[0].verifiedOutcome, undefined); assert.equal(none.runs[0].noTests, true); assert.deepEqual((await f.profile()).tests, []);
-  mkdirSync(join(f.project, 'build', 'test-results', 'test'), { recursive: true }); writeFileSync(join(f.project, 'build', 'test-results', 'test', 'TEST-A.xml'), xml(2));
+  const results = join(f.project, 'build', 'test-results', 'test'); mkdirSync(results, { recursive: true }); writeFileSync(join(results, 'TEST-A.xml'), xml(2));
+  const stale = await f.run('c.js'); assert.equal(stale.runs[0].noTests, true, '예전 실행이 남긴 결과는 세지 않는다'); assert.equal(stale.runs[0].verifiedOutcome, undefined);
+  writeFileSync(join(f.project, 'write.cjs'), `if (process.argv[2] === 'cleanTest') require('node:fs').writeFileSync('build/test-results/test/TEST-A.xml', ${JSON.stringify(xml(2))});`);
+  writeFileSync(join(f.project, 'gradlew.bat'), '@node write.cjs %1\r\n'); writeFileSync(join(f.project, 'gradlew'), 'node write.cjs "$1"\n');
   const some = await f.run('b.js'); assert.equal(some.runs[0].verifiedOutcome, true, some.logs); assert.deepEqual((await f.profile()).tests, ['spring']);
   for (const text of ['[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 1', 'Gradle 실행 테스트 3개']) assert.equal(ranSpring(text), true, text);
   for (const text of ['', 'BUILD SUCCESSFUL', 'Tests run: 2, Failures: 0, Errors: 0, Skipped: 2', 'Gradle 실행 테스트 0개']) assert.equal(ranSpring(text), false, text);

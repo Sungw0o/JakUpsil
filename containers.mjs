@@ -110,6 +110,7 @@ while read -r all skipped; do n=$((n + all - skipped)); done < <(find . -path '*
 echo "Gradle 실행 테스트 \${n}개"; exit $code`;
 // Gradle은 캐시를 읽기 전용으로 두고 쓰는 방법이 따로 있다. 래퍼는 잠금 파일을 쓰려 하므로 받아 둔 Gradle을 바로 부른다.
 const testSpring = gradle => gradle ? `v=$(sed -n 's/.*gradle-\\(.*\\)-\\(bin\\|all\\)[.]zip.*/\\1/p' gradle/wrapper/gradle-wrapper.properties | tr -d '\\r')
+find . -path '*/build/test-results/*' -name 'TEST-*.xml' -delete # 저장소에 올라온 예전 결과는 세지 않는다.
 GRADLE_USER_HOME=/work/.agent-desk-gradle GRADLE_RO_DEP_CACHE=/cache/gradle/caches /cache/gradle/wrapper/dists/gradle-$v-*/*/gradle-*/bin/gradle test --offline --no-daemon --console=plain
 ${countGradle}`
   : 'MAVEN_USER_HOME=/cache/maven exec sh ./mvnw -B -o -Dmaven.repo.local=/cache/m2 test';

@@ -1,18 +1,18 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { stripVTControlCharacters } from 'node:util';
 
 export const springCheck = 'spring';
 
-export function springCommand(project, start = false) {
+export function springCommand(project, start = false, fresh = false) {
   const windows = process.platform === 'win32';
   const gradle = windows ? 'gradlew.bat' : 'gradlew';
   const maven = windows ? 'mvnw.cmd' : 'mvnw';
   const wrapper = existsSync(join(project, gradle)) ? gradle : existsSync(join(project, maven)) ? maven : '';
   if (!wrapper) throw Error('Spring 검증에는 프로젝트 루트의 Gradle 또는 Maven 래퍼가 필요합니다.');
   const goal = start ? (wrapper === gradle ? 'bootRun' : 'spring-boot:run') : 'test';
-  const args = wrapper === gradle ? [goal, '--no-daemon'] : [goal];
+  const args = wrapper === gradle ? [...fresh ? ['cleanTest'] : [], goal, '--no-daemon'] : [goal];
   const cmd = process.env.ComSpec || join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe');
   // NoDefaultCurrentDirectoryInExePath가 켜진 환경에서는 cmd가 현재 폴더를 찾지 않으므로 경로를 붙여 부른다.
   return windows ? [cmd, ['/d', '/c', `.\\${wrapper}`, ...args]] : ['bash', [join(project, wrapper), ...args]];
@@ -46,7 +46,8 @@ export function findTests(project, box = false) {
 export const testKey = test => [test.dir, test.kind, test.script].filter(Boolean).join('|');
 export const testLabel = test => `${test.dir || '루트'} ${test.kind === springCheck ? 'Spring' : test.kind === 'npm' ? `npm run ${test.script}` : 'Node'} 테스트`;
 export function testCommand(project, test) {
-  if (test.kind === springCheck) return springCommand(join(project, test.dir));
+  // AI가 방금 돌려 본 테스트도 Gradle이 건너뛰지 않게 결과를 지우고 다시 돌린다.
+  if (test.kind === springCheck) return springCommand(join(project, test.dir), false, true);
   if (test.kind === 'node') return [process.execPath, ['--test', '--test-reporter=tap']];
   const args = ['run', '--silent', test.script];
   return process.platform === 'win32' ? [process.env.ComSpec || 'cmd.exe', ['/d', '/c', 'npm', ...args]] : ['npm', args];
@@ -54,12 +55,13 @@ export function testCommand(project, test) {
 // 테스트가 실제로 하나라도 돌았는지. 0개여도 종료 코드가 0인 도구가 많아 요약 줄의 통과·실패 개수로 본다. Node, vitest, jest, mocha, playwright, ava, pytest의 요약을 안다.
 // ponytail: 모르는 도구의 결과는 작업 상태에만 쓰고 AI 평가에는 넣지 않는다. 그런 도구를 쓰게 되면 여기에 더한다.
 export const ranTests = text => { const plain = stripVTControlCharacters(text); return /^(?:#|ℹ) (?:pass|fail) [1-9]/m.test(plain) || /^[ \t=]*(?:Tests?:?[ \t]+)?(?:\d+ \w+[ \t]*[,|][ \t]*)*[1-9]\d* (?:tests? )?(?:pass(?:ed|ing)?|fail(?:ed|ing)?)\b/im.test(plain); };
-// Spring 테스트가 하나라도 돌았는지. Maven은 개수를 출력한다. Gradle은 출력하지 않아 이 PC에서는 결과 파일(dir)을, 컨테이너에서는 containers.mjs가 남긴 줄을 본다.
-export function ranSpring(output, dir) {
+// Spring 테스트가 하나라도 돌았는지. Maven은 개수를 출력한다. Gradle은 출력하지 않아 이 PC에서는 이번 실행(since) 뒤에 쓴 결과 파일(dir)을, 컨테이너에서는 containers.mjs가 남긴 줄을 본다.
+export function ranSpring(output, dir, since) {
   const plain = stripVTControlCharacters(output), some = (text, pattern) => [...text.matchAll(pattern)].some(([, all, skipped = 0]) => Number(all) > Number(skipped));
   if (some(plain, /Tests run: (\d+), Failures: \d+, Errors: \d+, Skipped: (\d+)/g) || some(plain, /^Gradle 실행 테스트 (\d+)개/gm)) return true;
   const list = at => { try { return readdirSync(at, { withFileTypes: true }); } catch { return []; } };
-  const found = (at, depth = 0) => list(join(at, 'build', 'test-results')).some(task => task.isDirectory() && list(join(at, 'build', 'test-results', task.name)).some(({ name }) => /^TEST-.*\.xml$/.test(name) && some(readFileSync(join(at, 'build', 'test-results', task.name, name), 'utf8'), /<testsuite [^>]*\btests="(\d+)" skipped="(\d+)"/g)))
+  const counted = file => statSync(file).mtimeMs >= since && some(readFileSync(file, 'utf8'), /<testsuite [^>]*\btests="(\d+)" skipped="(\d+)"/g);
+  const found = (at, depth = 0) => list(join(at, 'build', 'test-results')).some(task => task.isDirectory() && list(join(at, 'build', 'test-results', task.name)).some(({ name }) => /^TEST-.*\.xml$/.test(name) && counted(join(at, 'build', 'test-results', task.name, name))))
     || depth < 3 && list(at).some(item => item.isDirectory() && !skipDirs.test(item.name) && found(join(at, item.name), depth + 1));
   return Boolean(dir) && found(dir);
 }
