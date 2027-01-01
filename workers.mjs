@@ -44,6 +44,10 @@ export function antigravityCommand() {
   return [command, ['--input-format', 'stream-json', '--output-format', 'stream-json', '--sandbox', '--disable-slash-commands']];
 }
 
+// CLI의 haiku·sonnet·opus 별칭은 설치된 버전에 따라 구형 모델을 가리킨다(2.1.195는 4.5·4.6·4.8). 별칭이 가리킬 모델을 정해 하위 에이전트까지 맞춘다.
+// 사용자가 같은 환경 변수를 정해 두었으면 그 값을 쓴다. 새 모델이 나오면 여기만 고친다.
+const aliasModels = { ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-haiku-5-5', ANTHROPIC_DEFAULT_SONNET_MODEL: 'claude-sonnet-5-6', ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-5-6' };
+export const claudeEnv = () => ({ ...aliasModels, ...process.env });
 export function claudeCommand() {
   const installed = join(process.env.USERPROFILE || '', '.local', 'bin', 'claude.exe');
   const command = process.platform === 'win32' && existsSync(installed) ? installed : 'claude';

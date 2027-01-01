@@ -15,7 +15,7 @@ import { createSandbox } from './containers.mjs';
 import { createServices, idleChoices } from './services.mjs';
 import { pipelineTemplates } from './pipelines.mjs';
 import { readProcesses, processTree } from './resources.mjs';
-import { workerAdapters, codexCommand, antigravityCommand, claudeCommand, codexSessionFile, sessionId, tokenCount, skillsIn } from './workers.mjs';
+import { workerAdapters, codexCommand, antigravityCommand, claudeCommand, claudeEnv, codexSessionFile, sessionId, tokenCount, skillsIn } from './workers.mjs';
 import { kinds, workerRules, normalizeSettings, judgePrompt, parseJudgment, reviewPrompt, parseReview, reviewText, ruleJudgment, rankWorkers, basis, chooseVerifiedModel, followUpWorker, requestedWorker, withoutBlocked, nextAttempt, routingSavings, pinnedTier, judges as judgeNames } from './orchestrator.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -165,7 +165,7 @@ const effortRank = ['none','minimal','low','medium','high','xhigh','max','ultra'
 function askOnce(command, args, input, read, { limitMs = 90_000, onChild } = {}) {
   const cwd = mkdtempSync(join(tmpdir(), 'agent-desk-judge-'));
   return new Promise(resolveResult => {
-    const child = execFile(command, args.map(arg => arg === '{cwd}' ? cwd : arg), {cwd, encoding:'utf8', windowsHide:true, timeout:limitMs, maxBuffer:2_000_000},
+    const child = execFile(command, args.map(arg => arg === '{cwd}' ? cwd : arg), {cwd, env:claudeEnv(), encoding:'utf8', windowsHide:true, timeout:limitMs, maxBuffer:2_000_000},
       (error, stdout) => { try { resolveResult(error ? null : read(stdout)); } catch { resolveResult(null); } });
     onChild?.(child);
     child.stdin.on('error', () => {});
@@ -1109,7 +1109,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       const events = { task, run, log: text => log(task, text), useSkill, settle: () => settleAfterResult(task), out };
       run.workerExit = await runProcess(task, command, args, input, line => {
         try { adapter.onEvent(JSON.parse(line), events); } catch { log(task, line + '\n'); }
-      }, out.fail, designCwd);
+      }, out.fail, designCwd, task.worker === 'claude' ? claudeEnv() : {});
       if (designDir && !active.cancelled && run.workerExit === 0) {
         const file = join(designDir,'proposal.json');
         const proposal = existsSync(file) ? validateDesign(JSON.parse(readFileSync(file,'utf8'))) : null;
@@ -1535,7 +1535,7 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
           const [command, base] = clCommand(), prefix = base.slice(0, Math.max(0, base.findIndex(arg => arg.startsWith('-'))));
           const out = await new Promise(done => {
             const child = execFile(command, [...prefix, '--print', '--output-format', 'json', '--no-session-persistence', '--max-turns', '0', '--resume', thread, '/context'],
-              { cwd: taskPath(task), encoding: 'utf8', windowsHide: true, timeout: 30_000, maxBuffer: 2_000_000 }, (error, stdout) => done(error ? '' : stdout));
+              { cwd: taskPath(task), env: claudeEnv(), encoding: 'utf8', windowsHide: true, timeout: 30_000, maxBuffer: 2_000_000 }, (error, stdout) => done(error ? '' : stdout));
             child.stdin?.end();
           });
           try { breakdown = parseClaudeContext(JSON.parse(out.trim().split('\n').at(-1)).result); } catch {}

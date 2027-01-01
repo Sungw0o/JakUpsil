@@ -84,6 +84,7 @@ test('Antigravity 모델을 추론 단계별로 묶고 Claude에 선택한 단�
   assert.equal((await f.api(`tasks/${task.id}/run`,{})).status,202);
   assert.deepEqual((await f.wait(task.id)).runs[0].usage,{input:4,output:2,costUsd:0.0123});
   assert.deepEqual(JSON.parse(readFileSync(join(f.project,'claude-args.json'),'utf8')),['--model','sonnet','--effort','high']);
+  assert.equal(readFileSync(join(f.project,'claude-model.txt'),'utf8'),process.env.ANTHROPIC_DEFAULT_SONNET_MODEL||'claude-sonnet-5-6','sonnet 별칭이 가리킬 모델을 정해 준다');
 });
 test('Codex Fast, 실행 토큰, 세션 재개와 인수인계를 구분해 저장한다', async t=>{
   const f=await fixture(t,'session');

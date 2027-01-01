@@ -54,6 +54,7 @@ export async function fixture(t, mode = 'success', options = {}) {
     if (process.argv[2] === 'claude') {
       fs.writeFileSync('received.txt', input);
       fs.writeFileSync('claude-args.json', JSON.stringify(process.argv.slice(3)));
+      fs.writeFileSync('claude-model.txt', process.env.ANTHROPIC_DEFAULT_SONNET_MODEL || '');
       if (${JSON.stringify(mode)} === 'claude-quota') {
         emit({type:'system',subtype:'init',session_id:'01234567-89ab-cdef-0123-456789abcdef'});
         emit({type:'result',subtype:'error',is_error:true,result:"You've hit your session limit · resets 7pm (Asia/Seoul)"});
