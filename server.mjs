@@ -1458,9 +1458,11 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
       // /kit: 입력창·최근 작업·마지막 보고만 있는 작은 화면(QK-1415). 같은 API와 같은 보안 헤더를 쓴다.
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/kit')) {
         const nonce = randomBytes(18).toString('base64');
-        const html = readFileSync(join(root, url.pathname === '/kit' ? 'kit.html' : 'index.html'), 'utf8')
+        // BeanStack은 사용자가 정한 포트로 떠 있을 수 있다. 화면의 주소와 보안 정책을 같은 값으로 맞춘다.
+        const beanstack = url.pathname === '/' && (await services.urls()).beanstack || 'http://localhost:8082';
+        const html = readFileSync(join(root, url.pathname === '/kit' ? 'kit.html' : 'index.html'), 'utf8').replace('http://localhost:8082', beanstack)
           .replaceAll('<script src=',`<script nonce="${nonce}" src=`).replace('<script>', `<script nonce="${nonce}">`);
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': `default-src 'self'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://localhost:8765 http://127.0.0.1:4343 http://localhost:8082; frame-src http://localhost:8765 http://127.0.0.1:4343 http://localhost:8082; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` });
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': `default-src 'self'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://localhost:8765 http://127.0.0.1:4343 ${beanstack}; frame-src http://localhost:8765 http://127.0.0.1:4343 ${beanstack}; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` });
         return res.end(html);
       }
       if (req.method === 'GET' && ['/favicon.svg','/icon-design.svg','/icon-quack.svg','/icon-resume.svg','/icon-beanstack.svg','/mascot.png','/worker-claude.png','/worker-codex.png','/worker-antigravity.png','/fonts/google-sans-flex-latin-wght.woff2','/fonts/wanted-sans-variable.woff2'].includes(url.pathname)) {
@@ -1670,12 +1672,13 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
         return json(res, 200, { ...system, running: running.size, waiting: tasks.filter(task => task.status === 'scheduled').length, worktrees, workers: loads(), hold: hold(), limits: limit });
       }
       if (url.pathname === '/api/containers' && req.method === 'GET') return json(res, 200, await services.view());
+      if (url.pathname === '/api/containers/urls' && req.method === 'GET') return json(res, 200, await services.urls());
       if (url.pathname === '/api/containers' && req.method === 'POST') {
         const { action, group } = await body(req);
         if (action === 'launch') { void services.launch(); return json(res, 202, { ok: true }); }
         if (!['start', 'stop'].includes(action) || typeof group !== 'string' || !await services.known(group)) throw fail(400, '켜거나 끌 컨테이너를 확인하세요.');
         try { await services[action](group); } catch (error) { throw fail(409, error.message); }
-        return json(res, 200, { ok: true });
+        return json(res, 200, { ok: true, ...action === 'start' && { url: (await services.urls())[group] } });
       }
       if (url.pathname === '/api/containers' && req.method === 'PATCH') {
         const { minutes, group, auto } = await body(req);
@@ -1843,9 +1846,9 @@ export function createDesk({ dataDir = join(root, 'data'), workerCommand = codex
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const dataDir=process.env.AGENT_DESK_DATA_DIR||undefined;
   const terminalKey=process.env.AGENT_DESK_TERMINAL==='1'?readFileSync(join(dataDir,'terminal-access.key'),'utf8').trim():'';
-  // ponytail: 도구 폴더는 이 PC 배치(바탕화면\Queck, BeanStack)에 고정. 다른 PC면 이 두 줄만 고친다. BeanStack은 8080을 다른 Java 앱이 써서 8082로 띄운다.
+  // ponytail: 도구 폴더는 이 PC 배치(바탕화면\Queck, BeanStack)에 고정. 다른 PC면 이 두 줄만 고친다. BeanStack은 8080을 다른 Java 앱이 써서 처음 만들 때 8082로 띄우고, 이미 있으면 그 포트를 따른다.
   const toolsDir=process.env.AGENT_DESK_TOOLS_DIR;
-  const tools=toolsDir?[{group:'quack',name:'꽥',dir:join(toolsDir,'Queck'),url:'http://localhost:8765/api/stages'},{group:'beanstack',name:'BeanStack',dir:join(toolsDir,'BeanStack'),url:'http://localhost:8082/',env:{APP_PORT:'8082'}}]:[];
+  const tools=toolsDir?[{group:'quack',name:'꽥',dir:join(toolsDir,'Queck'),url:'http://localhost:8765/api/stages'},{group:'beanstack',name:'BeanStack',dir:join(toolsDir,'BeanStack'),url:'http://localhost:8082/',port:{env:'APP_PORT',inside:8080}}]:[];
   const server = createDesk({dataDir,terminalKey,tools});
   const address = `http://127.0.0.1:${Number(process.env.AGENT_DESK_PORT || 8766)}`;
   const open = () => {

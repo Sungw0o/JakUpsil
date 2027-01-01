@@ -16,19 +16,21 @@ function temp(t) { const root = mkdtempSync(join(tmpdir(), 'agent-desk-services-
 function fake(t, options = {}) {
   const calls = [], up = new Set(['app', 'db', 'other', 'box']), opens = { app: 1, other: 1 }, time = { now: 0 }, root = temp(t), gone = new Set(), fail = new Map();
   const rows = { app: 'quack-app\tquack-app:latest\t127.0.0.1:8765->8080/tcp\tquack\t\t', db: 'quack-db\tpostgres:16\t127.0.0.1:15432->5432/tcp\tquack\t\t', other: 'other\tshop:1\t0.0.0.0:80->80/tcp\t\t\t', box: 'agent-desk-1\tnode:22\t\t\tagent-desk-1\tx' };
-  const docker = async args => {
+  const docker = async (args, { env } = {}) => {
     const ok = output => ({ code: 0, output });
     if (args[0] === 'ps' && args[1] === '-a') return ok(Object.keys(rows).filter(id => !gone.has(id)).join('\n'));
+    if (args[0] === 'ps' && args[1] === '-aq') return ok('app\ndb\n');
+    if (args[0] === 'inspect' && args.at(-1).includes('PortBindings')) return ok(options.bindings || '{}\n{}\n');
     if (args[0] === 'ps') return options.off ? { code: 1, output: '' } : ok([...up].map(id => `${id}\t${rows[id]}\n`).join(''));
     if (args[0] === 'exec') return ok(snmp(opens[args[1]] ?? 5) + (options.attached?.() && args[1] === 'db' ? '  1: 00000000:1538 0100A8C0:9000 01' : ''));
     if (args[0] === 'inspect') return ok(args.join(' ').includes('Health') ? 'healthy\n' : '192.168.0.1 \n');
     if (args[0] === 'stats') return ok('app\t240.00%\t200MiB / 15GiB\ndb\t0.00%\t56MiB / 15GiB\nother\t0%\t1.5GiB / 15GiB\n');
-    calls.push(args.join(' ')); await options.slow?.(args);
+    calls.push(args.join(' ') + (env ? ` ${JSON.stringify(env)}` : '')); await options.slow?.(args);
     if (fail.get(args.join(' ')) > 0) { fail.set(args.join(' '), fail.get(args.join(' ')) - 1); return { code: 1, output: '실패' }; }
     if (args[0] === 'stop') args.slice(1).forEach(id => up.delete(id)); if (args[0] === 'start') args.slice(1).forEach(id => up.add(id));
     return ok('');
   };
-  const make = () => createServices({ file: join(root, 'containers.json'), tools: options.tools || [{ group: 'quack', name: '꽥', dir: root, url: 'x' }], docker, engine: async () => true, clock: () => time.now, alive: async () => up.has('app'), pause: async ms => { time.now += ms; }, pressed: options.pressed });
+  const make = () => createServices({ file: join(root, 'containers.json'), tools: options.tools || [{ group: 'quack', name: '꽥', dir: root, url: 'http://localhost:8765/' }], docker, engine: async () => true, clock: () => time.now, alive: async url => up.has('app') && (!options.at || url === options.at), pause: async ms => { time.now += ms; }, pressed: options.pressed });
   return { calls, up, opens, rows, gone, fail, make, services: make(), after: async (services, minutes) => { time.now += minutes * minute; await services.tick(); } };
 }
 
@@ -80,6 +82,29 @@ test('끄는 중에 깨우면 다 꺼진 뒤 다시 켜고, 물려받은 속성 
   const queued = fake(t), all = [queued.services.stop('quack'), queued.services.start('quack')]; await queued.services.wake('quack');
   assert.deepEqual(['app', 'db'].map(id => queued.up.has(id)), [true, true]); assert.deepEqual(queued.calls, ['stop app', 'stop db', 'start db', 'start app']); await Promise.all(all);
   const odd = fake(t); odd.rows.other = odd.rows.other.replace('\t\t\t', '\tconstructor\t\t'); await odd.services.tick(); await odd.after(odd.services, 31); assert.equal(odd.up.has('other'), true); await assert.rejects(odd.services.start('constructor'), /작업실이 멈춘/);
+});
+
+test('포트도 compose도 없이 띄운 컨테이너가 있어도 목록을 읽고 자동으로 끈다', async t => {
+  const f = fake(t); f.rows.bare = 'bare\tpostgres:17\t\t\t\t'; f.up.add('bare');
+  await f.services.tick(); await f.after(f.services, 31); assert.deepEqual(f.calls, ['stop app', 'stop db']); assert.ok((await f.services.view()).groups.some(item => item.group === 'bare'));
+});
+
+test('다른 포트로 띄워 둔 도구는 그 주소로 확인하고, 다시 만들 때도 그 포트를 쓴다', async t => {
+  const tools = [{ group: 'quack', name: '꽥', dir: '.', url: 'http://localhost:8082/', port: { env: 'APP_PORT', inside: 8080 } }], bindings = '{}\n{"16686/tcp":[{"HostPort":"16686"}],"8080/tcp":[{"HostIp":"","HostPort":"8081"}]}\n';
+  const f = fake(t, { tools, bindings, at: 'http://localhost:8081/' }), { services } = f;
+  await services.start('quack'); assert.deepEqual(f.calls, [], '떠 있으면 다시 만들지 않는다'); assert.deepEqual(await services.urls(), { quack: 'http://localhost:8081' });
+  await services.stop('quack'); await services.wake('quack'); assert.deepEqual(f.calls.splice(0), ['stop app', 'stop db', 'start db', 'start app']);
+  f.up.delete('app'); await assert.rejects(services.start('quack')); assert.equal(f.calls[0], 'compose up -d {"APP_PORT":"8081"}');
+  assert.deepEqual(await fake(t, { tools }).services.urls(), { quack: 'http://localhost:8082' }, '아직 없으면 기본 주소');
+  for (const odd of ['{"8080/tcp":[{"HostPort":""}]}', '{"8080/tcp":[{"HostPort":"8081; x"}]}', 'null\n깨짐']) assert.deepEqual(await fake(t, { tools, bindings: odd }).services.urls(), { quack: 'http://localhost:8082' }, odd);
+});
+
+test('화면의 도구 주소와 보안 정책은 실제 포트 하나만 허용한다', async t => {
+  const tools = [{ group: 'beanstack', name: 'BeanStack', dir: '.', url: 'http://localhost:8082/', port: { env: 'APP_PORT', inside: 8080 } }], f = fake(t, { tools, bindings: '{"8080/tcp":[{"HostPort":"8081"}]}' });
+  const server = createDesk({ dataDir: temp(t), codexHome: temp(t), quackUrl: '', qmd: null, services: f.services }); server.listen(0, '127.0.0.1'); await once(server, 'listening'); t.after(() => new Promise(done => { server.close(done); server.closeAllConnections(); }));
+  const at = `http://127.0.0.1:${server.address().port}`, page = await fetch(at), csp = page.headers.get('content-security-policy'), html = await page.text();
+  assert.match(csp, /connect-src [^;]*http:\/\/localhost:8081;/); assert.match(csp, /frame-src [^;]*http:\/\/localhost:8081;/); assert.match(html, /url:'http:\/\/localhost:8081\/'/); assert.equal((csp + html).includes('localhost:8082'), false);
+  assert.deepEqual(await (await fetch(`${at}/api/containers/urls`)).json(), { beanstack: 'http://localhost:8081' });
 });
 
 test('컨테이너 API는 있는 묶음만 켜고 끄며 잘못된 값은 거절한다', async t => {

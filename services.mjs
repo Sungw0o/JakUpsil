@@ -22,7 +22,7 @@ export function readUse(text, ports, gateways) {
   return { opens: Number(rows[1][at]), attached };
 }
 
-// tools: [{ group, name, dir, url, env }]. group은 compose 프로젝트 이름이다.
+// tools: [{ group, name, dir, url, port }]. group은 compose 프로젝트 이름이다. port({ env, inside })는 compose에서 바꿀 수 있는 포트의 환경 변수와 컨테이너 안의 포트다.
 export function createServices({ file, tools = [], pressed = () => false, docker = runDocker, engine = ensureEngine, clock = Date.now, alive = answers, pause = delay }) {
   let saved = {}; try { saved = JSON.parse(readFileSync(file, 'utf8')); } catch { /* 처음이거나 읽을 수 없으면 기본값을 쓴다. */ }
   const state = { minutes: idleChoices.includes(saved.minutes) ? saved.minutes : 30, auto: own(saved.auto), asleep: own(saved.asleep) };
@@ -36,7 +36,7 @@ export function createServices({ file, tools = [], pressed = () => false, docker
     if (result.code !== 0) return null;
     const groups = new Map();
     for (const line of result.output.split('\n').filter(item => item.includes('\t'))) {
-      const [id, name, image, published, project, run, owner] = line.trimEnd().split('\t'), test = Boolean(run || owner), group = test ? 'agent-desk' : project || name;
+      const [id, name, image, published, project, run, owner] = line.split('\t'), test = Boolean(run || owner), group = test ? 'agent-desk' : project || name;
       if (!groups.has(group)) groups.set(group, { group, test, items: [] });
       groups.get(group).items.push({ id, name, image, database: isDatabase(image), ports: [...new Set([...published.matchAll(/->(\d+)\/tcp/g)].map(match => Number(match[1])))] });
     }
@@ -70,12 +70,21 @@ export function createServices({ file, tools = [], pressed = () => false, docker
     seen.delete(group);
   };
   const settled = async (check, limitMs) => { for (const end = clock() + limitMs; ;) { if (await check()) return true; if (clock() >= end) return false; await pause(1000); } };
-  const composeUp = item => must(`${item.name} 컨테이너를 켜지 못했습니다`, ['compose', 'up', '-d'], { cwd: item.dir, env: item.env, limitMs: 10 * 60_000 });
+  // 사용자가 다른 포트로 띄워 뒀으면 그 주소를 쓴다. 꺼진 컨테이너에서도 읽고, 아직 없거나 읽을 수 없으면 기본 주소다.
+  const address = async item => {
+    if (!item.port) return item.url;
+    const made = await docker(['ps', '-aq', '--filter', `label=com.docker.compose.project=${item.group}`], { limitMs: 5000 }), ids = made.code === 0 ? made.output.split(/\s+/).filter(Boolean) : [];
+    const found = ids.length ? await docker(['inspect', ...ids, '--format', '{{json .HostConfig.PortBindings}}'], { limitMs: 5000 }) : null;
+    const ports = found?.code === 0 ? found.output.split('\n').map(line => { try { return JSON.parse(line)?.[`${item.port.inside}/tcp`]?.[0]?.HostPort; } catch { return ''; } }) : [];
+    return Object.assign(new URL(item.url), { port: ports.find(port => /^[1-9]\d*$/.test(port)) || new URL(item.url).port }).href;
+  };
+  const composeUp = (item, url) => must(`${item.name} 컨테이너를 켜지 못했습니다`, ['compose', 'up', '-d'], { cwd: item.dir, env: item.port && { [item.port.env]: new URL(url).port }, limitMs: 10 * 60_000 });
   const start = async group => {
-    const item = tool(group), rest = state.asleep[group];
-    if (item && await alive(item.url)) { if (rest) { delete state.asleep[group]; save(); } return; }
+    const item = tool(group), rest = state.asleep[group]; let url = item && await address(item);
+    if (item && await alive(url)) { if (rest) { delete state.asleep[group]; save(); } return; }
     if (!rest && !item) throw Error('작업실이 멈춘 컨테이너만 다시 켤 수 있습니다.');
     if (!await engine(240_000)) throw Error('컨테이너 엔진을 켜지 못했습니다. Docker Desktop이나 OrbStack을 켠 뒤 다시 시도하세요.');
+    if (item) url = await address(item); // 엔진이 꺼져 있었으면 이제 읽을 수 있다.
     if (rest) try {
       // DB가 준비된 뒤에 앱을 켠다.
       if (rest.databases.length) {
@@ -83,13 +92,13 @@ export function createServices({ file, tools = [], pressed = () => false, docker
         await settled(async () => !/starting/.test((await docker(['inspect', ...rest.databases, '--format', '{{if .State.Health}}{{.State.Health.Status}}{{end}}'])).output), 60_000);
       }
       if (rest.apps.length) await must('컨테이너를 켜지 못했습니다', ['start', ...rest.apps]);
-    } catch (error) { if (!item) throw error; await composeUp(item); } // 그 사이에 다시 만들어 번호가 바뀌었다.
-    else await composeUp(item);
-    if (item && !await settled(() => alive(item.url), 90_000)) {
+    } catch (error) { if (!item) throw error; await composeUp(item, url); } // 그 사이에 다시 만들어 번호가 바뀌었다.
+    else await composeUp(item, url);
+    if (item && !await settled(() => alive(url), 90_000)) {
       // 떠 있는데 응답이 없으면 한 번만 다시 시작한다.
       const apps = (await running())?.get(group)?.items.filter(one => !one.database).map(one => one.id) || [];
       if (apps.length) await must('컨테이너를 다시 시작하지 못했습니다', ['restart', ...apps], { limitMs: 60_000 });
-      if (!await settled(() => alive(item.url), 90_000)) throw Error(`${item.name} 컨테이너가 켜졌지만 응답하지 않습니다. Docker에서 로그를 확인하세요.`);
+      if (!await settled(() => alive(url), 90_000)) throw Error(`${item.name} 컨테이너가 켜졌지만 응답하지 않습니다. Docker에서 로그를 확인하세요.`);
     }
     delete state.asleep[group]; seen.set(group, { at: clock() }); save();
   };
@@ -110,6 +119,8 @@ export function createServices({ file, tools = [], pressed = () => false, docker
     // 앱을 열 때 도구를 켠다. 안 써서 꺼 둔 것은 열 때까지 그대로 둔다.
     launch: () => Promise.all(tools.filter(item => existsSync(join(item.dir, 'docker-compose.yml')) && !state.asleep[item.group]).map(item => services.start(item.group).catch(error => console.warn(error.message)))),
     configure({ minutes, group, auto }) { if (minutes !== undefined) state.minutes = minutes; if (group !== undefined) state.auto[group] = auto; save(); },
+    // 도구마다 지금 쓰는 주소. 화면과 데스크톱 앱이 이 주소로 연다.
+    urls: async () => Object.fromEntries(await Promise.all(tools.map(async item => [item.group, new URL(await address(item)).origin]))),
     known: async group => Boolean(state.asleep[group] || tool(group) || (await running())?.has(group)),
     async tick() {
       if (!state.minutes || !tools.length && !Object.values(state.auto).includes(true)) return;

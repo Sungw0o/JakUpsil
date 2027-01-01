@@ -2215,7 +2215,10 @@ const toolFrames={};let toolOpening='';
 const waking=new Set();
 function wakeTool(route){
   const {group,name}=toolRoutes[route];if(!group||waking.has(group))return;
-  waking.add(group);api('containers',{group,action:'start'}).catch(error=>{if(location.hash===route&&!toolFrames[route])toast(`${name} 컨테이너를 켜지 못했습니다. ${error.message}`)}).finally(()=>setTimeout(()=>waking.delete(group),10_000));
+  waking.add(group);api('containers',{group,action:'start'}).then(({url})=>{
+    // 작업실을 연 뒤에 도구가 다른 포트로 옮겨 갔다. 이 화면은 처음 받은 주소만 열 수 있어 새로 고쳐야 한다.
+    if(url&&url!==new URL(toolRoutes[route].url).origin)toolRoutes[route].moved=url;
+  }).catch(error=>{if(location.hash===route&&!toolFrames[route])toast(`${name} 컨테이너를 켜지 못했습니다. ${error.message}`)}).finally(()=>setTimeout(()=>waking.delete(group),10_000));
 }
 async function openTool(route){
   const {name,url}=toolRoutes[route];
@@ -2228,6 +2231,8 @@ async function openTool(route){
     if(alive||location.hash!==route)return;
     toolFrames[route].remove();delete toolFrames[route];
   }
+  const {moved}=toolRoutes[route];$('toolRetry').textContent=moved?'새로 고침':'다시 연결';
+  if(moved){$('toolExternal').href=moved;$('toolStatus').textContent=`${name} 주소가 ${new URL(moved).host}로 바뀌었습니다. 새로 고치면 연결됩니다.`;$('toolRetry').hidden=false;return}
   toolOpening=route;$('toolStatus').textContent=`${name} 불러오는 중…`;
   try{await fetch(url,{mode:'no-cors',cache:'no-store'})}
   catch{toolOpening='';if(location.hash===route){$('toolStatus').textContent=`${name} 서버(${new URL(url).host})가 아직 응답하지 않습니다. 켜지면 자동으로 연결됩니다.`;wakeTool(route);$('toolRetry').hidden=false;setTimeout(()=>{if(location.hash===route&&!toolFrames[route])void openTool(route)},3000)}return}
@@ -2544,7 +2549,7 @@ renderDesignStudio();
 try{if(!location.hash&&localStorage.getItem('agent-desk.last-route')==='#terminal')history.replaceState(null,'','#terminal');}catch{}
 routeStudio();
 window.addEventListener('hashchange',routeStudio);
-$('toolRetry').addEventListener('click',()=>{if(toolRoutes[location.hash])void openTool(location.hash)});
+$('toolRetry').addEventListener('click',()=>{if(toolRoutes[location.hash]?.moved)location.reload();else if(toolRoutes[location.hash])void openTool(location.hash)});
 document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&e.key==='\\'){e.preventDefault();toggleSidebar();return}
   if(e.key==='Escape'&&shell.dataset.mobileNav==='open'){closeMobileNav();return}
